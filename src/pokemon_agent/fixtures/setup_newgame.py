@@ -12,9 +12,9 @@ from pathlib import Path
 
 import numpy as np
 
+from pokemon_agent.rom_profile import CUR_MAP, TILE_MAP
 from pokemon_agent.runner import Runner
 
-TILE_MAP = 0xC3A0  # 20x18 screen tiles (wTileMap)
 TEXT_BOX = slice(12 * 20, 18 * 20)  # bottom six rows
 PROMPT_ARROW = 0xEE  # ▼
 TEXT_BOX_CORNER = 0x79  # top-left border tile of the dialogue box
@@ -25,7 +25,7 @@ STABLE_FRAMES = 30
 # Fixture-only verification reads (pret/pokered symbols).
 W_OPTIONS, OPTIONS_FAST_NO_ANIM = 0xD355, 0x81
 W_PLAYER_NAME, W_RIVAL_NAME = 0xD158, 0xD34A
-W_CUR_MAP, REDS_HOUSE_2F = 0xD35E, 0x26
+REDS_HOUSE_2F = 0x26
 
 _CHARS = {0x7F: " ", 0xED: ">", 0xE8: ".", 0xE6: "?", 0xE7: "!"}
 _CHARS.update({0x80 + i: chr(65 + i) for i in range(26)})
@@ -139,7 +139,7 @@ def setup_newgame(runner: Runner, out: Path) -> dict:
         "options": runner.read_bytes(W_OPTIONS)[0] == OPTIONS_FAST_NO_ANIM,
         "player_name": runner.read_bytes(W_PLAYER_NAME, 5) == _encode("BLUE"),
         "rival_name": runner.read_bytes(W_RIVAL_NAME, 4) == _encode("RED"),
-        "map": runner.read_bytes(W_CUR_MAP)[0] == REDS_HOUSE_2F,
+        "map": runner.read_bytes(CUR_MAP)[0] == REDS_HOUSE_2F,
     }
     if not all(checks.values()):
         raise FixtureError(f"verification failed: {checks}")

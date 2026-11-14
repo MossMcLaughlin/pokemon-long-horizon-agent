@@ -1,8 +1,8 @@
 # Status
 
 **Current milestone:** M02 Environment
-**Next task:** M02a
-**Last updated:** 2026-11-14 (M01c done)
+**Next task:** M02b
+**Last updated:** 2026-11-14 (M02a done)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -13,11 +13,18 @@
 
 - M01c `pokemon-agent setup-newgame` → `fixtures/states/newgame.state` (BLUE/RED, text FAST, anim OFF, bedroom, deterministic); `--watch` window; `pokemon-agent play --state S [--save-to N]` (manual, not auto-tested: needs a human to close the window).
 
-## Next task: M02a ROM profile verification + nav/mode/facing readers
-Goal: `rom_profile.py` (address table checked against SHA-1, A8); verify each `docs/ROM_PROFILE.md` row on the ROM by legitimate inputs from `newgame.state`; readers for map id / x / y / in_battle / facing returning `unavailable` on unknown ROM.
+- M02a `rom_profile.py` (SHA-gated A2 readers: nav, facing, in_battle, tile map); all nav rows verified on ROM (see `docs/ROM_PROFILE.md`).
+
+## Next task: M02b Tile-buffer text/menu/cursor decoder
+Goal: decode the 20×18 tile buffer into text lines, dialogue box, ▼ prompt, menu options and ▶ cursor; classify mode (overworld/dialogue/choice/menu/unknown) from the tile buffer alone; unknown tiles → `?` and page `partial`.
+
+## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
+Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
+- D-004/D-005 Runner limits; `epoch=` optional until M03 controller makes it mandatory.
+- D-006 fixture input gating (text, then still screen) — same input-readiness gap will matter in M03.
+- D-008 `transitional` nav status deferred to M03a (frame evidence).
 
 ## Then (planned tasks, adjust freely)
-- M02b Tile-buffer text/menu/cursor decoder.
 - M03a `step` (R03–R05) · M03b `advance_one_page` (R06, R09) · M03c choice/naming (R07, R08).
 
 ## Verified facts

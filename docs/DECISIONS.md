@@ -44,3 +44,8 @@ Impact / rollback: fixture only. State is saved ≤30 frames after the first con
 What: `Runner.open(rom, watch=True)` = SDL2 window, real-time, sound on. `run_manual(save_to)` ticks until the window closes, bumps epoch, optionally saves to a new file (checked before play). CLI: `pokemon-agent setup-newgame [--watch] [--out]`, `pokemon-agent play --state S [--save-to N]`. `__init__.main` stub removed; entry point is `pokemon_agent.cli:main`.
 Why: A4 (manual play is a separate command, no hot takeover); keeps PyBoy inside runner.py.
 Impact / rollback: `--watch` for agent runs gets wired when the agent loop exists (M04a).
+
+## D-008 2026-11-14 rom_profile: SHA-gated readers; `transitional` deferred to step outcomes
+What: `rom_profile.py` holds only A2 addresses; `read_nav` returns `current` or `unavailable` (unknown SHA-1). Unexpected facing/battle bytes decode to "unknown". Runner records `rom_sha1` at open. Fixture-only addresses (options, names, joypad) stay in fixture/test code, listed separately in ROM_PROFILE.md.
+Why: A8. A `transitional` status needs frame evidence (fade/blank), which belongs with `step`'s `scene_transition` outcome (M03a); RAM alone can't say it (wCurMap flips mid-fade and is already set at the title menu).
+Impact / rollback: M03a must add the transitional/scene_transition logic.

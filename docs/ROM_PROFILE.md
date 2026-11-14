@@ -1,27 +1,27 @@
-# ROM profile — Pokémon Blue (USA/Europe) — DRAFT, unverified
+# ROM profile — Pokémon Blue (USA/Europe)
 
-Addresses are from the pret/pokered symbol names, written from memory. Every row must be verified on the actual ROM in M02a (move the player / open a battle and watch the value change) before any gameplay code relies on it. Mark each row verified/wrong in the last column.
+Addresses are pret/pokered symbol names. Code table: `src/pokemon_agent/rom_profile.py` (enabled only for the SHA-1 below). Verified in M02a (2026-11-14) by inputs from `newgame.state`; evidence in `tests/test_rom_profile_rom.py`. "partial" = only a resting value seen; full check scheduled.
 
 ## Identity
 | Item | Expected | Verified |
 |---|---|---|
-| Header title (0x134–0x143) | `POKEMON BLUE` | |
-| SHA-1 | `d7037c83e1ae5b39bde3c30787637ba1d4c48ce2` | |
+| Header title (0x134–0x143) | `POKEMON BLUE` | yes (M00a) |
+| SHA-1 | `d7037c83e1ae5b39bde3c30787637ba1d4c48ce2` | yes (M00a) |
 
 ## Allowed reads (O1-NAV v1.3)
 | Name | Symbol | Address | Type | Verified |
 |---|---|---|---|---|
-| Screen tile buffer 20×18 | wTileMap | 0xC3A0 | 360 bytes | |
-| Current map id | wCurMap | 0xD35E | u8 | |
-| Player Y | wYCoord | 0xD361 | u8 | |
-| Player X | wXCoord | 0xD362 | u8 | |
-| In battle | wIsInBattle | 0xD057 | 0 none, 1 wild, 2 trainer, 0xFF lost | |
-| Player facing | wSpritePlayerStateData1FacingDirection | 0xC109 | 0 down, 4 up, 8 left, 0xC right | |
-| Party count | wPartyCount | 0xD163 | u8 (M07) | |
-| Party mons | wPartyMons | 0xD16B | 6 × 44 bytes (M07, filtered) | |
-| Party nicknames | wPartyMonNicks | 0xD2B5 | 6 × 11 (M07) | |
-| Bag count / items | wNumBagItems / wBagItems | 0xD31D / 0xD31E | (id, qty) pairs (M07) | |
-| Money | wPlayerMoney | 0xD347 | 3 bytes BCD (M07) | |
+| Screen tile buffer 20×18 | wTileMap | 0xC3A0 | 360 bytes | yes: menus, Oak text, ▼ 0xEE, ▶ 0xED, border 0x79 |
+| Current map id | wCurMap | 0xD35E | u8 | yes: 0x26 bedroom → 0x25 via stairs. Note: already 0x26 at the title menu |
+| Player Y | wYCoord | 0xD361 | u8 | yes: walk up 6→1 |
+| Player X | wXCoord | 0xD362 | u8 | yes: walk right 3→5, left 3→2 |
+| In battle | wIsInBattle | 0xD057 | 0 none, 1 wild, 2 trainer, 0xFF lost | partial: 0 in overworld; battle values in M07 |
+| Player facing | wSpritePlayerStateData1FacingDirection | 0xC109 | 0 down, 4 up, 8 left, 0xC right | yes: all four by 2-frame taps |
+| Party count | wPartyCount | 0xD163 | u8 (M07) | partial: 0 at new game |
+| Party mons | wPartyMons | 0xD16B | 6 × 44 bytes (M07, filtered) | no (M07) |
+| Party nicknames | wPartyMonNicks | 0xD2B5 | 6 × 11 (M07) | no (M07) |
+| Bag count / items | wNumBagItems / wBagItems | 0xD31D / 0xD31E | (id, qty) pairs (M07) | partial: count 0 at new game |
+| Money | wPlayerMoney | 0xD347 | 3 bytes BCD (M07) | partial: `00 30 00` = 3000 at new game |
 
 Party record (44 bytes): use only species, current HP, status, moves, PP (low 6 bits), level, max HP. Never expose DVs or stat experience.
 
@@ -44,3 +44,11 @@ Party record (44 bytes): use only species, current HP, status, moves, PP (low 6 
 | 0x50 | string terminator (not seen on screen) |
 
 Anything not in the map decodes to `?` and marks the page `partial`.
+
+## Fixture-only reads (INSTRUMENTED-FIXTURE, never agent-visible)
+| Name | Symbol | Address | Verified |
+|---|---|---|---|
+| Options | wOptions | 0xD355 | yes: 0x03 default (MEDIUM, anim ON) → 0x81 (FAST, anim OFF) |
+| Player name | wPlayerName | 0xD158 | yes: BLUE |
+| Rival name | wRivalName | 0xD34A | yes: RED |
+| Joypad latch | hJoyInput | 0xFFF8 | yes: button bits (M01a) |

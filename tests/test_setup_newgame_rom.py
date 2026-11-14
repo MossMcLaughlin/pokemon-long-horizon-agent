@@ -9,10 +9,10 @@ import pytest
 
 from pokemon_agent.fixtures.setup_newgame import (
     REDS_HOUSE_2F,
-    W_CUR_MAP,
     W_OPTIONS,
     setup_newgame,
 )
+from pokemon_agent.rom_profile import CUR_MAP as W_CUR_MAP
 from pokemon_agent.runner import Runner
 
 ROM = Path(__file__).resolve().parent.parent / "roms" / "pokemon_blue.gb"
