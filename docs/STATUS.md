@@ -27,14 +27,16 @@
 
 - M04b `memory.py` (A5 spatial memory) + `navigation.py` (navigate_to / explore / take_warp); agent offers skills so one model call drives many steps. Bedroom exploration finds the stairs on the ROM.
 
-## Next task: M05 Directed navigation smoke test (TARGETED-AUTONOMY-TEST)
-Goal (Stage 09 GATE-NAV-SMOKE): from `newgame.state`, with live free models and a directed goal ("leave the house and enter a different building"), the agent exits the house, reaches outdoors, and enters another building. No prewritten route, no building labels. Evidence: run log with map transitions + summarize_run. Needs: a directed-goal flag on `run` (M05 only), live free model calls (~50–150).
+## Next task: M05 Directed navigation smoke test (TARGETED-AUTONOMY-TEST) — IN PROGRESS
+Goal (GATE-NAV-SMOKE): from `newgame.state`, live free models, directed goal "Leave the house and enter a different building"; agent exits the house and enters another building. Attempts so far in `docs/RUN_LOG.md` (2 failed, causes fixed: D-016 reasoning off, D-017 explore slides along walls). Next: attempt 3 after the free daily quota resets:
+`uv run pokemon-agent run --label TARGETED-AUTONOMY-TEST --goal "Leave the house and enter a different building" --max-calls 45 --max-actions 60 --record --verbose`
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
 - D-004/D-005 Runner limits; `epoch=` optional until M03 controller makes it mandatory.
 - D-006 fixture input gating (text, then still screen) — same input-readiness gap will matter in M03.
 - D-008 closed by D-010: `observe` marks nav `transitional` on blank frames.
+- D-015/16/17 recording + quota cap; `choose` reasoning off; explore slides along walls. Live runs in docs/RUN_LOG.md.
 - D-014 spatial memory + skills; BFS avoids an edge after 2 failures, a success clears it.
 - D-013 urllib+certifi adapter; nemotron free models (gemma :free 429'd); agent skeleton calls the model per action until M04b.
 - D-012 menu settle gate (no visible readiness cue for menus; 4 stable frames = 2× measured); dex-page decoding.

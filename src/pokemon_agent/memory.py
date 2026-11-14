@@ -130,13 +130,16 @@ class SpatialMemory:
         return sorted(out, key=lambda lead: (dist[lead.cell], lead.cell, lead.direction))
 
     def frontier(self, map_id: int, start: Cell, direction: str) -> Lead | None:
-        """The open lead pointing `direction` that lies furthest that way (nearest on ties)."""
+        """Next lead when exploring `direction`: at the cells furthest that way, any untried edge
+        except the one pointing back (so exploring slides along walls, e.g. to find a door).
+        Prefers edges pointing `direction`, then the nearest cell."""
         dx, dy = DELTAS[direction]
-        candidates = [ld for ld in self.leads(map_id, start) if ld.direction == direction]
+        candidates = [ld for ld in self.leads(map_id, start) if ld.direction != OPPOSITE[direction]]
         if not candidates:
             return None
         dist = self.reachable(map_id, start)
-        return max(candidates, key=lambda ld: (ld.cell[0] * dx + ld.cell[1] * dy, -dist[ld.cell]))
+        return max(candidates, key=lambda ld: (ld.cell[0] * dx + ld.cell[1] * dy,
+                                               ld.direction == direction, -dist[ld.cell]))
 
     def ascii(self, map_id: int, here: Cell | None = None) -> str:
         """Known part of a map: @ you, . visited, W warp start, ? open lead, # blocked tried."""

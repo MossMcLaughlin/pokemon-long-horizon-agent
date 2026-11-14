@@ -89,3 +89,8 @@ Impact / rollback: recording ticks frame by frame (slower, still faster than rea
 What: roles may set `extra` (merged into the request body). `choose` = nemotron-3.5-super-vl:free with `reasoning = {enabled = false}`, max_tokens 50. `explore` that only hits walls now reports `blocked:no_more_leads_that_way` instead of `failed:no_lead`.
 Why: first M05 run (runs/20261114-131106) stopped after 2 decisions: on the real ~210-token prompt all three free nemotron models reasoned until max_tokens (also at 2000: finish=length, ~7k chars of reasoning, no content); `effort: low` was ignored. With reasoning disabled the answer arrives in ~2 tokens. That run spent 9 free requests on empty replies (3 decisions × 3 fallbacks).
 Impact / rollback: `plan` keeps reasoning (large budget). If choice quality is poor, try reasoning on with a much larger budget for `choose` only at decision points that matter.
+
+## D-017 2026-11-14 explore(direction) slides along walls
+What: `SpatialMemory.frontier(direction)` now considers untried edges of any direction except the opposite one, ranked by how far the cell lies in `direction`, then edges pointing `direction`, then nearest.
+Why: M05 attempt 2 (docs/RUN_LOG.md): the agent bumped the bottom wall downstairs once and stopped; the door was 4 tiles along that wall. Sliding along walls is how a player finds a door, and needs no map knowledge.
+Impact / rollback: offline ROM regression `test_explore_slides_along_walls_to_exit_and_find_another_building`.
