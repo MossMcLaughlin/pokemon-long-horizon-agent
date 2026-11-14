@@ -17,7 +17,7 @@ Summaries: `uv run python -m pokemon_agent.tools.summarize_run runs/<id>`.
 - Fix: exploring prefers the furthest cells that way but tries sideways edges there too (D-017). Offline check: one `explore down` from the stairs exits the house; one `explore right` outside enters another building.
 - Next: attempt 3 after the free quota resets.
 
-## M05 attempt 3 — `runs/20261114-132601` (2026-11-15, fresh quota)
+## M05 attempt 3 — `runs/20261114-132601` (2026-11-14, after the daily quota reset)
 - Setup: as attempt 2 + explore slides along walls (D-017); 45 calls.
 - Result: 45 decisions, 215 steps, 44 map changes, $0, 163 s wall. Never left the house: after 7 decisions it chose "take known exit at x 6, y 1 going right" 38 times in a row, bouncing bedroom ↔ downstairs (both rooms have that exit at the same coordinates).
 - Cause: (a) with reasoning off the model showed a strong position bias (answered "4" almost always); (b) asked afterwards to explain (2 calls), it said "map 37 … is a different building" — it only had text and opaque map ids, so a new map id looked like a new building; (c) the harness had no progress monitor yet.
