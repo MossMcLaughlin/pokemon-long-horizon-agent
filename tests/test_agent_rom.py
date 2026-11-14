@@ -72,3 +72,24 @@ def test_agent_explores_with_fewer_model_calls_than_steps(tmp_path):
     c = summary["counters"]
     assert c["steps_confirmed"] > c["model_calls"] >= 1
     assert "explore up" in summarize(tmp_path / "runs" / "e")
+
+
+def test_recording_and_transcript(tmp_path):
+    from pokemon_agent.recording import Recorder, TranscriptObserver, VideoObserver
+
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "ng.state")
+        models = Models(CONFIG, transport=ExplorerModel(), sleep=lambda s: None)
+        log = RunLog(tmp_path / "runs", {"label": "SCRIPTED/REGRESSION"}, run_id="v")
+        rec = Recorder(log.dir / "video", "SCRIPTED/REGRESSION | goal: test")
+        r.frame_sink = rec.add_frame
+        transcript = TranscriptObserver(log.dir / "transcript.md", "test")
+        run_episode(r, models, log, max_actions=2, observers=[transcript, VideoObserver(rec)])
+        transcript.close()
+        out = rec.close()
+    frames = list((log.dir / "video" / "frames").glob("*.png"))
+    listing = (log.dir / "video" / "frames.txt").read_text()
+    assert len(frames) >= 5 and listing.count("duration") == len(frames)  # identical frames are merged
+    assert out.name in ("video.mp4", "make_video.sh")
+    text = (log.dir / "transcript.md").read_text()
+    assert "## Decision 1" in text and "explore up" in text and "Result:" in text

@@ -13,6 +13,7 @@ requests_per_minute = 18   # stay under OpenRouter's free-tier 20/min
 kind = "openai_compatible"
 base_url = "https://openrouter.ai/api/v1"
 api_key_env = "OPENROUTER_API_KEY"
+quota_path = "/key"        # reports free_model_daily_requests {used, limit, remaining}
 
 # Example for a local model later (no cost):
 # [providers.local]
@@ -23,14 +24,17 @@ api_key_env = "OPENROUTER_API_KEY"
 [roles.plan]        # strategic planning, rare calls
 provider = "openrouter"
 model = "nvidia/nemotron-3-ultra-550b-a55b:free"
+fallback = ["nvidia/nemotron-3.5-super-vl:free"]
 max_tokens = 2000
 
 [roles.choose]      # pick one option from a given list
 provider = "openrouter"
 model = "nvidia/nemotron-3.5-super-vl:free"
+fallback = ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free"]
 max_tokens = 600
 
 [roles.interpret]   # text/image to facts (needs vision for images)
 provider = "openrouter"
 model = "nvidia/nemotron-3.5-super-vl:free"
+fallback = ["google/gemma-4-31b-it:free"]
 max_tokens = 800

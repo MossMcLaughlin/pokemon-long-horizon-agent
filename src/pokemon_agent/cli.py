@@ -26,10 +26,14 @@ def build_parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run", help="agent episode from a saved state (goal: Play and beat Pokémon Blue)")
     run.add_argument("--state", type=Path, default=DEFAULT_NEWGAME)
     run.add_argument("--max-actions", type=int, default=50)
+    run.add_argument("--max-calls", type=int, help="model call cap (also capped by the provider's free quota)")
     run.add_argument("--label", default="AUTONOMOUS-NEW")
+    run.add_argument("--goal", help="directed goal; only with --label TARGETED-AUTONOMY-TEST (M05)")
     run.add_argument("--models", type=Path, default=Path("config/models.toml"))
     run.add_argument("--runs-dir", type=Path, default=Path("runs"))
     run.add_argument("--watch", action="store_true", help="show a real-time window")
+    run.add_argument("--record", action="store_true", help="save video frames + decision panel (video.mp4 if ffmpeg)")
+    run.add_argument("--verbose", action="store_true", help="print each model decision live")
     return parser
 
 
@@ -50,19 +54,54 @@ def main(argv: list[str] | None = None) -> int:
             res = runner.run_manual(args.save_to)
         print(json.dumps({"frames": res.frames, "saved_to": str(args.save_to) if args.save_to else None}))
     elif args.command == "run":
-        from pokemon_agent.agent import GOAL, run_episode
-        from pokemon_agent.models import Models
-        from pokemon_agent.runlog import RunLog
+        return _run(args, Runner)
+    return 0
 
-        models = Models.from_files(args.models)
-        with Runner.open(args.rom, watch=args.watch) as runner:
-            runner.load_state(args.state)
-            manifest = {"label": args.label, "goal": GOAL, "start_state": str(args.state),
-                        "rom_sha1": runner.rom_sha1, "observation_policy": "O1-NAV v1.3",
-                        "text_speed": "FAST (newgame fixture)" if args.state == DEFAULT_NEWGAME else "from state",
-                        "models": {role: cfg["model"] for role, cfg in models.config["roles"].items()},
-                        "max_actions": args.max_actions}
-            log = RunLog(args.runs_dir, manifest)
-            print(json.dumps(run_episode(runner, models, log, args.max_actions)))
-            print(log.dir)
+
+QUOTA_MARGIN = 2  # leave a couple of free requests for diagnosis
+
+
+def _run(args, Runner) -> int:
+    from pokemon_agent.agent import DIRECTED_LABEL, GOAL, run_episode
+    from pokemon_agent.models import Models
+    from pokemon_agent.recording import ConsoleObserver, Recorder, TranscriptObserver, VideoObserver
+    from pokemon_agent.runlog import RunLog
+
+    if args.goal and args.label != DIRECTED_LABEL:
+        raise SystemExit(f"--goal is only allowed with --label {DIRECTED_LABEL}")
+    goal = args.goal or GOAL
+    models = Models.from_files(args.models)
+    if args.max_calls:
+        models.max_calls = args.max_calls
+    quota = models.free_quota()
+    if quota:
+        models.max_calls = min(models.max_calls or 10**9, quota["remaining"] - QUOTA_MARGIN)
+        if models.max_calls <= 0:
+            raise SystemExit(f"free model quota nearly used up today: {quota}")
+    with Runner.open(args.rom, watch=args.watch) as runner:
+        runner.load_state(args.state)
+        manifest = {"label": args.label, "goal": goal, "start_state": str(args.state),
+                    "rom_sha1": runner.rom_sha1, "observation_policy": "O1-NAV v1.3",
+                    "text_speed": "FAST (newgame fixture)" if args.state == DEFAULT_NEWGAME else "from state",
+                    "models": {role: cfg["model"] for role, cfg in models.config["roles"].items()},
+                    "max_actions": args.max_actions, "max_calls": models.max_calls, "free_quota_at_start": quota}
+        log = RunLog(args.runs_dir, manifest)
+        header = f"{args.label} | goal: {goal}"
+        transcript = TranscriptObserver(log.dir / "transcript.md", header)
+        observers = [transcript]
+        recorder = None
+        if args.record:
+            recorder = Recorder(log.dir / "video", header)
+            runner.frame_sink = recorder.add_frame
+            observers.append(VideoObserver(recorder))
+        if args.verbose:
+            observers.append(ConsoleObserver())
+        try:
+            summary = run_episode(runner, models, log, args.max_actions, goal=goal, observers=observers)
+        finally:
+            transcript.close()
+            if recorder:
+                print("video:", recorder.close())
+        print(json.dumps(summary))
+        print(log.dir)
     return 0

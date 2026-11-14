@@ -58,6 +58,8 @@ class Runner:
         self._emu = emulator
         self.watch = watch
         self.rom_sha1 = rom_sha1
+        self.frame_sink = None  # optional callable(frame, frame_count) for recording
+        self.record_every = 2  # sink sees every Nth frame (30 fps)
         self._closed = False
         self.epoch = 0
         self.step = 0
@@ -111,11 +113,11 @@ class Runner:
         start = self._emu.frame_count
         self._emu.button_press(button)
         try:
-            running = self._emu.tick(hold_frames, True)
+            running = self._tick(hold_frames)
         finally:
             self._emu.button_release(button)
         if running:
-            running = self._emu.tick(release_frames, True)
+            running = self._tick(release_frames)
         return self._result(start, (button,), stopped=not running)
 
     def wait(self, frames: int, *, epoch: int | None = None) -> RunResult:
@@ -125,7 +127,7 @@ class Runner:
         if self._is_stale(epoch):
             return self._rejected()
         start = self._emu.frame_count
-        running = self._emu.tick(frames, True)
+        running = self._tick(frames)
         return self._result(start, (), stopped=not running)
 
     def save_state(self, path: str | Path) -> None:
@@ -170,7 +172,7 @@ class Runner:
         if save_to is not None and Path(save_to).exists():
             raise FileExistsError(save_to)
         start = self._emu.frame_count
-        while self._emu.tick(1, True):
+        while self._tick(1):
             pass
         self.epoch += 1
         if save_to is not None:
@@ -192,6 +194,18 @@ class Runner:
             raise ValueError(f"range {address:#x}+{length} outside 0x0000-0xFFFF")
         self._require_open()
         return bytes(self._emu.memory[address + i] for i in range(length))
+
+    def _tick(self, frames: int) -> bool:
+        """Advance `frames`; with a frame sink, frame by frame so every Nth frame is recorded."""
+        if self.frame_sink is None:
+            return self._emu.tick(frames, True)
+        for _ in range(frames):
+            running = self._emu.tick(1, True)
+            if self._emu.frame_count % self.record_every == 0:
+                self.frame_sink(np.array(self._emu.screen.ndarray, copy=True), self._emu.frame_count)
+            if not running:
+                return False
+        return True
 
     def _require_open(self) -> None:
         if self._closed:

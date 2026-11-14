@@ -156,3 +156,13 @@ def test_manual_play_refuses_existing_save_before_playing(tmp_path):
 def test_manual_play_needs_window():
     with pytest.raises(RuntimeError):
         Runner(FakeEmulator()).run_manual()
+
+
+def test_frame_sink_sees_every_second_frame():
+    emu = FakeEmulator()
+    r = Runner(emu)
+    seen = []
+    r.frame_sink = lambda frame, n: seen.append(n)
+    res = r.press("a", hold_frames=3, release_frames=2)
+    r.wait(4)
+    assert res.frames == 5 and seen == [2, 4, 6, 8]

@@ -70,6 +70,16 @@ class UrllibTransport:
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
             raise ModelError(f"network error: {e}") from None
 
+    def get(self, url: str, headers: dict, timeout: float):
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=self.context) as resp:
+                return resp.status, json.loads(resp.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, {}
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+            raise ModelError(f"network error: {e}") from None
+
 
 def load_env_file(path: str | Path) -> dict[str, str]:
     """KEY=VALUE lines; missing file -> {}. Values are never logged."""
@@ -132,20 +142,44 @@ class Models:
         if self.max_spend > 0 and self.spent_usd >= self.max_spend:
             raise SpendRefused(f"spend cap reached: {self.spent_usd:.4f} >= {self.max_spend}")
 
+    def free_quota(self, role: str = "choose") -> dict | None:
+        """Provider-reported free-model daily quota ({used, limit, remaining}), if the provider has one."""
+        provider, _ = self.model_for(role)
+        path = provider.get("quota_path")
+        if not path:
+            return None
+        status, payload = self.transport.get(provider["base_url"].rstrip("/") + path, self._headers(provider), 30)
+        if status != 200:
+            return None
+        return (payload.get("data") or {}).get("free_model_daily_requests")
+
     def call(self, role: str, messages: list[dict], *, max_tokens: int = 300,
              temperature: float = 0.2) -> tuple[str, Usage]:
         """One logical model call. Retries only HTTP 429 (with backoff); never game actions.
 
         A role's `max_tokens` in config overrides the caller's (reasoning models spend
-        hundreds of hidden tokens before answering).
+        hundreds of hidden tokens before answering). If the role lists `fallback`
+        models, a model that stays rate-limited, errors or answers empty is skipped
+        for the next one (each attempt still passes the spend guard).
         """
         provider, model = self.model_for(role)
+        fallbacks = list(self.config["roles"][role].get("fallback", []))
         max_tokens = int(self.config["roles"][role].get("max_tokens", max_tokens))
-        self.check_spend(model)
+        for m in [model] + fallbacks:
+            self.check_spend(m)
         if self.max_calls and self.calls >= self.max_calls:
             raise CallBudgetExhausted(f"max_calls_per_run={self.max_calls} reached")
         self.calls += 1
+        errors = []
+        for candidate in [model] + fallbacks:
+            try:
+                return self._request(role, provider, candidate, messages, max_tokens, temperature,
+                                     retries=1 if fallbacks else self.MAX_429_RETRIES)
+            except ModelError as e:
+                errors.append(str(e))
+        raise ModelError(" | ".join(errors))
 
+    def _headers(self, provider: dict) -> dict:
         headers = {"Content-Type": "application/json"}
         key_env = provider.get("api_key_env") or ""
         if key_env:
@@ -153,15 +187,19 @@ class Models:
             if not key:
                 raise ModelError(f"{key_env} not set (env or .env)")
             headers["Authorization"] = f"Bearer {key}"
+        return headers
+
+    def _request(self, role, provider, model, messages, max_tokens, temperature, retries) -> tuple[str, Usage]:
+        headers = self._headers(provider)
         body = {"model": model, "messages": messages, "max_tokens": max_tokens,
                 "temperature": temperature, "usage": {"include": True}}
         url = provider["base_url"].rstrip("/") + "/chat/completions"
 
         start = self.clock()
-        for attempt in range(1, self.MAX_429_RETRIES + 2):
+        for attempt in range(1, retries + 2):
             self._pace()
             status, resp_headers, payload = self.transport.post(url, headers, body, self.TIMEOUT_S)
-            if status == 429 and attempt <= self.MAX_429_RETRIES:
+            if status == 429 and attempt <= retries:
                 retry_after = resp_headers.get("Retry-After") or resp_headers.get("retry-after")
                 self.sleep(float(retry_after) if retry_after else 2.0 ** attempt)
                 continue
@@ -173,6 +211,8 @@ class Models:
             text = payload["choices"][0]["message"]["content"] or ""
         except (KeyError, IndexError, TypeError):
             raise ModelError(f"malformed response from {model}") from None
+        if not text.strip():
+            raise ModelError(f"empty reply from {model}")
 
         u = payload.get("usage") or {}
         cost = u.get("cost")

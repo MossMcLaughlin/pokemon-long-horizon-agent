@@ -25,11 +25,13 @@ PRESS_HOLD, PRESS_RELEASE = 2, 4
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
 HISTORY = 6
 
-SYSTEM_PROMPT = (
-    f"You are playing Pokémon Blue on a Game Boy. Your goal: {GOAL}. "
-    "Each turn you see what is on screen and a numbered list of legal actions. "
-    "Reply with only the number of the action you choose."
-)
+DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
+
+
+def system_prompt(goal: str) -> str:
+    return (f"You are playing Pokémon Blue on a Game Boy. Your goal: {goal}. "
+            "Each turn you see what is on screen and a numbered list of legal actions. "
+            "Reply with only the number of the action you choose.")
 
 
 @dataclass(frozen=True)
@@ -153,17 +155,22 @@ def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> contr
 
 
 def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], history: list[str],
-           memory: SpatialMemory | None = None) -> int | None:
+           memory: SpatialMemory | None = None, goal: str = GOAL, step: int = 0, observers=()) -> int | None:
     """Ask the `choose` role; one retry on a malformed reply. Returns an index or None."""
     numbered = "\n".join(f"{i + 1}. {o.label}" for i, o in enumerate(options))
-    messages = [{"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": f"{describe(obs, history, memory)}\n\nActions:\n{numbered}"}]
+    context = describe(obs, history, memory)
+    messages = [{"role": "system", "content": system_prompt(goal)},
+                {"role": "user", "content": f"{context}\n\nActions:\n{numbered}"}]
+    for ob in observers:
+        ob.thinking(step, obs.mode, context, [o.label for o in options], models.model_for("choose")[1])
     for attempt in (1, 2):
         text, usage = models.call("choose", messages, max_tokens=20)
         log.count("model_calls")
         log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
         log.event("model_call", **usage.__dict__)
         idx = parse_choice(text, len(options))
+        for ob in observers:
+            ob.chose(step, text, options[idx].label if idx is not None else None, usage)
         if idx is not None:
             return idx
         log.count("invalid_replies")
@@ -174,15 +181,15 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
 
 
 def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
-                memory: SpatialMemory | None = None) -> dict:
+                memory: SpatialMemory | None = None, goal: str = GOAL, observers=()) -> dict:
     memory = memory if memory is not None else SpatialMemory()
     history: list[str] = []
     model_errors = 0
-    for _ in range(max_actions):
+    for n in range(1, max_actions + 1):
         obs = observe(runner)
         options = legal_options(obs, memory)
         try:
-            idx = choose(models, log, obs, options, history, memory) if len(options) > 1 else 0
+            idx = choose(models, log, obs, options, history, memory, goal, n, observers) if len(options) > 1 else 0
             model_errors = 0
         except (SpendRefused, CallBudgetExhausted) as e:
             log.event("error", detail=str(e))
@@ -211,6 +218,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                   frames=res.frames, inputs=len(res.inputs), steps=res.steps, pages=list(res.pages))
         history.append(f"{option.label} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else "")
                        + (f" [{res.pages[0]}]" if res.pages else ""))
+        for ob in observers:
+            ob.outcome(n, option.label, history[-1].split(" -> ", 1)[1], dict(log.counters))
         if res.termination == "emulator_stopped":
             return log.close("stopped", "emulator_stopped")
     return log.close("budget_exhausted", "max_actions")

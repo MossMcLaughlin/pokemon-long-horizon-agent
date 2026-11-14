@@ -113,3 +113,40 @@ def test_role_max_tokens_overrides_caller():
     m.config["roles"]["choose"]["max_tokens"] = 600
     m.call("choose", [], max_tokens=20)
     assert t.requests[0][2]["max_tokens"] == 600
+
+
+def test_fallback_model_used_after_rate_limit():
+    t = FakeTransport((429, {}, {}), (429, {}, {}), ok("2"))
+    m, _ = models(t)
+    m.config["roles"]["choose"]["fallback"] = ["vendor/other:free"]
+    text, usage = m.call("choose", [])
+    assert text == "2" and usage.model == "vendor/other:free" and m.calls == 1
+
+
+def test_paid_fallback_refused_before_any_request():
+    t = FakeTransport()
+    m, _ = models(t)
+    m.config["roles"]["choose"]["fallback"] = ["vendor/paid"]
+    with pytest.raises(SpendRefused):
+        m.call("choose", [])
+    assert t.requests == []
+
+
+def test_empty_reply_is_an_error():
+    t = FakeTransport(ok(""))
+    m, _ = models(t)
+    with pytest.raises(ModelError):
+        m.call("choose", [])
+
+
+def test_free_quota():
+    class T(FakeTransport):
+        def get(self, url, headers, timeout):
+            self.got = url
+            return 200, {"data": {"free_model_daily_requests": {"used": 8, "limit": 50, "remaining": 42}}}
+
+    t = T()
+    m, _ = models(t)
+    assert m.free_quota() is None  # provider has no quota_path
+    m.config["providers"]["p"]["quota_path"] = "/key"
+    assert m.free_quota() == {"used": 8, "limit": 50, "remaining": 42} and t.got == "https://x/api/v1/key"
