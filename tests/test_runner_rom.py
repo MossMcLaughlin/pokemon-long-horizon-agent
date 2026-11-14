@@ -71,3 +71,25 @@ def test_close_writes_no_save_file():
     r.wait(10)
     r.close()
     assert not any(ROM.parent.glob("*.ram")) and not any(ROM.parent.glob("*.sav"))
+
+
+def test_r02_save_restore_bumps_epoch_and_rejects_stale(runner, tmp_path):
+    """R02: restore returns the saved screen, bumps epoch, and old-epoch actions send nothing."""
+    path = tmp_path / "title.state"
+    runner.save_state(path)
+    saved = runner.capture()
+    runner.press("start", hold_frames=2, release_frames=60)  # leave the title screen
+    assert not (runner.capture().frame == saved.frame).all()
+
+    new_ref = runner.load_state(path)
+    after = runner.capture()
+    assert new_ref == (saved.epoch + 1, runner.step)
+    assert after.frame_count > saved.frame_count  # PyBoy frame_count is a session counter, not saved
+    assert (after.frame == saved.frame).all()
+
+    frames_before = runner.frame_count
+    stale = runner.press("start", hold_frames=2, release_frames=1, epoch=saved.epoch)
+    assert stale.rejected and stale.frames == 0 and stale.inputs == ()
+    assert runner.frame_count == frames_before
+    assert runner.read_bytes(H_JOY_INPUT)[0] == 0
+    assert (runner.capture().frame == saved.frame).all()

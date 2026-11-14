@@ -7,6 +7,8 @@ frame counter rather than assumed from the request.
 
 from __future__ import annotations
 
+import io
+import os
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +29,10 @@ class Capture:
     frame_count: int
     frame: np.ndarray  # (144, 160, 4) RGBA uint8, read-only
 
+    @property
+    def ref(self) -> tuple[int, int]:
+        return (self.epoch, self.step)
+
 
 @dataclass(frozen=True)
 class RunResult:
@@ -37,6 +43,7 @@ class RunResult:
     frames: int  # frames the emulator actually advanced
     inputs: tuple[str, ...]  # buttons pressed (and released) during the command
     stopped: bool  # emulator reported stop (e.g. window closed) mid-command
+    rejected: bool = False  # stale epoch: nothing was sent and no frame advanced
 
 
 def _check_frames(name: str, value: int, low: int, high: int) -> None:
@@ -83,16 +90,21 @@ class Runner:
     def frame_count(self) -> int:
         return self._emu.frame_count
 
-    def press(self, button: str, hold_frames: int = 1, release_frames: int = 1) -> RunResult:
+    def press(
+        self, button: str, hold_frames: int = 1, release_frames: int = 1, *, epoch: int | None = None
+    ) -> RunResult:
         """Hold `button` for `hold_frames`, then release and tick `release_frames`.
 
         The button is released even if ticking raises, so nothing stays held.
+        If `epoch` is given and is not the current epoch, nothing is sent.
         """
         if button not in BUTTONS:
             raise ValueError(f"unknown button {button!r}; expected one of {BUTTONS}")
         _check_frames("hold_frames", hold_frames, 1, MAX_HOLD_FRAMES)
         _check_frames("release_frames", release_frames, 1, MAX_WAIT_FRAMES)
         self._require_open()
+        if self._is_stale(epoch):
+            return self._rejected()
         start = self._emu.frame_count
         self._emu.button_press(button)
         try:
@@ -103,13 +115,44 @@ class Runner:
             running = self._emu.tick(release_frames, True)
         return self._result(start, (button,), stopped=not running)
 
-    def wait(self, frames: int) -> RunResult:
-        """Advance `frames` frames with no input."""
+    def wait(self, frames: int, *, epoch: int | None = None) -> RunResult:
+        """Advance `frames` frames with no input. Rejected if `epoch` is stale."""
         _check_frames("frames", frames, 1, MAX_WAIT_FRAMES)
         self._require_open()
+        if self._is_stale(epoch):
+            return self._rejected()
         start = self._emu.frame_count
         running = self._emu.tick(frames, True)
         return self._result(start, (), stopped=not running)
+
+    def save_state(self, path: str | Path) -> None:
+        """Write the emulator state to a new file. Never ticks; never overwrites.
+
+        Called between commands, where press() guarantees no button is held.
+        """
+        self._require_open()
+        path = Path(path)
+        if path.exists():
+            raise FileExistsError(path)
+        buf = io.BytesIO()
+        self._emu.save_state(buf)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_bytes(buf.getvalue())
+        os.replace(tmp, path)
+
+    def load_state(self, path: str | Path) -> tuple[int, int]:
+        """Restore a saved state and start a new epoch. Returns the new (epoch, step).
+
+        The epoch bumps even if loading fails, since the emulator may be half-restored.
+        """
+        self._require_open()
+        data = Path(path).read_bytes()
+        try:
+            self._emu.load_state(io.BytesIO(data))
+        finally:
+            self.epoch += 1
+        return (self.epoch, self.step)
 
     def capture(self) -> Capture:
         """Copy the current screen. Does not advance time or the step counter."""
@@ -130,6 +173,12 @@ class Runner:
     def _require_open(self) -> None:
         if self._closed:
             raise RuntimeError("runner is closed")
+
+    def _is_stale(self, epoch: int | None) -> bool:
+        return epoch is not None and epoch != self.epoch
+
+    def _rejected(self) -> RunResult:
+        return RunResult(self.epoch, self.step, 0, (), stopped=False, rejected=True)
 
     def _result(self, start: int, inputs: tuple[str, ...], stopped: bool) -> RunResult:
         self.step += 1

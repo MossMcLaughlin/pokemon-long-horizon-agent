@@ -29,3 +29,8 @@ Impact / rollback: none on gameplay; tests may reach `runner._emu` only inside h
 What: `press(button, hold_frames>=1, release_frames>=1)` always releases (try/finally); hold ≤600, wait/release ≤3600 frames; headless runs at unlimited speed; `close()` releases all and calls `stop(save=False)`. `frames` in results is the emulator frame-count delta, not the requested count.
 Why: PyBoy applies press/release on the next tick, so ≥1 release frame is needed for "nothing stays held" (R01). Verified: hJoyInput 0xFFF8 shows the bit one tick after press and clears one tick after release.
 Impact / rollback: limits are constants in `runner.py`.
+
+## D-005 2026-11-14 Stale-action rule and save/load semantics
+What: `press`/`wait` take optional `epoch=`; a mismatch returns `rejected=True`, 0 frames, no inputs, step unchanged. Only epoch is checked, not step (one observation may justify several presses). `save_state` writes atomically and refuses to overwrite; `load_state` bumps epoch even when loading fails.
+Why: A3 says old-epoch actions are rejected with no input; a half-restored emulator must not accept old decisions. Overwrite refusal protects the last good state (full checkpoint generations come in M06).
+Impact / rollback: the controller (M03) must always pass `epoch`; making it mandatory then is a one-line change.

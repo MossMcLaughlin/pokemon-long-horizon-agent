@@ -43,6 +43,15 @@ class FakeEmulator:
     def stop(self, save):
         self.stopped_with = save
 
+    def save_state(self, f):
+        f.write(self.frame_count.to_bytes(4, "little"))
+
+    def load_state(self, f):
+        data = f.read()
+        if len(data) != 4:
+            raise ValueError("bad state")
+        self.frame_count = int.from_bytes(data, "little")
+
 
 def test_press_holds_then_releases_and_counts_frames():
     emu = FakeEmulator()
@@ -131,3 +140,45 @@ def test_read_bytes_bounds():
     for addr, n in [(-1, 1), (0xFFFF, 2), (0, 0)]:
         with pytest.raises(ValueError):
             r.read_bytes(addr, n)
+
+
+def test_save_then_load_restores_and_bumps_epoch(tmp_path):
+    emu = FakeEmulator()
+    r = Runner(emu)
+    r.wait(5)
+    r.save_state(tmp_path / "s.state")
+    r.wait(7)
+    assert r.load_state(tmp_path / "s.state") == (1, 2)
+    assert emu.frame_count == 5 and r.epoch == 1
+    assert not (tmp_path / "s.state.tmp").exists()
+
+
+def test_save_refuses_to_overwrite(tmp_path):
+    path = tmp_path / "s.state"
+    path.write_bytes(b"keep")
+    with pytest.raises(FileExistsError):
+        Runner(FakeEmulator()).save_state(path)
+    assert path.read_bytes() == b"keep"
+
+
+def test_failed_load_still_bumps_epoch(tmp_path):
+    path = tmp_path / "bad.state"
+    path.write_bytes(b"x")
+    r = Runner(FakeEmulator())
+    with pytest.raises(ValueError):
+        r.load_state(path)
+    assert r.epoch == 1
+
+
+def test_stale_epoch_rejected_with_zero_inputs(tmp_path):
+    emu = FakeEmulator()
+    r = Runner(emu)
+    r.save_state(tmp_path / "s.state")
+    old = r.capture().ref
+    r.load_state(tmp_path / "s.state")
+    emu.log.clear()
+    for res in (r.press("a", epoch=old[0]), r.wait(10, epoch=old[0])):
+        assert res.rejected and res.frames == 0 and res.inputs == ()
+        assert (res.epoch, res.step) == (1, 0)
+    assert emu.log == [] and emu.frame_count == 0 and r.step == 0
+    assert not r.press("a", epoch=1).rejected
