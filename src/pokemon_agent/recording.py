@@ -33,6 +33,7 @@ class Recorder:
         self.entries: list[list] = []  # [filename, duration_s]
         self._last_key = None
         self._last_game = np.zeros((144, 160, 4), np.uint8)
+        self.error: str | None = None  # set when a write fails (e.g. disk full); recording stops, the run goes on
 
     def set_panel(self, lines: list[str], hold_s: float = 0.0) -> None:
         self.panel = lines
@@ -45,13 +46,19 @@ class Recorder:
         self._emit(frame, 1 / FPS)
 
     def _emit(self, game: np.ndarray, duration: float) -> None:
+        if self.error:
+            return
         key = (game.tobytes(), tuple(self.panel))
         if key == self._last_key and self.entries:
             self.entries[-1][1] += duration
             return
         self._last_key = key
         name = f"{len(self.entries):06d}.png"
-        self._compose(game).save(self.dir / "frames" / name, compress_level=3)
+        try:
+            self._compose(game).save(self.dir / "frames" / name, compress_level=3)
+        except OSError as e:
+            self.error = f"recording stopped at frame {len(self.entries)}: {e}"
+            return
         self.entries.append([name, duration])
 
     def _compose(self, game: np.ndarray) -> Image.Image:
@@ -75,7 +82,11 @@ class Recorder:
             lines += [f"file 'frames/{name}'", f"duration {dur:.4f}"]
         if self.entries:
             lines.append(f"file 'frames/{self.entries[-1][0]}'")  # concat demuxer needs the last file twice
-        listing.write_text("\n".join(lines) + "\n")
+        try:
+            listing.write_text("\n".join(lines) + "\n")
+        except OSError as e:
+            self.error = self.error or f"could not write frames.txt: {e}"
+            return listing
         cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "frames.txt",
                "-vf", f"fps={FPS}", "-pix_fmt", "yuv420p", "video.mp4"]
         script = self.dir / "make_video.sh"

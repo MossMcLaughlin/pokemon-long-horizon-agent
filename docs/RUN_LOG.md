@@ -23,3 +23,9 @@ Summaries: `uv run python -m pokemon_agent.tools.summarize_run runs/<id>`.
 - Cause: (a) with reasoning off the model showed a strong position bias (answered "4" almost always); (b) asked afterwards to explain (2 calls), it said "map 37 … is a different building" — it only had text and opaque map ids, so a new map id looked like a new building; (c) the harness had no progress monitor yet.
 - Fix (D-018): progress monitor withholds options repeated from the same spot; option notes; screenshot attached to every decision; model writes one short reason then `ANSWER: n`. With the screenshot (1 test call) it said "The player is inside a house…".
 - Next: attempt 4 after the free quota resets.
+
+## M05 attempt 4 — `runs/20261114-184617` (2026-11-14, after the daily quota reset)
+- Setup: as attempt 3 + D-018 (progress monitor, option notes, screenshot, reason + `ANSWER: n`).
+- Result: crashed after 32 decisions ($0, ~130 s): the disk filled up (131 MiB free) while saving video frame 2023, and no `summary.json` was written. Before the crash it had still not left the house. The replies are now sensible sentences ("I need to leave the house by walking through the open doorway…"), but it kept choosing the stairs, alternating between the two stair exits and "explore up", so the per-spot monitor let each one through twice.
+- Fix (D-019): recording stops on a write error and the run continues; `--record` refuses to start with < 1 GiB free; a crash still writes `summary.json` (status `crashed`). Exits are counted per map (not per cell) by the monitor; exit notes say "where this run started" and how many times that map was entered.
+- Next: attempt 5 once disk space is freed (about 16 free calls left today; or wait for the reset).

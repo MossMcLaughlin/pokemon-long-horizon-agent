@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 from pathlib import Path
 
 DEFAULT_ROM = Path("roms/pokemon_blue.gb")
@@ -59,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 QUOTA_MARGIN = 2  # leave a couple of free requests for diagnosis
+MIN_FREE_DISK_RECORD = 1 << 30  # a 60-decision recording is ~200 MB of frames
 
 
 def _run(args, Runner) -> int:
@@ -70,6 +72,8 @@ def _run(args, Runner) -> int:
     if args.goal and args.label != DIRECTED_LABEL:
         raise SystemExit(f"--goal is only allowed with --label {DIRECTED_LABEL}")
     goal = args.goal or GOAL
+    if args.record and shutil.disk_usage(args.runs_dir if Path(args.runs_dir).exists() else ".").free < MIN_FREE_DISK_RECORD:
+        raise SystemExit("--record needs at least 1 GiB free disk space")
     models = Models.from_files(args.models)
     if args.max_calls:
         models.max_calls = args.max_calls
@@ -98,10 +102,15 @@ def _run(args, Runner) -> int:
             observers.append(ConsoleObserver())
         try:
             summary = run_episode(runner, models, log, args.max_actions, goal=goal, observers=observers)
+        except Exception as e:
+            log.close("crashed", f"{type(e).__name__}: {e}")
+            raise
         finally:
             transcript.close()
             if recorder:
                 print("video:", recorder.close())
+                if recorder.error:
+                    print("recording:", recorder.error)
         print(json.dumps(summary))
         print(log.dir)
     return 0

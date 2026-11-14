@@ -76,3 +76,10 @@ def test_ascii_and_round_trip():
     assert text.splitlines()[1] == "W@?"  # open leads show before a failed direction
     again = SpatialMemory.from_dict(mem.to_dict())
     assert again.to_dict() == mem.to_dict()
+
+
+def test_arrivals_survive_round_trip():
+    from pokemon_agent.memory import SpatialMemory
+    mem = SpatialMemory()
+    mem.map(38).arrivals = 3
+    assert SpatialMemory.from_dict(mem.to_dict()).map(38).arrivals == 3

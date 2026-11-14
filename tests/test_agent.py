@@ -45,3 +45,11 @@ def test_choose_attaches_screenshot_when_role_has_vision(tmp_path):
                  frame=np.zeros((144, 160, 4), np.uint8))
     content = sent[0]["messages"][1]["content"]
     assert idx == 1 and content[0]["type"] == "text" and content[1]["image_url"]["url"].startswith("data:image/png")
+
+
+def test_exits_are_counted_per_map_not_per_cell():
+    from pokemon_agent.agent import Option, _pick_key
+    warp = Option("warp", target=(6, 1, "right", 38))
+    assert _pick_key(("overworld", 37, 7, 1), warp) == _pick_key(("overworld", 37, 5, 3), warp)
+    step = Option("step", "up")
+    assert _pick_key(("overworld", 37, 7, 1), step) != _pick_key(("overworld", 37, 5, 3), step)

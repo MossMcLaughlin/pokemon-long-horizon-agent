@@ -62,7 +62,7 @@ class Option:
         return (self.kind, self.arg, self.target)
 
 
-def legal_options(obs: Observation, memory: SpatialMemory | None = None) -> list[Option]:
+def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_map: int | None = None) -> list[Option]:
     if obs.mode == "overworld":
         opts = []
         if memory is not None and obs.nav.status == "current":
@@ -76,8 +76,11 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None) -> list
             reach = memory.reachable(obs.nav.map_id, here)
             for (x, y, d), (to_map, _, _) in sorted(memory.map(obs.nav.map_id).warps.items()):
                 if (x, y) in reach:
-                    opts.append(Option("warp", target=(x, y, d, to_map),
-                                       note=f"(map {to_map}: {len(memory.map(to_map).visited)} cells already walked)"))
+                    dest = memory.map(to_map)
+                    facts = [f"{len(dest.visited)} cells already walked", f"entered {dest.arrivals} times"]
+                    if to_map == start_map:
+                        facts.insert(0, "where this run started")
+                    opts.append(Option("warp", target=(x, y, d, to_map), note=f"(map {to_map}: {'; '.join(facts)})"))
         return opts + [Option("step", d) for d in controller.DIRECTIONS] + [Option("press", "a"), Option("press", "start")]
     if obs.mode == "dialogue":
         return [Option("advance")]
@@ -108,7 +111,7 @@ def describe(obs: Observation, history: list[str], memory: SpatialMemory | None 
     if history:
         parts.append("Recent actions:\n" + "\n".join(history[-HISTORY:]))
     if withheld:
-        parts.append(f"Not offered (already chosen {REPEAT_LIMIT} times from this exact spot without "
+        parts.append(f"Not offered (already chosen {REPEAT_LIMIT} times here, exits per map, without "
                      "getting anywhere new): " + "; ".join(withheld))
     return "\n".join(parts)
 
@@ -208,19 +211,25 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
     return None
 
 
+def _pick_key(spot: tuple, option: Option) -> tuple:
+    """Exits count per map (a known exit is the same choice from any cell); others per exact spot."""
+    return (spot[:2] if option.kind == "warp" else spot, option.key)
+
+
 def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                 memory: SpatialMemory | None = None, goal: str = GOAL, observers=()) -> dict:
     memory = memory if memory is not None else SpatialMemory()
     history: list[str] = []
     picks: Counter = Counter()  # progress monitor: (spot, option key) -> times chosen
+    start_map = observe(runner).nav.map_id
     model_errors = 0
     for n in range(1, max_actions + 1):
         obs = observe(runner)
         spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
-        all_options = legal_options(obs, memory)
+        all_options = legal_options(obs, memory, start_map)
         options = all_options
         if obs.mode == "overworld":  # dialogue/menus legitimately repeat the same option in place
-            options = [o for o in all_options if picks[(spot, o.key)] < REPEAT_LIMIT] or all_options
+            options = [o for o in all_options if picks[_pick_key(spot, o)] < REPEAT_LIMIT] or all_options
         withheld = [o.label for o in all_options if o not in options]
         if withheld:
             log.count("options_withheld", len(withheld))
@@ -244,7 +253,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         else:
             option = options[idx]
 
-        picks[(spot, option.key)] += 1
+        picks[_pick_key(spot, option)] += 1
         res = execute(runner, option, obs.ref[0], memory)
         log.count("actions_attempted")
         log.count("frames", res.frames)

@@ -23,6 +23,7 @@ class MapMemory:
     edges: dict[tuple[int, int, str], Cell] = field(default_factory=dict)  # (x, y, dir) -> landing cell
     blocked: Counter = field(default_factory=Counter)  # (x, y, dir) -> failed attempts
     warps: dict[tuple[int, int, str], tuple[int, int, int]] = field(default_factory=dict)  # -> (map, x, y)
+    arrivals: int = 0  # times this map was entered through a warp
 
     def neighbours(self, cell: Cell):
         """Moves BFS may use: confirmed edges, and reverses of confirmed 1-tile moves."""
@@ -75,6 +76,7 @@ class SpatialMemory:
         if a.map_id != b.map_id:
             m.warps[key] = (a.map_id, a.x, a.y)
             self.map(a.map_id).visited.add((a.x, a.y))
+            self.map(a.map_id).arrivals += 1
         elif (a.x, a.y) != (b.x, b.y):
             m.edges[key] = (a.x, a.y)
             m.blocked.pop(key, None)
@@ -169,7 +171,8 @@ class SpatialMemory:
         return {str(mid): {"visited": sorted(m.visited),
                            "edges": [[*k, *v] for k, v in m.edges.items()],
                            "blocked": [[*k, n] for k, n in m.blocked.items() if n],
-                           "warps": [[*k, *v] for k, v in m.warps.items()]}
+                           "warps": [[*k, *v] for k, v in m.warps.items()],
+                           "arrivals": m.arrivals}
                 for mid, m in self.maps.items()}
 
     @classmethod
@@ -181,4 +184,5 @@ class SpatialMemory:
             m.edges = {(x, y, dr): (nx, ny) for x, y, dr, nx, ny in d["edges"]}
             m.blocked = Counter({(x, y, dr): n for x, y, dr, n in d["blocked"]})
             m.warps = {(x, y, dr): (tm, tx, ty) for x, y, dr, tm, tx, ty in d["warps"]}
+            m.arrivals = d.get("arrivals", 0)
         return mem
