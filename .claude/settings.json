@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv run *)",
+      "Bash(uv sync*)",
+      "Bash(uv add *)",
+      "Bash(uv lock*)",
+      "Bash(uv init *)",
+      "Bash(uv python list*)",
+      "Bash(uv --version)",
+      "Bash(python3 --version)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git init*)",
+      "Bash(git ls-files*)",
+      "Bash(ls *)",
+      "Bash(shasum *)",
+      "Bash(sw_vers*)",
+      "Bash(uname *)",
+      "Bash(mkdir *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./roms/**)",
+      "Write(./roms/**)",
+      "Bash(git push*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(rm -rf *)"
+    ]
+  }
+}

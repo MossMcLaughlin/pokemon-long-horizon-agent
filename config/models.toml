@@ -1,0 +1,31 @@
+# Model configuration. Code asks for a ROLE; this file decides which model serves it.
+# Swap a model by changing one `model = ...` line. Models are filled in at M04a
+# after checking which :free models are currently available on OpenRouter.
+
+[budget]
+max_spend_usd = 0          # 0 = free models only; any paid call is refused
+max_calls_per_run = 200    # hard stop per run
+requests_per_minute = 18   # stay under OpenRouter's free-tier 20/min
+
+[providers.openrouter]
+kind = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+
+# Example for a local model later (no cost):
+# [providers.local]
+# kind = "openai_compatible"
+# base_url = "http://localhost:11434/v1"
+# api_key_env = ""
+
+[roles.plan]        # strategic planning, rare calls
+provider = "openrouter"
+model = "TBD:free"
+
+[roles.choose]      # pick one option from a given list
+provider = "openrouter"
+model = "TBD:free"
+
+[roles.interpret]   # text/image to facts (needs vision for images)
+provider = "openrouter"
+model = "TBD:free"

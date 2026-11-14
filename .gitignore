@@ -1,0 +1,29 @@
+# Secrets
+.env
+
+# Game assets (never commit)
+roms/
+*.gb
+*.gbc
+*.sav
+*.ram
+*.state
+
+# Outputs
+runs/
+checkpoints/
+fixtures/states/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# IDE / OS
+.idea/
+.DS_Store
+
+# Claude Code personal settings
+.claude/settings.local.json
