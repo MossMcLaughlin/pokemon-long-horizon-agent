@@ -31,7 +31,10 @@ max_tokens = 2000
 provider = "openrouter"
 model = "nvidia/nemotron-3.5-super-vl:free"
 fallback = ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free"]
-max_tokens = 600
+max_tokens = 50
+# Reasoning off: with it on, nemotron reasoned past 2000 tokens on a 210-token prompt and
+# returned no answer (first M05 run, 2026-11-14). Off: answers in ~2 tokens.
+extra = { reasoning = { enabled = false } }
 
 [roles.interpret]   # text/image to facts (needs vision for images)
 provider = "openrouter"

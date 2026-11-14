@@ -158,7 +158,8 @@ class Models:
         """One logical model call. Retries only HTTP 429 (with backoff); never game actions.
 
         A role's `max_tokens` in config overrides the caller's (reasoning models spend
-        hundreds of hidden tokens before answering). If the role lists `fallback`
+        hundreds of hidden tokens before answering); a role's `extra` table is merged
+        into the request body (e.g. provider reasoning switches). If the role lists `fallback`
         models, a model that stays rate-limited, errors or answers empty is skipped
         for the next one (each attempt still passes the spend guard).
         """
@@ -192,7 +193,7 @@ class Models:
     def _request(self, role, provider, model, messages, max_tokens, temperature, retries) -> tuple[str, Usage]:
         headers = self._headers(provider)
         body = {"model": model, "messages": messages, "max_tokens": max_tokens,
-                "temperature": temperature, "usage": {"include": True}}
+                "temperature": temperature, "usage": {"include": True}} | self.config["roles"][role].get("extra", {})
         url = provider["base_url"].rstrip("/") + "/chat/completions"
 
         start = self.clock()

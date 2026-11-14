@@ -93,7 +93,9 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
         here = (obs.nav.x, obs.nav.y)
         lead = memory.frontier(obs.nav.map_id, here, direction)
         if lead is None:
-            return _finish(out, "completed" if out.steps else "failed", "no_lead")
+            if out.steps:
+                return _finish(out, "completed", "no_more_leads_that_way")
+            return _finish(out, "blocked" if out.actions else "failed", "no_more_leads_that_way")
         if lead.cell != here:
             sub = navigate_to(runner, memory, lead.cell, max_steps - out.steps)
             out.actions += sub.actions

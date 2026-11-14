@@ -150,3 +150,11 @@ def test_free_quota():
     assert m.free_quota() is None  # provider has no quota_path
     m.config["providers"]["p"]["quota_path"] = "/key"
     assert m.free_quota() == {"used": 8, "limit": 50, "remaining": 42} and t.got == "https://x/api/v1/key"
+
+
+def test_role_extra_merged_into_body():
+    t = FakeTransport(ok())
+    m, _ = models(t)
+    m.config["roles"]["choose"]["extra"] = {"reasoning": {"enabled": False}}
+    m.call("choose", [])
+    assert t.requests[0][2]["reasoning"] == {"enabled": False}
