@@ -43,7 +43,13 @@ Party record (44 bytes): use only species, current HP, status, moves, PP (low 6 
 | 0x79–0x7E | text box border pieces |
 | 0x50 | string terminator (not seen on screen) |
 
-Anything not in the map decodes to `?` and marks the page `partial`.
+| 0xBA | é (seen: POKéMON in start menu) |
+| 0xEC / 0xED / 0xEE | ▷ inactive cursor (options screen) / ▶ cursor / ▼ prompt — all seen |
+| 0x79 0x7A 0x7B / 0x7C / 0x7D 0x7E | box ┌ ─ ┐ / │ / └ ┘ — seen; titles can sit in the top border (`NAME`) |
+| 0x9A–0x9F, 0xE1–0xE3, 0xEF–0xF5 | ( ) : ; [ ] PK MN - ♂ ¥ × . / , ♀ — seen on the naming keyboard |
+| 0xBB–0xBF, 0xE4, 0xE5 | 'd 'l 's 't 'v 'r 'm — from pret charmap, not yet seen |
+
+Code: `src/pokemon_agent/screen.py` (`CHARMAP`). Anything not in the map decodes to `?` and marks the line `partial`. Known limits: title screen logo tiles decode as letters (mode stays `unknown`); options screen has inline cursors (`inline_cursor` issue, option split unknown).
 
 ## Fixture-only reads (INSTRUMENTED-FIXTURE, never agent-visible)
 | Name | Symbol | Address | Verified |

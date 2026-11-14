@@ -1,0 +1,137 @@
+"""ROM-free decoder tests on synthetic tile buffers."""
+
+import numpy as np
+import pytest
+
+from pokemon_agent.screen import (
+    BL, BR, CURSOR, CURSOR_INACTIVE, H_LINE, PROMPT, SPACE, TL, TR, V_LINE, classify_mode, decode,
+)
+
+
+def enc(text):
+    specials = {"?": 0xE6, "!": 0xE7, ".": 0xE8, ">": CURSOR, "}": CURSOR_INACTIVE, "v": PROMPT}
+    out = []
+    for ch in text:
+        if ch in specials and (ch != "v" or text == "v"):
+            out.append(specials[ch])
+        elif ch == " ":
+            out.append(SPACE)
+        elif ch.isupper():
+            out.append(0x80 + ord(ch) - 65)
+        elif ch.islower():
+            out.append(0xA0 + ord(ch) - 97)
+        elif ch.isdigit():
+            out.append(0xF6 + int(ch))
+        else:
+            raise ValueError(ch)
+    return out
+
+
+class Screen:
+    def __init__(self, fill=SPACE):
+        self.g = np.full((18, 20), fill, dtype=np.uint8)
+
+    def box(self, top, left, bottom, right):
+        g = self.g
+        g[top, left], g[top, right], g[bottom, left], g[bottom, right] = TL, TR, BL, BR
+        g[top, left + 1 : right] = H_LINE
+        g[bottom, left + 1 : right] = H_LINE
+        g[top + 1 : bottom, left] = V_LINE
+        g[top + 1 : bottom, right] = V_LINE
+        g[top + 1 : bottom, left + 1 : right] = SPACE
+        return self
+
+    def text(self, row, col, text):
+        tiles = enc(text)
+        self.g[row, col : col + len(tiles)] = tiles
+        return self
+
+    def tiles(self):
+        return self.g.tobytes()
+
+
+def dialogue(*lines, prompt=False):
+    s = Screen(fill=0x10).box(12, 0, 17, 19)
+    for i, ln in enumerate(lines):
+        s.text(14 + 2 * i, 1, ln)
+    if prompt:
+        s.text(16, 18, "v")
+    return s
+
+
+def test_overworld_has_no_boxes():
+    s = decode(Screen(fill=0x10).tiles())
+    assert s.boxes == () and classify_mode(s) == "overworld"
+
+
+def test_dialogue_lines_and_prompt():
+    s = decode(dialogue("Hello there!", "Welcome to the", prompt=True).tiles())
+    box = s.dialogue
+    assert classify_mode(s) == "dialogue"
+    assert box.options == ("Hello there!", "Welcome to the") and box.prompt
+    assert not s.partial
+
+
+def test_menu_selected_is_cursor_line():
+    s = Screen(fill=0x10).box(0, 10, 7, 19).text(2, 11, " ITEM").text(4, 11, ">SAVE").text(6, 11, " EXIT")
+    r = decode(s.tiles())
+    assert classify_mode(r) == "menu"
+    assert r.menus[0].options == ("ITEM", "SAVE", "EXIT") and r.menus[0].selected == 1
+
+
+def test_menu_without_visible_cursor_selected_is_none():
+    s = Screen(fill=0x10).box(0, 10, 5, 19).text(2, 11, "}YES").text(4, 11, " NO")
+    r = decode(s.tiles())
+    assert r.menus[0].selected is None and r.menus[0].inactive_cursor_row == 2
+
+
+def test_choice_is_menu_plus_dialogue():
+    s = dialogue("Is this ok?").box(7, 14, 11, 19).text(8, 15, ">YES").text(10, 15, " NO")
+    r = decode(s.tiles())
+    assert classify_mode(r) == "choice"
+    assert r.menus[0].options == ("YES", "NO") and r.menus[0].selected == 0
+
+
+def test_naming_keyboard():
+    s = Screen().box(4, 0, 14, 19)
+    for i, row in enumerate([">A B C D E F G H I", " J K L M N O P Q R", " S T U V W X Y Z"]):
+        s.text(5 + 2 * i, 1, row)
+    s.text(1, 0, "YOUR NAME?")
+    r = decode(s.tiles())
+    assert classify_mode(r) == "naming" and r.free_text[0].text == "YOUR NAME?"
+    assert r.menus == ()
+
+
+def test_unknown_tile_marks_partial():
+    s = dialogue("Hello")
+    s.g[14, 6] = 0x05  # not in the character map
+    r = decode(s.tiles())
+    assert r.partial and r.dialogue.lines[0].text == "Hello?" and r.dialogue.lines[0].partial
+
+
+def test_box_title_in_border():
+    s = Screen(fill=0x10).box(0, 0, 5, 10).text(0, 3, "NAME").text(2, 1, ">NEW NAME")
+    assert decode(s.tiles()).boxes[0].title == "NAME"
+
+
+def test_broken_box_is_unknown():
+    s = Screen(fill=0x10)
+    s.g[3, 3] = TL
+    r = decode(s.tiles())
+    assert classify_mode(r) == "unknown" and r.issues
+
+
+def test_inline_cursor_flagged():
+    s = Screen().box(0, 0, 4, 19).text(1, 1, "TEXT SPEED").text(3, 1, " FAST >MEDIUM SLOW")
+    assert "inline_cursor" in decode(s.tiles()).issues
+
+
+def test_battle_and_transition_override():
+    r = decode(dialogue("Wild thing").tiles())
+    assert classify_mode(r, in_battle="wild") == "battle"
+    assert classify_mode(r, frame=np.zeros((144, 160, 4), np.uint8)) == "transition"
+
+
+def test_wrong_size_rejected():
+    with pytest.raises(ValueError):
+        decode(b"\x00" * 10)

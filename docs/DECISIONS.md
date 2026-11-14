@@ -49,3 +49,8 @@ Impact / rollback: `--watch` for agent runs gets wired when the agent loop exist
 What: `rom_profile.py` holds only A2 addresses; `read_nav` returns `current` or `unavailable` (unknown SHA-1). Unexpected facing/battle bytes decode to "unknown". Runner records `rom_sha1` at open. Fixture-only addresses (options, names, joypad) stay in fixture/test code, listed separately in ROM_PROFILE.md.
 Why: A8. A `transitional` status needs frame evidence (fade/blank), which belongs with `step`'s `scene_transition` outcome (M03a); RAM alone can't say it (wCurMap flips mid-fade and is already set at the title menu).
 Impact / rollback: M03a must add the transitional/scene_transition logic.
+
+## D-009 2026-11-14 Tile-buffer decoder: bordered boxes + mode precedence
+What: `screen.decode` finds complete bordered boxes (0x79–0x7E); dialogue = full-width box on rows 12–17; menu = box with ▶ or ▷; naming = box with ≥3 rows of ≥8 single-letter tokens; free text = runs of ≥2 letters outside boxes. `classify_mode` precedence: battle (A2 flag) > transition (uniform frame) > naming > unknown (broken box) > choice (menu + dialogue) > menu > dialogue (only box) > overworld (no boxes, no free text) > unknown. Options split by line; mid-line ▶ raises `inline_cursor` instead of guessing.
+Why: A1 says tile buffer first, vision fallback for the rest; precedence keeps any doubtful screen `unknown`.
+Impact / rollback: YES/NO and battle menus only tested synthetically; real checks in M03c / M07.
