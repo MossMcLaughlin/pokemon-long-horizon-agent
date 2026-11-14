@@ -1,0 +1,126 @@
+"""Navigation skill: multi-step movement built from checked `step` calls.
+
+Never assumes a tile from an input: each step's observed result updates memory and
+decides what happens next. Stops (interrupted) on anything that is not plain walking.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from pokemon_agent import controller
+from pokemon_agent.environment import observe
+from pokemon_agent.memory import DELTAS, Lead, SpatialMemory
+from pokemon_agent.runner import Runner
+
+MAX_REPLANS = 3
+MAX_ATTEMPTS_PER_MOVE = 3  # turn + move, plus one retry after input_ignored
+
+
+@dataclass
+class SkillResult:
+    status: str  # completed | interrupted | blocked | failed | rejected
+    reason: str
+    steps: int = 0  # confirmed position changes
+    actions: list = field(default_factory=list)  # controller ActionResults, in order
+
+    @property
+    def last(self):
+        return self.actions[-1] if self.actions else None
+
+
+def _move(runner: Runner, memory: SpatialMemory, direction: str, out: SkillResult):
+    """One intended move: repeat `step` through turn_only / one input_ignored. Returns last result."""
+    res = None
+    ignored = 0
+    for _ in range(MAX_ATTEMPTS_PER_MOVE):
+        res = controller.step(runner, direction, epoch=runner.epoch)
+        out.actions.append(res)
+        memory.record_step(direction, res)
+        if res.reason == "turn_only":
+            continue
+        if res.reason == "input_ignored" and ignored == 0:
+            ignored += 1
+            continue
+        break
+    if res is not None and res.reason == "position_changed":
+        out.steps += 1
+    return res
+
+
+def navigate_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_steps: int = 200) -> SkillResult:
+    """Walk to `goal` on the current map along known moves; replan around new blockages."""
+    out = SkillResult("failed", "")
+    replans = 0
+    while True:
+        obs = observe(runner)
+        if obs.mode != "overworld" or obs.nav.status != "current":
+            return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
+        here = (obs.nav.x, obs.nav.y)
+        memory.note_position(obs.nav)
+        if here == goal:
+            return _finish(out, "completed", "arrived")
+        path = memory.path(obs.nav.map_id, here, goal)
+        if path is None:
+            return _finish(out, "failed", "no_known_path")
+        for direction in path:
+            if out.steps >= max_steps:
+                return _finish(out, "failed", "max_steps")
+            res = _move(runner, memory, direction, out)
+            if res.reason != "position_changed":
+                break
+        else:
+            continue  # path walked; loop re-checks arrival
+        if res.termination in ("interrupted", "rejected", "emulator_stopped", "uncertain"):
+            return _finish(out, "interrupted", res.reason)
+        replans += 1
+        if replans > MAX_REPLANS:
+            return _finish(out, "blocked", res.reason)
+
+
+def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: int = 200) -> SkillResult:
+    """Go to the open lead furthest toward `direction`, then try its unknown edge, repeatedly.
+
+    Keeps pushing the frontier that way until a move fails, something interrupts, or no
+    lead remains. Returns after the first new information that is not a plain step.
+    """
+    out = SkillResult("failed", "")
+    while out.steps < max_steps:
+        obs = observe(runner)
+        if obs.mode != "overworld" or obs.nav.status != "current":
+            return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
+        memory.note_position(obs.nav)
+        here = (obs.nav.x, obs.nav.y)
+        lead = memory.frontier(obs.nav.map_id, here, direction)
+        if lead is None:
+            return _finish(out, "completed" if out.steps else "failed", "no_lead")
+        if lead.cell != here:
+            sub = navigate_to(runner, memory, lead.cell, max_steps - out.steps)
+            out.actions += sub.actions
+            out.steps += sub.steps
+            if sub.status != "completed":
+                return _finish(out, sub.status, sub.reason)
+        res = _move(runner, memory, lead.direction, out)
+        if res.reason == "position_changed":
+            continue
+        if res.reason in ("no_progress",):
+            continue  # recorded as a (non-permanent) blockage; try the next lead
+        return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
+    return _finish(out, "completed", "max_steps")
+
+
+def take_warp(runner: Runner, memory: SpatialMemory, map_id: int, cell: tuple[int, int], direction: str) -> SkillResult:
+    """Walk to a known warp's start cell and step through it."""
+    out = navigate_to(runner, memory, cell)
+    if out.status != "completed":
+        return out
+    res = _move(runner, memory, direction, out)
+    return _finish(out, "completed" if "map_changed" in res.outcomes else "interrupted", res.reason)
+
+
+def _finish(out: SkillResult, status: str, reason: str) -> SkillResult:
+    out.status, out.reason = status, reason
+    return out
+
+
+__all__ = ["SkillResult", "navigate_to", "explore", "take_warp", "Lead", "DELTAS"]

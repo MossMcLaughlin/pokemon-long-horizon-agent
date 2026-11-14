@@ -24,13 +24,15 @@ CONFIG = {
 class ScriptedModel:
     """Picks 'step right' when offered; the first reply is garbage to exercise the retry."""
 
+    pattern = r"(\d+)\. step right"
+
     def __init__(self):
         self.n = 0
 
     def post(self, url, headers, body, timeout):
         self.n += 1
         prompt = body["messages"][1]["content"]
-        m = re.search(r"(\d+)\. step right", prompt)
+        m = re.search(self.pattern, prompt)
         text = "banana" if self.n == 1 else (m.group(1) if m else "1")
         return 200, {}, {"choices": [{"message": {"content": text}}],
                          "usage": {"prompt_tokens": 50, "completion_tokens": 1, "cost": 0}}
@@ -49,3 +51,24 @@ def test_agent_loop_with_scripted_model(tmp_path):
     assert "rejected" not in c
     text = summarize(tmp_path / "runs" / "t")
     assert "step right -> completed:turn_only" in text
+
+
+class ExplorerModel(ScriptedModel):
+    """Always explores up when offered, otherwise the first option; no garbage replies."""
+
+    pattern = r"(\d+)\. explore up"
+
+    def post(self, url, headers, body, timeout):
+        self.n += 1  # skip the garbage first reply
+        return super().post(url, headers, body, timeout)
+
+
+def test_agent_explores_with_fewer_model_calls_than_steps(tmp_path):
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "ng.state")
+        models = Models(CONFIG, transport=ExplorerModel(), sleep=lambda s: None)
+        log = RunLog(tmp_path / "runs", {"label": "SCRIPTED/REGRESSION"}, run_id="e")
+        summary = run_episode(r, models, log, max_actions=3)
+    c = summary["counters"]
+    assert c["steps_confirmed"] > c["model_calls"] >= 1
+    assert "explore up" in summarize(tmp_path / "runs" / "e")

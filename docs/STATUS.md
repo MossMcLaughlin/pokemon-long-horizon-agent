@@ -1,8 +1,8 @@
 # Status
 
-**Current milestone:** M04 Agent (M03 Controller complete)
-**Next task:** M04b
-**Last updated:** 2026-11-14 (M04a done)
+**Current milestone:** M05 smoke test (M04 complete)
+**Next task:** M05
+**Last updated:** 2026-11-14 (M04b done)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -25,14 +25,17 @@
 
 - M04a `models.py` (free-only guard, pacing, 429 backoff, per-role max_tokens), `runlog.py`, `tools/summarize_run.py`, `agent.py` skeleton, `pokemon-agent run`. Live smoke: choose + plan answered on free nemotron models, $0 reported.
 
-## Next task: M04b Navigation skill + spatial memory
-Goal: per-map grid memory from `step` results (visited cells, blocked (cell, dir) as non-permanent counts, observed warps both ends, leads); BFS over confirmed moves; `navigate_to(target)` skill built from `step` with bounded retries; agent offers "go to <lead/known place>" options so the model is not called per tile. Planner context: ASCII map of what is known.
+- M04b `memory.py` (A5 spatial memory) + `navigation.py` (navigate_to / explore / take_warp); agent offers skills so one model call drives many steps. Bedroom exploration finds the stairs on the ROM.
+
+## Next task: M05 Directed navigation smoke test (TARGETED-AUTONOMY-TEST)
+Goal (Stage 09 GATE-NAV-SMOKE): from `newgame.state`, with live free models and a directed goal ("leave the house and enter a different building"), the agent exits the house, reaches outdoors, and enters another building. No prewritten route, no building labels. Evidence: run log with map transitions + summarize_run. Needs: a directed-goal flag on `run` (M05 only), live free model calls (~50–150).
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
 - D-004/D-005 Runner limits; `epoch=` optional until M03 controller makes it mandatory.
 - D-006 fixture input gating (text, then still screen) — same input-readiness gap will matter in M03.
 - D-008 closed by D-010: `observe` marks nav `transitional` on blank frames.
+- D-014 spatial memory + skills; BFS avoids an edge after 2 failures, a success clears it.
 - D-013 urllib+certifi adapter; nemotron free models (gemma :free 429'd); agent skeleton calls the model per action until M04b.
 - D-012 menu settle gate (no visible readiness cue for menus; 4 stable frames = 2× measured); dex-page decoding.
 - D-011 dialogue readiness = ▼ drawn on screen (tile buffer runs ahead); no-▼ final pages after 80 f stable.

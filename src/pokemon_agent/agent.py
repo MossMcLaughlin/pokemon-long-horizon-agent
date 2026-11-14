@@ -1,7 +1,8 @@
 """Coordinator skeleton: observe -> offer legal options -> model chooses -> validate -> execute.
 
-M04a scope: one `choose` call per action over a small legal option list. Memory,
-navigation and planning arrive in M04b+ (the planner must not be called per tile).
+One `choose` call per decision over a small legal option list. In the overworld the
+options include multi-step skills (explore a direction, take a known warp), so the
+model is not consulted per tile. Planning (`plan` role) arrives later.
 The model's reply is a proposal; the coordinator validates it and the controller
 rejects anything from a stale epoch.
 """
@@ -11,8 +12,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from pokemon_agent import controller
+from pokemon_agent import controller, navigation
 from pokemon_agent.environment import Observation, observe
+from pokemon_agent.memory import SpatialMemory
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
@@ -32,17 +34,33 @@ SYSTEM_PROMPT = (
 
 @dataclass(frozen=True)
 class Option:
-    kind: str  # step | advance | select | press | wait
+    kind: str  # explore | warp | step | advance | select | press | wait
     arg: str = ""
+    target: tuple = ()  # warp: (x, y, direction, to_map)
 
     @property
     def label(self) -> str:
+        if self.kind == "warp":
+            x, y, d, to_map = self.target
+            return f"take known exit at x {x}, y {y} going {d} (leads to map {to_map})"
+        if self.kind == "explore":
+            return f"explore {self.arg} (walk toward unexplored area)"
         return f"{self.kind} {self.arg}".strip()
 
 
-def legal_options(obs: Observation) -> list[Option]:
+def legal_options(obs: Observation, memory: SpatialMemory | None = None) -> list[Option]:
     if obs.mode == "overworld":
-        return [Option("step", d) for d in controller.DIRECTIONS] + [Option("press", "a"), Option("press", "start")]
+        opts = []
+        if memory is not None and obs.nav.status == "current":
+            here = (obs.nav.x, obs.nav.y)
+            memory.note_position(obs.nav)
+            opts += [Option("explore", d) for d in controller.DIRECTIONS
+                     if memory.frontier(obs.nav.map_id, here, d) is not None]
+            reach = memory.reachable(obs.nav.map_id, here)
+            for (x, y, d), (to_map, _, _) in sorted(memory.map(obs.nav.map_id).warps.items()):
+                if (x, y) in reach:
+                    opts.append(Option("warp", target=(x, y, d, to_map)))
+        return opts + [Option("step", d) for d in controller.DIRECTIONS] + [Option("press", "a"), Option("press", "start")]
     if obs.mode == "dialogue":
         return [Option("advance")]
     if obs.mode in ("choice", "menu"):
@@ -51,11 +69,14 @@ def legal_options(obs: Observation) -> list[Option]:
     return [Option("press", "a"), Option("press", "b"), Option("wait")]
 
 
-def describe(obs: Observation, history: list[str]) -> str:
+def describe(obs: Observation, history: list[str], memory: SpatialMemory | None = None) -> str:
     n = obs.nav
     parts = [f"Mode: {obs.mode}"]
     if n.status != "unavailable":
         parts.append(f"Position: map {n.map_id}, x {n.x}, y {n.y}, facing {n.facing} ({n.status})")
+    if memory is not None and obs.mode == "overworld" and n.status == "current":
+        parts.append("Known map (@ you, . walked, ? unexplored edge, W exit, # failed move):\n"
+                     + memory.ascii(n.map_id, (n.x, n.y)))
     s = obs.screen
     if s and s.dialogue:
         parts.append("Text box: " + " / ".join(ln.text.strip() for ln in s.dialogue.lines))
@@ -78,9 +99,46 @@ def parse_choice(reply: str, n: int) -> int | None:
     return k - 1 if 1 <= k <= n else None
 
 
-def execute(runner: Runner, option: Option, epoch: int) -> controller.ActionResult:
+@dataclass(frozen=True)
+class Outcome:
+    """What one chosen option did (a controller action or a whole skill)."""
+
+    termination: str
+    reason: str
+    frames: int
+    inputs: tuple[str, ...]
+    steps: int = 0
+    map_changes: int = 0
+    pages: tuple[str, ...] = ()
+
+
+def _from_action(res: controller.ActionResult) -> Outcome:
+    return Outcome(res.termination, res.reason, res.frames, tuple(res.inputs),
+                   int(res.reason == "position_changed"), int("map_changed" in res.outcomes),
+                   tuple(" / ".join(p.lines) for p in res.text_pages))
+
+
+def execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory | None = None) -> Outcome:
+    if epoch != runner.epoch:
+        return Outcome("rejected", "stale_epoch", 0, ())
+    if option.kind in ("explore", "warp"):
+        if option.kind == "explore":
+            sk = navigation.explore(runner, memory, option.arg)
+        else:
+            x, y, d, _ = option.target
+            sk = navigation.take_warp(runner, memory, observe(runner).nav.map_id, (x, y), d)
+        return Outcome(sk.status, sk.reason, sum(a.frames for a in sk.actions),
+                       tuple(i for a in sk.actions for i in a.inputs), sk.steps,
+                       sum("map_changed" in a.outcomes for a in sk.actions))
+    return _from_action(_execute_action(runner, option, epoch, memory))
+
+
+def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> controller.ActionResult:
     if option.kind == "step":
-        return controller.step(runner, option.arg, epoch=epoch)
+        res = controller.step(runner, option.arg, epoch=epoch)
+        if memory is not None:
+            memory.record_step(option.arg, res)
+        return res
     if option.kind == "advance":
         return controller.advance_one_page(runner, epoch=epoch)
     if option.kind == "select":
@@ -94,11 +152,12 @@ def execute(runner: Runner, option: Option, epoch: int) -> controller.ActionResu
                                    None, None)
 
 
-def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], history: list[str]) -> int | None:
+def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], history: list[str],
+           memory: SpatialMemory | None = None) -> int | None:
     """Ask the `choose` role; one retry on a malformed reply. Returns an index or None."""
     numbered = "\n".join(f"{i + 1}. {o.label}" for i, o in enumerate(options))
     messages = [{"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": f"{describe(obs, history)}\n\nActions:\n{numbered}"}]
+                {"role": "user", "content": f"{describe(obs, history, memory)}\n\nActions:\n{numbered}"}]
     for attempt in (1, 2):
         text, usage = models.call("choose", messages, max_tokens=20)
         log.count("model_calls")
@@ -114,14 +173,16 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
     return None
 
 
-def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int) -> dict:
+def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
+                memory: SpatialMemory | None = None) -> dict:
+    memory = memory if memory is not None else SpatialMemory()
     history: list[str] = []
     model_errors = 0
     for _ in range(max_actions):
         obs = observe(runner)
-        options = legal_options(obs)
+        options = legal_options(obs, memory)
         try:
-            idx = choose(models, log, obs, options, history) if len(options) > 1 else 0
+            idx = choose(models, log, obs, options, history, memory) if len(options) > 1 else 0
             model_errors = 0
         except (SpendRefused, CallBudgetExhausted) as e:
             log.event("error", detail=str(e))
@@ -139,19 +200,17 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int) -
         else:
             option = options[idx]
 
-        res = execute(runner, option, obs.ref[0])
+        res = execute(runner, option, obs.ref[0], memory)
         log.count("actions_attempted")
         log.count("frames", res.frames)
-        if res.reason == "position_changed":
-            log.count("steps_confirmed")
-        if "map_changed" in res.outcomes:
-            log.count("map_transitions")
+        log.count("steps_confirmed", res.steps)
+        log.count("map_transitions", res.map_changes)
         if res.termination == "rejected":
             log.count("rejected")
-        pages = [" / ".join(p.lines) for p in res.text_pages]
         log.event("action", mode=obs.mode, action=option.label, termination=res.termination, reason=res.reason,
-                  frames=res.frames, inputs=list(res.inputs), pages=pages)
-        history.append(f"{option.label} -> {res.reason}" + (f" [{pages[0]}]" if pages else ""))
+                  frames=res.frames, inputs=len(res.inputs), steps=res.steps, pages=list(res.pages))
+        history.append(f"{option.label} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else "")
+                       + (f" [{res.pages[0]}]" if res.pages else ""))
         if res.termination == "emulator_stopped":
             return log.close("stopped", "emulator_stopped")
     return log.close("budget_exhausted", "max_actions")
