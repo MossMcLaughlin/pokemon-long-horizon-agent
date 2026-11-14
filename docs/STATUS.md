@@ -33,7 +33,10 @@ Owner asked (2026-11-14) that tasks chain automatically when nothing needs appro
 - D-010 step calibration; `input_ignored` after warps (game ignores input ~24 f, no visible cue).
 - D-009 decoder mode precedence; YES/NO + battle menus verified only synthetically so far.
 
-## Then (planned tasks, adjust freely)
+## Then (planned tasks, adjust freely; order from A6)
+- M04a model adapters (OpenAI-compatible, `config/models.toml`, free-only spend guard), agent loop, memory, counters.
+- M04b navigation skill (grid memory, BFS over confirmed moves, leads).
+- M05 directed smoke test · M06 broad goal + starter + checkpoints (R10–R12) · M07 battle/NPC/resource readers · M08 capture/heal · M09 Brock.
 
 ## Verified facts
 | Item | Value | How verified |
