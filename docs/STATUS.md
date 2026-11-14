@@ -1,24 +1,16 @@
 # Status
 
-**Current milestone:** M00 Bootstrap
-**Next task:** M00a
-**Last updated:** 2026-11-14 (setup bundle)
+**Current milestone:** M01 Runner
+**Next task:** M01a
+**Last updated:** 2026-11-14 (M00a done)
 
-## Next task: M00a Environment probe + project skeleton
-Goal: a working, reproducible Python project that can import PyBoy and identify the ROM. No emulator gameplay yet.
-1. Record facts: macOS version, CPU arch, `python3 --version`, `uv --version`, `git --version`. Install nothing global without asking.
-2. `git init` if not a repo. Check `.gitignore` covers `roms/`, `.env`, states, `runs/`, `checkpoints/` BEFORE the first commit; check no ROM is staged.
-3. `uv init --package --name pokemon-agent` (src layout, Python 3.12 unless only 3.13 is available), keep `pyproject.toml` minimal.
-4. `uv add pyboy` (latest release, record the version; the design's 2.9.0 is only a starting point), `uv add --dev pytest`.
-5. Hash the ROM in `roms/` (SHA-1 and SHA-256) and read its header title bytes. Record in the Facts table. Expected: Pokémon Blue (UE), SHA-1 `d7037c83e1ae5b39bde3c30787637ba1d4c48ce2` (verify; if different, report, don't guess).
-6. Smoke script `scripts/smoke_boot.py`: boot ROM headless, tick ~300 frames, save a screenshot to `runs/smoke/`, stop without writing a `.sav` next to the ROM. Run it.
-7. One ROM-free test (`tests/test_sanity.py`) so `uv run pytest -q` passes.
-8. Commit. Report with `/task-report`.
+## Done
+- M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
 
-Exit: `uv run pytest -q` passes; smoke screenshot shows the title screen; Facts table filled.
+## Next task: M01a Runner
+Goal: `src/pokemon_agent/runner.py`, the only PyBoy-touching module: open/close (headless, `stop(save=False)`), `press(button, hold, release)`, `wait(frames)`, frame copy, step/epoch counter. ROM-free unit tests where possible; ROM tests marked `rom`.
 
 ## Then (planned tasks, adjust freely)
-- M01a Runner: open/close, `press(button, hold, release)`, `wait(frames)`, frame copy, step/epoch counter.
 - M01b Save/load state, epoch bump, stale-action rejection (R01, R02).
 - M01c `setup_newgame` fixture (A10) + `--watch` window + manual play command.
 - M02a ROM profile verification (`docs/ROM_PROFILE.md`) and nav/mode/facing readers.
