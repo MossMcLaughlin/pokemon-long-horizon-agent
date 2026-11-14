@@ -108,8 +108,8 @@ class VideoObserver(Observer):
 
     def chose(self, step, reply, choice, usage):
         lat = f" ({usage.latency_s:.1f}s, {usage.completion_tokens} tok)" if usage else ""
-        self.rec.set_panel(self._ctx + ["", f"Reply: {reply.strip()[:40]!r}{lat}", f"Chose: {choice or 'invalid -> wait'}"],
-                           hold_s=DECISION_HOLD_S)
+        self.rec.set_panel(self._ctx + ["", f"Model{lat}: {' '.join(reply.split())[:240]}",
+                                        f"Chose: {choice or 'invalid -> wait'}"], hold_s=DECISION_HOLD_S)
 
     def outcome(self, step, choice, result, counters):
         self.rec.set_panel([f"Doing: {choice}", f"Last result: {result}", "",

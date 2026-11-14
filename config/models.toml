@@ -30,10 +30,11 @@ max_tokens = 2000
 [roles.choose]      # pick one option from a given list
 provider = "openrouter"
 model = "nvidia/nemotron-3.5-super-vl:free"
-fallback = ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free"]
-max_tokens = 50
+fallback = ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"]  # vision-capable, like the main model
+vision = true       # attach the current screenshot (allowed by A2)
+max_tokens = 150    # one short reason sentence + "ANSWER: n"
 # Reasoning off: with it on, nemotron reasoned past 2000 tokens on a 210-token prompt and
-# returned no answer (first M05 run, 2026-11-14). Off: answers in ~2 tokens.
+# returned no answer (M05 attempt 1). Off + a one-sentence visible reason instead (attempt 3 lesson).
 extra = { reasoning = { enabled = false } }
 
 [roles.interpret]   # text/image to facts (needs vision for images)

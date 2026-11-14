@@ -93,3 +93,31 @@ def test_recording_and_transcript(tmp_path):
     assert out.name in ("video.mp4", "make_video.sh")
     text = (log.dir / "transcript.md").read_text()
     assert "## Decision 1" in text and "explore up" in text and "Result:" in text
+
+
+class AlwaysFour(ScriptedModel):
+    """Position-biased model like the one in M05 attempt 3: always answers '4'."""
+
+    def post(self, url, headers, body, timeout):
+        return 200, {}, {"choices": [{"message": {"content": "4"}}],
+                         "usage": {"prompt_tokens": 50, "completion_tokens": 1, "cost": 0}}
+
+
+def test_progress_monitor_breaks_position_bias_ping_pong(tmp_path):
+    """Regression for M05 attempt 3: a model that always picks option 4 must not bounce
+    through the same exit forever; options picked twice from one spot are withheld."""
+    import json
+
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "ng.state")
+        models = Models(CONFIG, transport=AlwaysFour(), sleep=lambda s: None)
+        log = RunLog(tmp_path / "runs", {"label": "SCRIPTED/REGRESSION"}, run_id="p")
+        summary = run_episode(r, models, log, max_actions=30)
+    events = [json.loads(x) for x in (tmp_path / "runs" / "p" / "events.jsonl").read_text().splitlines()]
+    actions = [e["action"] for e in events if e["kind"] == "action"]
+    longest = run = 0
+    for a in actions:
+        run = run + 1 if a.startswith("take known exit") else 0
+        longest = max(longest, run)
+    assert summary["counters"].get("options_withheld", 0) > 0
+    assert longest <= 4  # at most REPEAT_LIMIT picks from each of the two stair spots in a row

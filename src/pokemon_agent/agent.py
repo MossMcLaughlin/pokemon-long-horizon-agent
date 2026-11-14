@@ -10,12 +10,13 @@ rejects anything from a stale epoch.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 
 from pokemon_agent import controller, navigation
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.memory import SpatialMemory
-from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused
+from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
 
@@ -24,14 +25,18 @@ WAIT_FRAMES = 30
 PRESS_HOLD, PRESS_RELEASE = 2, 4
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
 HISTORY = 6
+REPEAT_LIMIT = 2  # progress monitor: withhold an option after this many picks from the same spot
 
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
 
 
 def system_prompt(goal: str) -> str:
     return (f"You are playing Pokémon Blue on a Game Boy. Your goal: {goal}. "
-            "Each turn you see what is on screen and a numbered list of legal actions. "
-            "Reply with only the number of the action you choose.")
+            "Each turn you get a screenshot of the Game Boy screen (when available), a text summary, "
+            "and a numbered list of legal actions. Map numbers are arbitrary ids: a new map number "
+            "can be another room of the same building. First write one short sentence about what "
+            "would make progress toward the goal, then on a new line write ANSWER: followed by the "
+            "number of the action you choose.")
 
 
 @dataclass(frozen=True)
@@ -39,15 +44,22 @@ class Option:
     kind: str  # explore | warp | step | advance | select | press | wait
     arg: str = ""
     target: tuple = ()  # warp: (x, y, direction, to_map)
+    note: str = ""  # facts shown to the model, e.g. counts; not part of the option's identity
 
     @property
     def label(self) -> str:
         if self.kind == "warp":
             x, y, d, to_map = self.target
-            return f"take known exit at x {x}, y {y} going {d} (leads to map {to_map})"
-        if self.kind == "explore":
-            return f"explore {self.arg} (walk toward unexplored area)"
-        return f"{self.kind} {self.arg}".strip()
+            text = f"take known exit at x {x}, y {y} going {d} (leads to map {to_map})"
+        elif self.kind == "explore":
+            text = f"explore {self.arg}"
+        else:
+            text = f"{self.kind} {self.arg}".strip()
+        return f"{text} {self.note}".rstrip()
+
+    @property
+    def key(self) -> tuple:
+        return (self.kind, self.arg, self.target)
 
 
 def legal_options(obs: Observation, memory: SpatialMemory | None = None) -> list[Option]:
@@ -56,12 +68,16 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None) -> list
         if memory is not None and obs.nav.status == "current":
             here = (obs.nav.x, obs.nav.y)
             memory.note_position(obs.nav)
-            opts += [Option("explore", d) for d in controller.DIRECTIONS
-                     if memory.frontier(obs.nav.map_id, here, d) is not None]
+            leads = memory.leads(obs.nav.map_id, here)
+            for d in controller.DIRECTIONS:
+                if memory.frontier(obs.nav.map_id, here, d) is not None:
+                    k = sum(ld.direction == d for ld in leads)
+                    opts.append(Option("explore", d, note=f"({k} untried edges facing {d}; also tries edges along the way)"))
             reach = memory.reachable(obs.nav.map_id, here)
             for (x, y, d), (to_map, _, _) in sorted(memory.map(obs.nav.map_id).warps.items()):
                 if (x, y) in reach:
-                    opts.append(Option("warp", target=(x, y, d, to_map)))
+                    opts.append(Option("warp", target=(x, y, d, to_map),
+                                       note=f"(map {to_map}: {len(memory.map(to_map).visited)} cells already walked)"))
         return opts + [Option("step", d) for d in controller.DIRECTIONS] + [Option("press", "a"), Option("press", "start")]
     if obs.mode == "dialogue":
         return [Option("advance")]
@@ -71,7 +87,8 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None) -> list
     return [Option("press", "a"), Option("press", "b"), Option("wait")]
 
 
-def describe(obs: Observation, history: list[str], memory: SpatialMemory | None = None) -> str:
+def describe(obs: Observation, history: list[str], memory: SpatialMemory | None = None,
+             withheld: list[str] = ()) -> str:
     n = obs.nav
     parts = [f"Mode: {obs.mode}"]
     if n.status != "unavailable":
@@ -90,14 +107,18 @@ def describe(obs: Observation, history: list[str], memory: SpatialMemory | None 
             parts.append("Other text: " + " / ".join(ln.text for ln in s.free_text))
     if history:
         parts.append("Recent actions:\n" + "\n".join(history[-HISTORY:]))
+    if withheld:
+        parts.append(f"Not offered (already chosen {REPEAT_LIMIT} times from this exact spot without "
+                     "getting anywhere new): " + "; ".join(withheld))
     return "\n".join(parts)
 
 
 def parse_choice(reply: str, n: int) -> int | None:
-    m = re.search(r"\d+", reply or "")
+    """`ANSWER: <n>` anywhere, or a reply that is just a number."""
+    m = re.search(r"ANSWER:\s*(\d+)", reply or "", re.IGNORECASE) or re.fullmatch(r"\s*(\d+)\s*\.?\s*", reply or "")
     if not m:
         return None
-    k = int(m.group())
+    k = int(m.group(1))
     return k - 1 if 1 <= k <= n else None
 
 
@@ -155,28 +176,35 @@ def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> contr
 
 
 def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], history: list[str],
-           memory: SpatialMemory | None = None, goal: str = GOAL, step: int = 0, observers=()) -> int | None:
-    """Ask the `choose` role; one retry on a malformed reply. Returns an index or None."""
+           memory: SpatialMemory | None = None, goal: str = GOAL, step: int = 0, observers=(),
+           withheld: list[str] = (), frame=None) -> int | None:
+    """Ask the `choose` role; one retry on a malformed reply. Returns an index or None.
+
+    With `vision = true` on the role, the current screenshot is attached (allowed by A2).
+    """
     numbered = "\n".join(f"{i + 1}. {o.label}" for i, o in enumerate(options))
-    context = describe(obs, history, memory)
-    messages = [{"role": "system", "content": system_prompt(goal)},
-                {"role": "user", "content": f"{context}\n\nActions:\n{numbered}"}]
+    context = describe(obs, history, memory, withheld)
+    text = f"{context}\n\nActions:\n{numbered}"
+    content = text
+    if frame is not None and models.config["roles"]["choose"].get("vision"):
+        content = [{"type": "text", "text": text}, image_part(frame)]
+    messages = [{"role": "system", "content": system_prompt(goal)}, {"role": "user", "content": content}]
     for ob in observers:
         ob.thinking(step, obs.mode, context, [o.label for o in options], models.model_for("choose")[1])
     for attempt in (1, 2):
-        text, usage = models.call("choose", messages, max_tokens=20)
+        reply, usage = models.call("choose", messages, max_tokens=20)
         log.count("model_calls")
         log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
-        log.event("model_call", **usage.__dict__)
-        idx = parse_choice(text, len(options))
+        log.event("model_call", reply=reply[:300], **usage.__dict__)
+        idx = parse_choice(reply, len(options))
         for ob in observers:
-            ob.chose(step, text, options[idx].label if idx is not None else None, usage)
+            ob.chose(step, reply, options[idx].label if idx is not None else None, usage)
         if idx is not None:
             return idx
         log.count("invalid_replies")
-        log.event("invalid_reply", attempt=attempt, detail=text[:200])
-        messages += [{"role": "assistant", "content": text},
-                     {"role": "user", "content": f"Reply with only a number from 1 to {len(options)}."}]
+        log.event("invalid_reply", attempt=attempt, detail=reply[:200])
+        messages += [{"role": "assistant", "content": reply},
+                     {"role": "user", "content": f"End your reply with ANSWER: and a number from 1 to {len(options)}."}]
     return None
 
 
@@ -184,12 +212,21 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                 memory: SpatialMemory | None = None, goal: str = GOAL, observers=()) -> dict:
     memory = memory if memory is not None else SpatialMemory()
     history: list[str] = []
+    picks: Counter = Counter()  # progress monitor: (spot, option key) -> times chosen
     model_errors = 0
     for n in range(1, max_actions + 1):
         obs = observe(runner)
-        options = legal_options(obs, memory)
+        spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
+        all_options = legal_options(obs, memory)
+        options = all_options
+        if obs.mode == "overworld":  # dialogue/menus legitimately repeat the same option in place
+            options = [o for o in all_options if picks[(spot, o.key)] < REPEAT_LIMIT] or all_options
+        withheld = [o.label for o in all_options if o not in options]
+        if withheld:
+            log.count("options_withheld", len(withheld))
         try:
-            idx = choose(models, log, obs, options, history, memory, goal, n, observers) if len(options) > 1 else 0
+            idx = (choose(models, log, obs, options, history, memory, goal, n, observers, withheld,
+                          runner.capture().frame) if len(options) > 1 else 0)
             model_errors = 0
         except (SpendRefused, CallBudgetExhausted) as e:
             log.event("error", detail=str(e))
@@ -207,6 +244,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         else:
             option = options[idx]
 
+        picks[(spot, option.key)] += 1
         res = execute(runner, option, obs.ref[0], memory)
         log.count("actions_attempted")
         log.count("frames", res.frames)
