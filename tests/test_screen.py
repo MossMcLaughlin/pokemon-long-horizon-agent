@@ -146,3 +146,10 @@ def test_prompt_position_and_cell_drawn():
     assert not cell_drawn(frame, 16, 18)
     frame[16 * 8 + 3, 18 * 8 + 3] = 0
     assert cell_drawn(frame, 16, 18)
+
+
+def test_empty_box_being_drawn_does_not_change_mode():
+    s = dialogue("Is this ok?").box(7, 14, 11, 19)  # YES/NO frame drawn, text not yet
+    assert classify_mode(decode(s.tiles())) == "dialogue"
+    s.text(8, 15, ">YES").text(10, 15, " NO")
+    assert classify_mode(decode(s.tiles())) == "choice"

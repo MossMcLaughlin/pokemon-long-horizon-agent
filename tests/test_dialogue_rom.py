@@ -11,23 +11,13 @@ from pokemon_agent.controller import advance_one_page, step
 from pokemon_agent.environment import observe
 from pokemon_agent.fixtures.setup_newgame import setup_newgame
 from pokemon_agent.runner import Runner
+from routes import MOM_TO_GRASS, TO_MOM, run_cutscene, walk
 
 ROM = Path(__file__).resolve().parent.parent / "roms" / "pokemon_blue.gb"
 pytestmark = [pytest.mark.rom, pytest.mark.skipif(not ROM.exists(), reason="ROM not present")]
 
-TO_MOM = ["right"] * 3 + ["up"] * 6 + ["right"] * 3 + ["down"] * 4 + ["left"] * 2
-MOM_TO_GRASS = ["down"] * 4 + ["left"] * 4 + ["down"] * 2 + ["right"] * 6 + ["up"] * 7
 MOM_LINES = ["MOM: Right.", "All boys leave", "home some day.", "It said so on TV.",
              "PROF.OAK, next", "door, is looking", "for you."]
-
-
-def walk(r, route):
-    res = None
-    for d in route:
-        res = step(r, d, epoch=r.epoch)
-        if res.reason == "input_ignored":  # after a warp; see D-010
-            res = step(r, d, epoch=r.epoch)
-    return res
 
 
 def lines_in_order(pages):
@@ -73,22 +63,9 @@ def test_r09_oak_cutscene_completes_without_deadlock(states):
     with Runner.open(ROM) as r:
         r.load_state(states / "oak.state")
         start_map = observe(r).nav.map_id
-        start, results = r.frame_count, []
-        quiet = 0
-        while r.frame_count - start < 8000 and quiet < 300:
-            obs = observe(r)
-            if obs.mode == "dialogue":
-                res = advance_one_page(r, epoch=r.epoch)
-                results.append(res)
-                assert res.termination == "completed", (res.reason, res.issues)
-                quiet = 0
-            else:
-                assert obs.mode in ("overworld", "transition"), obs.mode
-                before = (obs.nav.map_id, obs.nav.x, obs.nav.y)
-                r.wait(10)
-                after = observe(r).nav
-                quiet = quiet + 10 if (after.map_id, after.x, after.y) == before else 0
-        assert quiet >= 300, "cutscene still running at the frame budget"
+        results, settled = run_cutscene(r)
+        assert settled, "cutscene still running at the frame budget"
+        assert all(res.termination == "completed" for res in results), [res.reason for res in results]
         end = observe(r)
         assert end.mode == "overworld" and end.nav.map_id != start_map
         assert len(results) >= 20 and not any(p.partial for res in results for p in res.text_pages)

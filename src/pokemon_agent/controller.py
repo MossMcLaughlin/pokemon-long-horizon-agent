@@ -6,7 +6,7 @@ Outcomes come from observations after the input, never from input counts.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.runner import Runner
@@ -205,5 +205,116 @@ def _boundary(result, now: Observation, when: str) -> ActionResult:
         term, reason = ("completed", "dialogue_closed") if when == "after_press" else ("interrupted", "dialogue_closed")
         return result(term, reason, ("dialogue_closed",), now)
     if now.mode in ("choice", "menu", "naming", "battle", "transition"):
-        return result("interrupted", f"{now.mode}_appeared", (f"{now.mode}_appeared",), now)
+        res = result("interrupted", f"{now.mode}_appeared", (f"{now.mode}_appeared",), now)
+        return replace(res, choice=visible_choice(now)) if now.mode in ("choice", "menu") else res
     return result("uncertain", "mode_unknown", (), now, issues=("mode_unknown",))
+
+
+@dataclass(frozen=True)
+class VisibleChoice:
+    options: tuple[str, ...]
+    selected: int | None  # None = no ▶ visible; never assumed to be the first option
+    box: tuple[int, int]  # (top, left) of the menu box on screen
+
+
+def visible_choice(obs: Observation) -> VisibleChoice | None:
+    menus = obs.screen.menus if obs.screen else ()
+    if len(menus) != 1:
+        return None
+    m = menus[0]
+    return VisibleChoice(m.options, m.selected, (m.top, m.left))
+
+
+# Menus (D-012). Nothing visible marks when a menu starts reading input: measured 1 frame
+# after ▶ appears (starter YES/NO) and 2 frames (nickname YES/NO), sometimes while ▶ is
+# already drawn. Ready = ▶ drawn and the menu unchanged for MENU_SETTLE_FRAMES.
+MENU_SETTLE_FRAMES = 4
+CURSOR_READY_MAX_FRAMES = 120
+CURSOR_MOVE_MAX_FRAMES = 20
+CONFIRM_MAX_FRAMES = 60
+MAX_CURSOR_MOVES = 12
+
+
+def _menu_box(obs: Observation, at: tuple[int, int]):
+    return next((m for m in obs.screen.menus if (m.top, m.left) == at), None) if obs.screen else None
+
+
+def _wait_cursor_ready(runner: Runner, at: tuple[int, int]):
+    """Poll until the menu at `at` shows ▶ drawn and has been unchanged for MENU_SETTLE_FRAMES."""
+    start, last, since = runner.frame_count, None, runner.frame_count
+    while True:
+        obs = observe(runner)
+        box = _menu_box(obs, at)
+        if box is None:
+            return obs, None
+        if box != last:
+            last, since = box, runner.frame_count
+        drawn = box.cursor_row is not None and cell_drawn(runner.capture().frame, box.cursor_row, box.left + 1)
+        if drawn and runner.frame_count - since >= MENU_SETTLE_FRAMES:
+            return obs, box
+        if runner.frame_count - start >= CURSOR_READY_MAX_FRAMES:
+            return obs, box
+        runner.wait(1)
+
+
+def select_visible_option(runner: Runner, label: str, *, epoch: int) -> ActionResult:
+    """Move ▶ to the visible option `label` (verifying every move), then press A once.
+
+    Confirms only when ▶ is seen on the target. Never assumes a default selection.
+    """
+    if epoch != runner.epoch:
+        return _rejected("stale_epoch")
+    before = observe(runner)
+    if before.mode not in ("choice", "menu"):
+        return _rejected(f"precondition_mode_{before.mode}", before)
+    matches = [(m, i) for m in before.screen.menus for i, opt in enumerate(m.options) if opt == label]
+    if len(matches) != 1:
+        return _rejected("label_not_visible" if not matches else "label_ambiguous", before)
+    menu, target = matches[0]
+    if menu.inline_cursor:
+        return _rejected("inline_cursor_unsupported", before)
+    at = (menu.top, menu.left)
+    start, inputs = runner.frame_count, []
+
+    def result(term, reason, outcomes, after, issues=()):
+        return ActionResult(term, reason, outcomes, runner.frame_count - start, tuple(inputs), before, after,
+                            choice=visible_choice(after) if after else None, issues=tuple(issues))
+
+    for _ in range(MAX_CURSOR_MOVES + 1):
+        obs, box = _wait_cursor_ready(runner, at)
+        if box is None:
+            return result("uncertain", "menu_disappeared", (), obs)
+        if box.selected is None:
+            return result("uncertain", "cursor_not_visible", (), obs)
+        if box.selected == target:
+            inputs.append("a")
+            runner.press("a", hold_frames=A_TAP_FRAMES, release_frames=1, epoch=epoch)
+            return _inspect_confirm(runner, at, box, result)
+        button = "down" if target > box.selected else "up"
+        inputs.append(button)
+        runner.press(button, hold_frames=A_TAP_FRAMES, release_frames=1, epoch=epoch)
+        if not _cursor_moved(runner, at, box.selected):
+            return result("no_progress", "cursor_not_moving", (), observe(runner))
+    return result("budget_exhausted", "max_cursor_moves", (), observe(runner))
+
+
+def _cursor_moved(runner: Runner, at: tuple[int, int], was: int) -> bool:
+    start = runner.frame_count
+    while runner.frame_count - start < CURSOR_MOVE_MAX_FRAMES:
+        box = _menu_box(observe(runner), at)
+        if box is None or box.selected != was:
+            return True
+        runner.wait(1)
+    return False
+
+
+def _inspect_confirm(runner: Runner, at, box, result) -> ActionResult:
+    start = runner.frame_count
+    while True:
+        now = observe(runner)
+        current = _menu_box(now, at)
+        if current is None or current.options != box.options:
+            return result("completed", "option_confirmed", ("option_confirmed",), now)
+        if runner.frame_count - start >= CONFIRM_MAX_FRAMES:
+            return result("no_progress", "a_ignored", (), now, issues=("a_ignored",))
+        runner.wait(1)

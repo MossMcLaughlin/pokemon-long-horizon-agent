@@ -30,7 +30,28 @@ CHARMAP.update({
     0xF2: ".", 0xF3: "/", 0xF4: ",", 0xF5: "♀",
 })
 UNKNOWN_CHAR = "?"
-_BORDER = {TL, H_LINE, TR, V_LINE, BL, BR}
+
+
+@dataclass(frozen=True)
+class BorderStyle:
+    tl: int
+    top: int
+    tr: int
+    left: frozenset[int]  # side tiles, including any separator junctions
+    right: frozenset[int]
+    bl: int
+    bottom: int
+    br: int
+    separator_left: int | None = None  # rows starting with this tile are rules, not text
+
+
+# Text boxes, menus, dialogue.
+TEXT_BORDER = BorderStyle(TL, H_LINE, TR, frozenset({V_LINE}), frozenset({V_LINE}), BL, H_LINE, BR)
+# Full-screen info pages (Pokédex entry shown when inspecting a starter ball).
+PAGE_BORDER = BorderStyle(0x63, 0x64, 0x65, frozenset({0x66, 0x68}), frozenset({0x67, 0x6A}), 0x6C, 0x6F, 0x6E,
+                          separator_left=0x68)
+BORDER_STYLES = (TEXT_BORDER, PAGE_BORDER)
+_BORDER = {t for b in BORDER_STYLES for t in (b.tl, b.top, b.tr, b.bl, b.bottom, b.br, *b.left, *b.right)}
 
 MODES = ("overworld", "dialogue", "choice", "menu", "naming", "battle", "transition", "unknown")
 
@@ -58,7 +79,8 @@ class Box:
 
     @property
     def is_dialogue(self) -> bool:
-        return self.left == 0 and self.right == WIDTH - 1 and self.bottom == HEIGHT - 1 and self.top >= 12
+        """A full-width box reaching the bottom row: text pages advanced with A."""
+        return self.left == 0 and self.right == WIDTH - 1 and self.bottom == HEIGHT - 1
 
     @property
     def is_menu(self) -> bool:
@@ -123,22 +145,24 @@ def _grid(tiles: bytes) -> np.ndarray:
     return np.frombuffer(bytes(tiles), dtype=np.uint8).reshape(HEIGHT, WIDTH)
 
 
-def _box_at(g: np.ndarray, top: int, left: int) -> Box | None:
-    right = next((c for c in range(left + 1, WIDTH) if g[top, c] == TR), None)
-    if right is None or any(g[top, c] in (TL, V_LINE, BL, BR) for c in range(left + 1, right)):
+def _box_at(g: np.ndarray, top: int, left: int, st: BorderStyle) -> Box | None:
+    right = next((c for c in range(left + 1, WIDTH) if g[top, c] == st.tr), None)
+    if right is None or any(g[top, c] in (st.tl, st.bl, st.br, *st.left) for c in range(left + 1, right)):
         return None
-    bottom = next((r for r in range(top + 1, HEIGHT) if g[r, left] == BL), None)
-    if bottom is None or g[bottom, right] != BR:
+    bottom = next((r for r in range(top + 1, HEIGHT) if g[r, left] == st.bl), None)
+    if bottom is None or g[bottom, right] != st.br:
         return None
-    if any(g[r, left] != V_LINE or g[r, right] != V_LINE for r in range(top + 1, bottom)):
+    if any(g[r, left] not in st.left or g[r, right] not in st.right for r in range(top + 1, bottom)):
         return None
-    if any(g[bottom, c] != H_LINE for c in range(left + 1, right)):
+    if any(g[bottom, c] != st.bottom for c in range(left + 1, right)):
         return None
 
-    title_tiles = [t for t in g[top, left + 1 : right] if t != H_LINE]
+    title_tiles = [t for t in g[top, left + 1 : right] if t != st.top]
     title = _decode(title_tiles)[0].strip()
     lines, cursor_row, inactive_row, prompt, inline, prompt_at = [], None, None, False, False, None
     for r in range(top + 1, bottom):
+        if st.separator_left is not None and g[r, left] == st.separator_left:
+            continue
         interior = list(g[r, left + 1 : right])
         if CURSOR in interior:
             cursor_row = r
@@ -160,13 +184,14 @@ def decode(tiles: bytes) -> ScreenRead:
     g = _grid(tiles)
     boxes, issues = [], []
     covered = np.zeros_like(g, dtype=bool)
-    for r, c in zip(*np.nonzero(g == TL)):
-        box = _box_at(g, int(r), int(c))
-        if box is None:
-            issues.append(f"broken_box_at_{r}_{c}")
-            continue
-        boxes.append(box)
-        covered[box.top : box.bottom + 1, box.left : box.right + 1] = True
+    for style in BORDER_STYLES:
+        for r, c in zip(*np.nonzero(g == style.tl)):
+            box = _box_at(g, int(r), int(c), style)
+            if box is None:
+                issues.append(f"broken_box_at_{r}_{c}")
+                continue
+            boxes.append(box)
+            covered[box.top : box.bottom + 1, box.left : box.right + 1] = True
 
     free = []
     for r in range(HEIGHT):
@@ -211,12 +236,15 @@ def classify_mode(screen: ScreenRead, frame: np.ndarray | None = None, in_battle
     if screen.issues and any(i.startswith("broken_box") for i in screen.issues):
         return "unknown"
     dialogue, menus = screen.dialogue, screen.menus
+    # An empty non-dialogue box is still being drawn (e.g. YES/NO before its text); it
+    # carries no information yet, so it does not change the mode.
+    boxes = [b for b in screen.boxes if b.is_dialogue or b.lines or b.is_menu or b.prompt]
     if menus and dialogue is not None:
         return "choice"
     if menus:
         return "menu"
-    if dialogue is not None and len(screen.boxes) == 1:
+    if dialogue is not None and len(boxes) == 1:
         return "dialogue"
-    if not screen.boxes and not screen.free_text:
+    if not boxes and not screen.free_text:
         return "overworld"
     return "unknown"

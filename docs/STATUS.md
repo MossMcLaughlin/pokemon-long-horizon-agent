@@ -1,8 +1,8 @@
 # Status
 
-**Current milestone:** M03 Controller
-**Next task:** M03c
-**Last updated:** 2026-11-14 (M03b done)
+**Current milestone:** M04 Agent (M03 Controller complete)
+**Next task:** M04a
+**Last updated:** 2026-11-14 (M03c done)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -21,20 +21,22 @@
 
 - M03b `controller.advance_one_page` — R06 Mom (7 lines in order, one A per call) and R09 Oak cutscene (Pallet → lab, 25+ pages, no deadlock) pass on ROM.
 
-## Next task: M03c choice / naming (R07, R08)
-Goal: `select_visible_option(label)` — move cursor with verified ▶ position, confirm only when ▶ is on the target, else `uncertain`. R07: YES/NO prompt — helper stops, only explicit selection confirms (first YES/NO: starter choice in Oak's lab, reachable from the R09 end state). R08: naming keyboard detected as `naming`, not dialogue (already decoded in M02b; add controller-level stop).
+- M03c `controller.select_visible_option`; R07 (YES/NO: helper stops, NO/YES confirmed only with verified ▶) and R08 (nickname keyboard = `naming`, helpers rejected) pass. Dex page decoded. **M03 milestone complete: R01–R09 all pass.**
+
+## Next task: M04a Model adapters + agent loop skeleton
+Goal: `models.py` (OpenAI-compatible adapter, roles plan/choose/interpret from `config/models.toml`, `(result, usage)`, 429 backoff, free-only spend guard: refuse non-`:free` while `max_spend_usd = 0`), coordinator loop skeleton with counters and run log (`runs/<id>/events.jsonl`) + `summarize_run` tool. Unit tests with a fake HTTP transport; one live smoke call to a free model only after owner OK.
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
 - D-004/D-005 Runner limits; `epoch=` optional until M03 controller makes it mandatory.
 - D-006 fixture input gating (text, then still screen) — same input-readiness gap will matter in M03.
 - D-008 closed by D-010: `observe` marks nav `transitional` on blank frames.
+- D-012 menu settle gate (no visible readiness cue for menus; 4 stable frames = 2× measured); dex-page decoding.
 - D-011 dialogue readiness = ▼ drawn on screen (tile buffer runs ahead); no-▼ final pages after 80 f stable.
 - D-010 step calibration; `input_ignored` after warps (game ignores input ~24 f, no visible cue).
 - D-009 decoder mode precedence; YES/NO + battle menus verified only synthetically so far.
 
 ## Then (planned tasks, adjust freely; order from A6)
-- M04a model adapters (OpenAI-compatible, `config/models.toml`, free-only spend guard), agent loop, memory, counters.
 - M04b navigation skill (grid memory, BFS over confirmed moves, leads).
 - M05 directed smoke test · M06 broad goal + starter + checkpoints (R10–R12) · M07 battle/NPC/resource readers · M08 capture/heal · M09 Brock.
 
@@ -54,6 +56,7 @@ Owner asked (2026-11-14) that tasks chain automatically when nothing needs appro
 | Warp timing (stairs) | wCurMap/x/y change ~24 frames before the fade starts; old room still on screen meanwhile | `test_screen_rom.py` probe |
 | Movement timing | joypad read every 2nd frame; 2-frame tap: turn-only from other facing, exactly 1 tile from same facing; walk = 16 f/tile, coords update at end; input ignored ~24 f after warp arrival | `test_controller_rom.py`, D-010 |
 | Dialogue timing (FAST) | 1 char/frame; ▼ blinks ~40 on/38 off; A on the frame ▼ enters wTileMap is missed; final pages often have no ▼ but wait for A | `test_dialogue_rom.py`, D-011 |
+| Menu timing | YES/NO accepts input 1–2 frames after ▶ appears (no visible cue); dex page uses border tiles 0x63–0x6F | `test_choice_rom.py`, D-012 |
 | Boot timing (no input) | copyright ~300 frames, Game Freak intro to ~1200, title screen by 1500 | `scripts/smoke_boot.py` + 300-frame contact sheet |
 
 ## Open issues
