@@ -52,8 +52,9 @@ class Box:
     lines: tuple[Line, ...]  # non-empty interior rows
     cursor_row: int | None  # screen row holding ▶
     inactive_cursor_row: int | None  # screen row holding ▷
-    prompt: bool  # ▼ visible inside
+    prompt: bool  # ▼ in the tile buffer inside this box
     inline_cursor: bool  # ▶ not at the line start (e.g. options screen); option split unknown
+    prompt_at: tuple[int, int] | None = None  # (row, col) of ▼
 
     @property
     def is_dialogue(self) -> bool:
@@ -136,7 +137,7 @@ def _box_at(g: np.ndarray, top: int, left: int) -> Box | None:
 
     title_tiles = [t for t in g[top, left + 1 : right] if t != H_LINE]
     title = _decode(title_tiles)[0].strip()
-    lines, cursor_row, inactive_row, prompt, inline = [], None, None, False, False
+    lines, cursor_row, inactive_row, prompt, inline, prompt_at = [], None, None, False, False, None
     for r in range(top + 1, bottom):
         interior = list(g[r, left + 1 : right])
         if CURSOR in interior:
@@ -146,12 +147,12 @@ def _box_at(g: np.ndarray, top: int, left: int) -> Box | None:
         if CURSOR_INACTIVE in interior:
             inactive_row = r
         if PROMPT in interior:
-            prompt = True
+            prompt, prompt_at = True, (r, left + 1 + interior.index(PROMPT))
         raw, partial = _decode(interior)
         text = raw.replace("▶", " ").replace("▷", " ").replace("▼", " ").rstrip()
         if text.strip():
             lines.append(Line(r, text, partial))
-    return Box(top, left, bottom, right, title, tuple(lines), cursor_row, inactive_row, prompt, inline)
+    return Box(top, left, bottom, right, title, tuple(lines), cursor_row, inactive_row, prompt, inline, prompt_at)
 
 
 def decode(tiles: bytes) -> ScreenRead:
@@ -182,6 +183,16 @@ def decode(tiles: bytes) -> ScreenRead:
     if any(b.inline_cursor for b in boxes):
         issues.append("inline_cursor")
     return ScreenRead(tuple(boxes), tuple(free), tuple(issues))
+
+
+def cell_drawn(frame: np.ndarray, row: int, col: int) -> bool:
+    """The 8x8 screen cell at (row, col) is not a single flat colour in the rendered frame.
+
+    The tile buffer is copied to the screen over several frames, so a tile can be in
+    the buffer before a player could see it.
+    """
+    cell = frame[row * 8 : (row + 1) * 8, col * 8 : (col + 1) * 8]
+    return not bool((cell == cell[0, 0]).all())
 
 
 def is_blank(frame: np.ndarray) -> bool:

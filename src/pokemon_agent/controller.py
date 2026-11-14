@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.runner import Runner
+from pokemon_agent.screen import cell_drawn
 
 DIRECTIONS = ("up", "down", "left", "right")
 
@@ -108,3 +109,101 @@ def _finish_transition(runner: Runner, start: int, inputs: tuple[str, ...], befo
             return ActionResult("uncertain", "transition_in_progress", ("scene_transition",),
                                 frames, inputs, before, now, issues=("nav_transitional",))
         runner.wait(1)
+
+
+# Dialogue (D-011). Measured on FAST text: one character per frame; ▼ appears the frame
+# a page finishes and blinks on a ~78-frame cycle (~40 on / ~38 off).
+PROMPT_BLINK_CYCLE = 80
+READY_MAX_FRAMES = 600  # printing plus any scripted pause before the page is readable
+INSPECT_MAX_FRAMES = 60  # A -> visible change (scroll starts ~4 frames after A)
+A_TAP_FRAMES = 2
+
+
+@dataclass(frozen=True)
+class TextPage:
+    lines: tuple[str, ...]
+    partial: bool
+    prompt: bool  # ▼ was visible when recorded
+    frame_count: int
+
+
+def _dialogue_lines(obs: Observation) -> tuple[str, ...] | None:
+    box = obs.screen.dialogue if obs.screen else None
+    return tuple(ln.text.strip() for ln in box.lines) if box else None
+
+
+def _page(obs: Observation) -> TextPage:
+    box = obs.screen.dialogue
+    return TextPage(_dialogue_lines(obs), any(ln.partial for ln in box.lines), box.prompt, obs.frame_count)
+
+
+def advance_one_page(runner: Runner, *, epoch: int) -> ActionResult:
+    """Wait for the visible dialogue page to be readable, record it, press A once, report.
+
+    Readable = ▼ drawn on the rendered screen, or the text unchanged for a full ▼ blink cycle without any ▼
+    (a page that waits with no arrow; flagged `no_prompt`). Stops without pressing if the
+    mode changes first. Never presses A more than once.
+    """
+    if epoch != runner.epoch:
+        return _rejected("stale_epoch")
+    before = observe(runner)
+    if before.mode != "dialogue":
+        return _rejected(f"precondition_mode_{before.mode}", before)
+
+    start = runner.frame_count
+
+    def result(term, reason, outcomes, after, pages=(), inputs=(), issues=()):
+        return ActionResult(term, reason, outcomes, runner.frame_count - start, inputs, before, after,
+                            text_pages=tuple(pages), issues=tuple(issues))
+
+    # 1. Wait for readability without input.
+    lines, stable_since, issues = None, start, []
+    while True:
+        now = observe(runner)
+        if now.mode != "dialogue":
+            return _boundary(result, now, "before_press")
+        current = _dialogue_lines(now)
+        if current != lines:
+            lines, stable_since = current, runner.frame_count
+        # ▼ reaches the tile buffer before the screen shows it and before the game polls
+        # for A (measured: an A on that frame is missed). Wait until a player could see it.
+        box = now.screen.dialogue
+        if box.prompt and lines and cell_drawn(runner.capture().frame, *box.prompt_at):
+            break
+        if lines and runner.frame_count - stable_since >= PROMPT_BLINK_CYCLE:
+            issues.append("no_prompt")
+            break
+        if runner.frame_count - start >= READY_MAX_FRAMES:
+            return result("uncertain", "readiness_unknown", (), now, issues=("readiness_unknown",))
+        runner.wait(1)
+
+    page = _page(now)
+    # 2. One A.
+    press = runner.press("a", hold_frames=A_TAP_FRAMES, release_frames=1, epoch=epoch)
+    if press.stopped:
+        return result("emulator_stopped", "emulator_stopped", (), None, [page], press.inputs)
+    # 3. Inspect.
+    pressed_at = runner.frame_count
+    while True:
+        now = observe(runner)
+        if now.mode != "dialogue":
+            res = _boundary(result, now, "after_press")
+            return ActionResult(res.termination, res.reason, ("text_page_recorded",) + res.outcomes, res.frames,
+                                press.inputs, before, now, text_pages=(page,), issues=tuple(issues))
+        if _dialogue_lines(now) != page.lines:
+            return result("completed", "page_advanced", ("text_page_recorded", "text_changed"), now, [page],
+                          press.inputs, issues)
+        if runner.frame_count - pressed_at >= INSPECT_MAX_FRAMES:
+            return result("no_progress", "a_ignored", ("text_page_recorded",), now, [page], press.inputs,
+                          issues + ["a_ignored"])
+        runner.wait(1)
+
+
+def _boundary(result, now: Observation, when: str) -> ActionResult:
+    """Dialogue left the screen: classify what replaced it."""
+    if now.mode == "overworld":
+        term, reason = ("completed", "dialogue_closed") if when == "after_press" else ("interrupted", "dialogue_closed")
+        return result(term, reason, ("dialogue_closed",), now)
+    if now.mode in ("choice", "menu", "naming", "battle", "transition"):
+        return result("interrupted", f"{now.mode}_appeared", (f"{now.mode}_appeared",), now)
+    return result("uncertain", "mode_unknown", (), now, issues=("mode_unknown",))

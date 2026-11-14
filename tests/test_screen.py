@@ -135,3 +135,14 @@ def test_battle_and_transition_override():
 def test_wrong_size_rejected():
     with pytest.raises(ValueError):
         decode(b"\x00" * 10)
+
+
+def test_prompt_position_and_cell_drawn():
+    from pokemon_agent.screen import cell_drawn
+
+    r = decode(dialogue("Hi", prompt=True).tiles())
+    assert r.dialogue.prompt_at == (16, 18)
+    frame = np.full((144, 160, 4), 255, np.uint8)
+    assert not cell_drawn(frame, 16, 18)
+    frame[16 * 8 + 3, 18 * 8 + 3] = 0
+    assert cell_drawn(frame, 16, 18)

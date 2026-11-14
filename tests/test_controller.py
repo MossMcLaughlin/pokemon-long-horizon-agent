@@ -28,3 +28,13 @@ def test_unknown_rom_rejected_without_input():
     emu = FakeEmulator()
     res = step(Runner(emu, rom_sha1="0" * 40), "up", epoch=0)
     assert res.termination == "rejected" and emu.log == []
+
+
+def test_advance_stale_epoch_rejected_without_input():
+    from pokemon_agent.controller import advance_one_page
+
+    emu = FakeEmulator()
+    r = Runner(emu, rom_sha1=BLUE)
+    r.epoch = 1
+    res = advance_one_page(r, epoch=0)
+    assert (res.termination, res.reason) == ("rejected", "stale_epoch") and emu.log == []
