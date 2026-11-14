@@ -23,3 +23,7 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+
+[tool.pytest.ini_options]
+addopts = "-m 'not rom'"
+markers = ["rom: needs roms/pokemon_blue.gb (run with -m rom)"]

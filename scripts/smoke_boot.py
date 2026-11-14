@@ -1,12 +1,11 @@
-"""M00a smoke test: boot the ROM headless, tick, save one screenshot.
-
-Throwaway probe. Real emulator access lives in runner.py (M01a).
-"""
+"""M00a smoke test: boot the ROM headless through the Runner, save one screenshot."""
 
 import sys
 from pathlib import Path
 
-from pyboy import PyBoy
+from PIL import Image
+
+from pokemon_agent.runner import Runner
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "roms" / "pokemon_blue.gb"
@@ -16,14 +15,12 @@ FRAMES = 1500  # title screen is up by ~1500 with no input (copyright 300, intro
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    pyboy = PyBoy(str(ROM), window="null", sound_emulated=False)
-    try:
-        pyboy.tick(FRAMES, True)
-        path = OUT / f"frame_{FRAMES:04d}.png"
-        pyboy.screen.image.save(path)
-        print(f"title={pyboy.cartridge_title!r} frames={pyboy.frame_count} screenshot={path}")
-    finally:
-        pyboy.stop(save=False)  # never write a .ram/.sav next to the ROM
+    with Runner.open(ROM) as runner:
+        res = runner.wait(FRAMES)
+        cap = runner.capture()
+    path = OUT / f"frame_{cap.frame_count:04d}.png"
+    Image.fromarray(cap.frame).save(path)
+    print(f"frames={res.frames} stopped={res.stopped} screenshot={path}")
     return 0
 
 

@@ -19,3 +19,13 @@ Impact / rollback: small, standard dependency; remove if screenshots move to raw
 What: `scripts/smoke_boot.py` ticks 1500 frames with no input.
 Why: at 300 frames the screen is still the copyright page; the title screen appears by ~1500 (verified with a 300-frame contact sheet).
 Impact / rollback: smoke script only; not an agent action, so no budget implications.
+
+## D-003 2026-11-14 Runner wraps an injected emulator; pytest skips ROM tests by default
+What: `Runner(emulator)` + `Runner.open(rom)` factory; ROM-free tests use a fake emulator. `pyproject.toml` sets `addopts = "-m 'not rom'"`; `-m rom` runs ROM tests.
+Why: lets bounds/release/stop logic be tested without a ROM; matches CLAUDE.md commands.
+Impact / rollback: none on gameplay; tests may reach `runner._emu` only inside helpers labelled INSTRUMENTED-FIXTURE.
+
+## D-004 2026-11-14 Runner limits and input semantics
+What: `press(button, hold_frames>=1, release_frames>=1)` always releases (try/finally); hold ≤600, wait/release ≤3600 frames; headless runs at unlimited speed; `close()` releases all and calls `stop(save=False)`. `frames` in results is the emulator frame-count delta, not the requested count.
+Why: PyBoy applies press/release on the next tick, so ≥1 release frame is needed for "nothing stays held" (R01). Verified: hJoyInput 0xFFF8 shows the bit one tick after press and clears one tick after release.
+Impact / rollback: limits are constants in `runner.py`.
