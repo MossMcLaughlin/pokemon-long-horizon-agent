@@ -182,3 +182,24 @@ def test_stale_epoch_rejected_with_zero_inputs(tmp_path):
         assert (res.epoch, res.step) == (1, 0)
     assert emu.log == [] and emu.frame_count == 0 and r.step == 0
     assert not r.press("a", epoch=1).rejected
+
+
+def test_manual_play_runs_until_close_saves_and_bumps_epoch(tmp_path):
+    emu = FakeEmulator(stop_after=50)
+    r = Runner(emu, watch=True)
+    res = r.run_manual(tmp_path / "after.state")
+    assert res.stopped and res.frames == 50 and r.epoch == 1
+    assert (tmp_path / "after.state").exists()
+
+
+def test_manual_play_refuses_existing_save_before_playing(tmp_path):
+    (tmp_path / "x.state").write_bytes(b"keep")
+    emu = FakeEmulator(stop_after=50)
+    with pytest.raises(FileExistsError):
+        Runner(emu, watch=True).run_manual(tmp_path / "x.state")
+    assert emu.frame_count == 0
+
+
+def test_manual_play_needs_window():
+    with pytest.raises(RuntimeError):
+        Runner(FakeEmulator()).run_manual()

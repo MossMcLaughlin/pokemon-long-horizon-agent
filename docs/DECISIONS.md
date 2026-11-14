@@ -34,3 +34,13 @@ Impact / rollback: limits are constants in `runner.py`.
 What: `press`/`wait` take optional `epoch=`; a mismatch returns `rejected=True`, 0 frames, no inputs, step unchanged. Only epoch is checked, not step (one observation may justify several presses). `save_state` writes atomically and refuses to overwrite; `load_state` bumps epoch even when loading fails.
 Why: A3 says old-epoch actions are rejected with no input; a half-restored emulator must not accept old decisions. Overwrite refusal protects the last good state (full checkpoint generations come in M06).
 Impact / rollback: the controller (M03) must always pass `epoch`; making it mandatory then is a one-line change.
+
+## D-006 2026-11-14 setup_newgame gates on screen text, then on a still screen
+What: each fixture step waits (bounded) for its text in the tile buffer, then for the rendered frame to be unchanged over 4 frames, before pressing. Dialogue presses A only while ▼ is visible. Done = no text-box corner tile, non-blank screen, unchanged for 30 frames.
+Why: measured that a press sent the moment menu text appears in wTileMap is ignored; it works 4 frames later. The tile buffer runs ahead of the screen and the menu's input loop. Waiting for a still screen addresses that cause instead of adding presses or fixed delays. M03 controllers will meet the same gap.
+Impact / rollback: fixture only. State is saved ≤30 frames after the first controllable frame (exact first frame is not observable without privileged reads).
+
+## D-007 2026-11-14 Watch/manual modes live in Runner; manual play bumps epoch
+What: `Runner.open(rom, watch=True)` = SDL2 window, real-time, sound on. `run_manual(save_to)` ticks until the window closes, bumps epoch, optionally saves to a new file (checked before play). CLI: `pokemon-agent setup-newgame [--watch] [--out]`, `pokemon-agent play --state S [--save-to N]`. `__init__.main` stub removed; entry point is `pokemon_agent.cli:main`.
+Why: A4 (manual play is a separate command, no hot takeover); keeps PyBoy inside runner.py.
+Impact / rollback: `--watch` for agent runs gets wired when the agent loop exists (M04a).

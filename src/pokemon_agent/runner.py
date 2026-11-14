@@ -52,22 +52,23 @@ def _check_frames(name: str, value: int, low: int, high: int) -> None:
 
 
 class Runner:
-    def __init__(self, emulator) -> None:
+    def __init__(self, emulator, *, watch: bool = False) -> None:
         """Wrap an already-built emulator. Use `Runner.open` for a real ROM."""
         self._emu = emulator
+        self.watch = watch
         self._closed = False
         self.epoch = 0
         self.step = 0
 
     @classmethod
-    def open(cls, rom_path: str | Path) -> Runner:
-        """Boot the ROM headless at unlimited speed."""
+    def open(cls, rom_path: str | Path, *, watch: bool = False) -> Runner:
+        """Boot the ROM headless at unlimited speed, or in a real-time window if `watch`."""
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # pysdl2-dll prints a UserWarning on import
             from pyboy import PyBoy
-        emu = PyBoy(str(rom_path), window="null", sound_emulated=False)
-        emu.set_emulation_speed(0)
-        return cls(emu)
+        emu = PyBoy(str(rom_path), window="SDL2" if watch else "null", sound_emulated=watch)
+        emu.set_emulation_speed(1 if watch else 0)
+        return cls(emu, watch=watch)
 
     def close(self) -> None:
         """Release every button and stop without writing a .ram/.sav next to the ROM."""
@@ -153,6 +154,26 @@ class Runner:
         finally:
             self.epoch += 1
         return (self.epoch, self.step)
+
+    def run_manual(self, save_to: str | Path | None = None) -> RunResult:
+        """Let a human play in the window until it is closed (the separate `play` command).
+
+        Keyboard input goes straight from the window to the emulator. Starts a new
+        epoch, since the game changed outside any agent command. Optionally saves the
+        final state to a new file (checked before play starts, so no play is lost).
+        """
+        if not self.watch:
+            raise RuntimeError("manual play needs a window (open with watch=True)")
+        self._require_open()
+        if save_to is not None and Path(save_to).exists():
+            raise FileExistsError(save_to)
+        start = self._emu.frame_count
+        while self._emu.tick(1, True):
+            pass
+        self.epoch += 1
+        if save_to is not None:
+            self.save_state(save_to)
+        return self._result(start, ("manual",), stopped=True)
 
     def capture(self) -> Capture:
         """Copy the current screen. Does not advance time or the step counter."""
