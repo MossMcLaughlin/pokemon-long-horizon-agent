@@ -1,8 +1,8 @@
 # Status
 
 **Current milestone:** M03 Controller
-**Next task:** M03a
-**Last updated:** 2026-11-14 (M02b done)
+**Next task:** M03b
+**Last updated:** 2026-11-14 (M03a done)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -17,18 +17,21 @@
 
 - M02b `screen.py`: tile buffer → boxes, lines, ▶/▷/▼, options/selected, free text; `classify_mode` (overworld/dialogue/choice/menu/naming/battle/transition/unknown). Verified on real intro/bedroom/start-menu/stairs screens.
 
-## Next task: M03a `step(direction)` (R03–R05)
-Goal: controller action returning outcomes turn_only / position_changed / scene_transition / battle_started / no_progress / uncertain, with ActionResult (termination, reason, outcomes, frames, inputs, before, after, issues). Uses measured pulse (2-frame tap turns, 16-frame hold moves). Adds nav `transitional` from frame evidence (D-008). Requires `epoch`.
+- M03a `environment.observe` + `controller.step` (R03 turn_only, R04 no_progress/not permanent, R05 stairs scene_transition) pass on ROM.
+
+## Next task: M03b `advance_one_page` (R06, R09)
+Goal: record the visible dialogue page, wait for credible readiness (▼ visible, or text stable with no ▼), press A at most once when justified, report the page. R06: Mom's dialogue — all pages captured in order. R09: Oak walk/talk cutscene completes without deadlock (needs a fixture state near Pallet grass).
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
 - D-004/D-005 Runner limits; `epoch=` optional until M03 controller makes it mandatory.
 - D-006 fixture input gating (text, then still screen) — same input-readiness gap will matter in M03.
-- D-008 `transitional` nav status deferred to M03a (frame evidence).
+- D-008 closed by D-010: `observe` marks nav `transitional` on blank frames.
+- D-010 step calibration; `input_ignored` after warps (game ignores input ~24 f, no visible cue).
 - D-009 decoder mode precedence; YES/NO + battle menus verified only synthetically so far.
 
 ## Then (planned tasks, adjust freely)
-- M03b `advance_one_page` (R06, R09) · M03c choice/naming (R07, R08).
+- M03c choice/naming (R07, R08).
 
 ## Verified facts
 | Item | Value | How verified |
@@ -44,6 +47,7 @@ Owner asked (2026-11-14) that tasks chain automatically when nothing needs appro
 | New game (fixture) | bedroom settled at 3620 frames after boot; start pos y=6 x=3 facing up(4); 2-frame tap turns, 16-frame hold moves 1 tile | `test_setup_newgame_rom.py` |
 | wCurMap at title | already reads 0x26 before NEW GAME, so map id alone is not proof of being in-game | probe |
 | Warp timing (stairs) | wCurMap/x/y change ~24 frames before the fade starts; old room still on screen meanwhile | `test_screen_rom.py` probe |
+| Movement timing | joypad read every 2nd frame; 2-frame tap: turn-only from other facing, exactly 1 tile from same facing; walk = 16 f/tile, coords update at end; input ignored ~24 f after warp arrival | `test_controller_rom.py`, D-010 |
 | Boot timing (no input) | copyright ~300 frames, Game Freak intro to ~1200, title screen by 1500 | `scripts/smoke_boot.py` + 300-frame contact sheet |
 
 ## Open issues
