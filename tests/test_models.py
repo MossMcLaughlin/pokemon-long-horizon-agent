@@ -1,0 +1,115 @@
+"""Model adapter tests with a fake transport (no network)."""
+
+import pytest
+
+from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, load_env_file
+
+
+def config(model="vendor/m:free", max_calls=5, rpm=0, spend=0):
+    return {
+        "budget": {"max_spend_usd": spend, "max_calls_per_run": max_calls, "requests_per_minute": rpm},
+        "providers": {"p": {"kind": "openai_compatible", "base_url": "https://x/api/v1", "api_key_env": "K"}},
+        "roles": {"choose": {"provider": "p", "model": model}},
+    }
+
+
+def ok(text="2", cost=0.0):
+    return 200, {}, {"choices": [{"message": {"content": text}}],
+                     "usage": {"prompt_tokens": 10, "completion_tokens": 1, "cost": cost}}
+
+
+class FakeTransport:
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.requests = []
+
+    def post(self, url, headers, body, timeout):
+        self.requests.append((url, headers, body))
+        return self.responses.pop(0)
+
+
+def models(transport, **kw):
+    sleeps = []
+    m = Models(config(**kw), env={"K": "secret"}, transport=transport, clock=lambda: 0.0, sleep=sleeps.append)
+    return m, sleeps
+
+
+def test_call_returns_text_and_usage():
+    t = FakeTransport(ok("3"))
+    m, _ = models(t)
+    text, usage = m.call("choose", [{"role": "user", "content": "hi"}])
+    assert text == "3" and usage.model == "vendor/m:free" and usage.cost_usd == 0.0
+    assert usage.cost_source == "reported" and usage.attempts == 1
+    url, headers, body = t.requests[0]
+    assert url == "https://x/api/v1/chat/completions" and headers["Authorization"] == "Bearer secret"
+
+
+def test_paid_model_refused_before_any_request():
+    t = FakeTransport()
+    m, _ = models(t, model="vendor/paid")
+    with pytest.raises(SpendRefused):
+        m.call("choose", [])
+    assert t.requests == []
+
+
+def test_call_budget():
+    t = FakeTransport(ok(), ok())
+    m, _ = models(t, max_calls=1)
+    m.call("choose", [])
+    with pytest.raises(CallBudgetExhausted):
+        m.call("choose", [])
+    assert len(t.requests) == 1
+
+
+def test_429_backs_off_and_retries_http_only():
+    t = FakeTransport((429, {"Retry-After": "7"}, {}), (429, {}, {}), ok("1"))
+    m, sleeps = models(t)
+    text, usage = m.call("choose", [])
+    assert text == "1" and usage.attempts == 3 and sleeps == [7.0, 4.0]
+    assert m.calls == 1  # one logical call
+
+
+def test_persistent_429_raises():
+    t = FakeTransport(*[(429, {}, {})] * 4)
+    m, _ = models(t)
+    with pytest.raises(ModelError):
+        m.call("choose", [])
+
+
+def test_missing_key_raises_without_request():
+    t = FakeTransport()
+    m = Models(config(), env={}, transport=t, clock=lambda: 0.0, sleep=lambda s: None)
+    m.env.pop("K", None)
+    with pytest.raises(ModelError):
+        m.call("choose", [])
+    assert t.requests == []
+
+
+def test_rate_limit_spacing():
+    t = FakeTransport(ok(), ok())
+    clock = iter([0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
+    sleeps = []
+    m = Models(config(rpm=6), env={"K": "k"}, transport=t, clock=lambda: next(clock), sleep=sleeps.append)
+    m.call("choose", [])
+    m.call("choose", [])
+    assert sleeps == [9.0]  # 10 s between requests at 6/min
+
+
+def test_unknown_role():
+    with pytest.raises(ModelError):
+        models(FakeTransport())[0].call("plan", [])
+
+
+def test_env_file(tmp_path):
+    p = tmp_path / ".env"
+    p.write_text("# c\nK='v'\nOTHER=x=y\n")
+    assert load_env_file(p) == {"K": "v", "OTHER": "x=y"}
+    assert load_env_file(tmp_path / "missing") == {}
+
+
+def test_role_max_tokens_overrides_caller():
+    t = FakeTransport(ok())
+    m, _ = models(t)
+    m.config["roles"]["choose"]["max_tokens"] = 600
+    m.call("choose", [], max_tokens=20)
+    assert t.requests[0][2]["max_tokens"] == 600

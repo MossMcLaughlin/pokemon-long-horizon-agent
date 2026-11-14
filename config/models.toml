@@ -1,6 +1,8 @@
 # Model configuration. Code asks for a ROLE; this file decides which model serves it.
-# Swap a model by changing one `model = ...` line. Models are filled in at M04a
-# after checking which :free models are currently available on OpenRouter.
+# Swap a model by changing one `model = ...` line. Free models chosen 2026-11-14 from
+# OpenRouter's public model list (14 `:free` available). Smoke test that day: gemma-4
+# :free models returned 429 (upstream rate limit); nemotron models answered at $0 but
+# are reasoning models, so each role sets max_tokens high enough for hidden reasoning.
 
 [budget]
 max_spend_usd = 0          # 0 = free models only; any paid call is refused
@@ -20,12 +22,15 @@ api_key_env = "OPENROUTER_API_KEY"
 
 [roles.plan]        # strategic planning, rare calls
 provider = "openrouter"
-model = "TBD:free"
+model = "nvidia/nemotron-3-ultra-550b-a55b:free"
+max_tokens = 2000
 
 [roles.choose]      # pick one option from a given list
 provider = "openrouter"
-model = "TBD:free"
+model = "nvidia/nemotron-3.5-super-vl:free"
+max_tokens = 600
 
 [roles.interpret]   # text/image to facts (needs vision for images)
 provider = "openrouter"
-model = "TBD:free"
+model = "nvidia/nemotron-3.5-super-vl:free"
+max_tokens = 800

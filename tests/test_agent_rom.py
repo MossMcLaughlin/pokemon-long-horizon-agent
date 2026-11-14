@@ -1,0 +1,51 @@
+"""Agent loop on the real ROM with a scripted fake model. Run with `uv run pytest -q -m rom`."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from pokemon_agent.agent import run_episode
+from pokemon_agent.fixtures.setup_newgame import setup_newgame
+from pokemon_agent.models import Models
+from pokemon_agent.runlog import RunLog
+from pokemon_agent.runner import Runner
+from pokemon_agent.tools.summarize_run import summarize
+
+ROM = Path(__file__).resolve().parent.parent / "roms" / "pokemon_blue.gb"
+pytestmark = [pytest.mark.rom, pytest.mark.skipif(not ROM.exists(), reason="ROM not present")]
+CONFIG = {
+    "budget": {"max_spend_usd": 0, "max_calls_per_run": 50, "requests_per_minute": 0},
+    "providers": {"p": {"kind": "openai_compatible", "base_url": "http://fake/v1", "api_key_env": ""}},
+    "roles": {"choose": {"provider": "p", "model": "fake/m:free"}},
+}
+
+
+class ScriptedModel:
+    """Picks 'step right' when offered; the first reply is garbage to exercise the retry."""
+
+    def __init__(self):
+        self.n = 0
+
+    def post(self, url, headers, body, timeout):
+        self.n += 1
+        prompt = body["messages"][1]["content"]
+        m = re.search(r"(\d+)\. step right", prompt)
+        text = "banana" if self.n == 1 else (m.group(1) if m else "1")
+        return 200, {}, {"choices": [{"message": {"content": text}}],
+                         "usage": {"prompt_tokens": 50, "completion_tokens": 1, "cost": 0}}
+
+
+def test_agent_loop_with_scripted_model(tmp_path):
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "ng.state")
+        models = Models(CONFIG, transport=ScriptedModel(), sleep=lambda s: None)
+        log = RunLog(tmp_path / "runs", {"label": "SCRIPTED/REGRESSION"}, run_id="t")
+        summary = run_episode(r, models, log, max_actions=4)
+    c = summary["counters"]
+    assert summary["status"] == "budget_exhausted"
+    assert c["actions_attempted"] == 4 and c["model_calls"] == 5 and c["invalid_replies"] == 1
+    assert c["steps_confirmed"] == 2  # turn, x3->4, x4->5, then the plant blocks
+    assert "rejected" not in c
+    text = summarize(tmp_path / "runs" / "t")
+    assert "step right -> completed:turn_only" in text

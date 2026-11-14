@@ -1,8 +1,8 @@
 # Status
 
 **Current milestone:** M04 Agent (M03 Controller complete)
-**Next task:** M04a
-**Last updated:** 2026-11-14 (M03c done)
+**Next task:** M04b
+**Last updated:** 2026-11-14 (M04a done)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -23,21 +23,23 @@
 
 - M03c `controller.select_visible_option`; R07 (YES/NO: helper stops, NO/YES confirmed only with verified ▶) and R08 (nickname keyboard = `naming`, helpers rejected) pass. Dex page decoded. **M03 milestone complete: R01–R09 all pass.**
 
-## Next task: M04a Model adapters + agent loop skeleton
-Goal: `models.py` (OpenAI-compatible adapter, roles plan/choose/interpret from `config/models.toml`, `(result, usage)`, 429 backoff, free-only spend guard: refuse non-`:free` while `max_spend_usd = 0`), coordinator loop skeleton with counters and run log (`runs/<id>/events.jsonl`) + `summarize_run` tool. Unit tests with a fake HTTP transport; one live smoke call to a free model only after owner OK.
+- M04a `models.py` (free-only guard, pacing, 429 backoff, per-role max_tokens), `runlog.py`, `tools/summarize_run.py`, `agent.py` skeleton, `pokemon-agent run`. Live smoke: choose + plan answered on free nemotron models, $0 reported.
+
+## Next task: M04b Navigation skill + spatial memory
+Goal: per-map grid memory from `step` results (visited cells, blocked (cell, dir) as non-permanent counts, observed warps both ends, leads); BFS over confirmed moves; `navigate_to(target)` skill built from `step` with bounded retries; agent offers "go to <lead/known place>" options so the model is not called per tile. Planner context: ASCII map of what is known.
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
 - D-004/D-005 Runner limits; `epoch=` optional until M03 controller makes it mandatory.
 - D-006 fixture input gating (text, then still screen) — same input-readiness gap will matter in M03.
 - D-008 closed by D-010: `observe` marks nav `transitional` on blank frames.
+- D-013 urllib+certifi adapter; nemotron free models (gemma :free 429'd); agent skeleton calls the model per action until M04b.
 - D-012 menu settle gate (no visible readiness cue for menus; 4 stable frames = 2× measured); dex-page decoding.
 - D-011 dialogue readiness = ▼ drawn on screen (tile buffer runs ahead); no-▼ final pages after 80 f stable.
 - D-010 step calibration; `input_ignored` after warps (game ignores input ~24 f, no visible cue).
 - D-009 decoder mode precedence; YES/NO + battle menus verified only synthetically so far.
 
 ## Then (planned tasks, adjust freely; order from A6)
-- M04b navigation skill (grid memory, BFS over confirmed moves, leads).
 - M05 directed smoke test · M06 broad goal + starter + checkpoints (R10–R12) · M07 battle/NPC/resource readers · M08 capture/heal · M09 Brock.
 
 ## Verified facts
@@ -57,6 +59,7 @@ Owner asked (2026-11-14) that tasks chain automatically when nothing needs appro
 | Movement timing | joypad read every 2nd frame; 2-frame tap: turn-only from other facing, exactly 1 tile from same facing; walk = 16 f/tile, coords update at end; input ignored ~24 f after warp arrival | `test_controller_rom.py`, D-010 |
 | Dialogue timing (FAST) | 1 char/frame; ▼ blinks ~40 on/38 off; A on the frame ▼ enters wTileMap is missed; final pages often have no ▼ but wait for A | `test_dialogue_rom.py`, D-011 |
 | Menu timing | YES/NO accepts input 1–2 frames after ▶ appears (no visible cue); dex page uses border tiles 0x63–0x6F | `test_choice_rom.py`, D-012 |
+| Free models (2026-11-14) | 14 `:free` on OpenRouter; gemma-4 :free → 429 upstream; nemotron-3.5-super-vl ~1.5–7 s, 70–300 reasoning tokens, cost 0.0 reported | smoke calls, D-013 |
 | Boot timing (no input) | copyright ~300 frames, Game Freak intro to ~1200, title screen by 1500 | `scripts/smoke_boot.py` + 300-frame contact sheet |
 
 ## Open issues

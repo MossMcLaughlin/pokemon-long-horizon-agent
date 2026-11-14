@@ -1,0 +1,191 @@
+"""Model adapters (A11). Code asks for a role; config/models.toml picks the model.
+
+The only module with provider- or model-specific code. Every call returns
+(text, Usage). Spend guard (A9): while max_spend_usd is 0, any model whose id does
+not end in ':free' is refused before a request is sent.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import ssl
+import time
+import tomllib
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+
+class ModelError(RuntimeError):
+    pass
+
+
+class SpendRefused(ModelError):
+    pass
+
+
+class CallBudgetExhausted(ModelError):
+    pass
+
+
+@dataclass(frozen=True)
+class Usage:
+    role: str
+    model: str
+    latency_s: float
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    cost_usd: float | None
+    cost_source: str  # reported | unknown
+    attempts: int  # HTTP attempts, including 429 retries
+
+
+class UrllibTransport:
+    """POST JSON with the standard library. Returns (status, headers, body_dict).
+
+    CA certificates come from certifi: python.org builds of Python on macOS ship
+    without a usable trust store (D-013).
+    """
+
+    def __init__(self):
+        import certifi
+
+        self.context = ssl.create_default_context(cafile=certifi.where())
+
+    def post(self, url: str, headers: dict, body: dict, timeout: float):
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=self.context) as resp:
+                return resp.status, dict(resp.headers), json.loads(resp.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                payload = json.loads(e.read() or b"{}")
+            except json.JSONDecodeError:
+                payload = {}
+            return e.code, dict(e.headers or {}), payload
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+            raise ModelError(f"network error: {e}") from None
+
+
+def load_env_file(path: str | Path) -> dict[str, str]:
+    """KEY=VALUE lines; missing file -> {}. Values are never logged."""
+    p = Path(path)
+    if not p.exists():
+        return {}
+    out = {}
+    for line in p.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
+def image_part(frame) -> dict:
+    """An RGBA frame (numpy) as an OpenAI-style image_url content part (PNG data URL)."""
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.fromarray(frame).convert("RGB").save(buf, format="PNG")
+    return {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()}}
+
+
+class Models:
+    MAX_429_RETRIES = 3
+    TIMEOUT_S = 60.0
+
+    def __init__(self, config: dict, *, env: dict | None = None, transport=None,
+                 clock=time.monotonic, sleep=time.sleep):
+        self.config = config
+        self.env = dict(os.environ) | (env or {})
+        self.transport = transport or UrllibTransport()
+        self.clock, self.sleep = clock, sleep
+        budget = config.get("budget", {})
+        self.max_spend = float(budget.get("max_spend_usd", 0))
+        self.max_calls = int(budget.get("max_calls_per_run", 0))
+        rpm = float(budget.get("requests_per_minute", 0))
+        self.min_interval = 60.0 / rpm if rpm > 0 else 0.0
+        self.calls = 0
+        self.spent_usd = 0.0
+        self._last_request = None
+
+    @classmethod
+    def from_files(cls, config_path="config/models.toml", env_path=".env", **kw) -> Models:
+        with open(config_path, "rb") as f:
+            config = tomllib.load(f)
+        return cls(config, env=load_env_file(env_path), **kw)
+
+    def model_for(self, role: str) -> tuple[dict, str]:
+        try:
+            r = self.config["roles"][role]
+            return self.config["providers"][r["provider"]], r["model"]
+        except KeyError as e:
+            raise ModelError(f"role {role!r} not configured: {e}") from None
+
+    def check_spend(self, model: str) -> None:
+        if self.max_spend <= 0 and not model.endswith(":free"):
+            raise SpendRefused(f"{model} is not ':free' and max_spend_usd is 0")
+        if self.max_spend > 0 and self.spent_usd >= self.max_spend:
+            raise SpendRefused(f"spend cap reached: {self.spent_usd:.4f} >= {self.max_spend}")
+
+    def call(self, role: str, messages: list[dict], *, max_tokens: int = 300,
+             temperature: float = 0.2) -> tuple[str, Usage]:
+        """One logical model call. Retries only HTTP 429 (with backoff); never game actions.
+
+        A role's `max_tokens` in config overrides the caller's (reasoning models spend
+        hundreds of hidden tokens before answering).
+        """
+        provider, model = self.model_for(role)
+        max_tokens = int(self.config["roles"][role].get("max_tokens", max_tokens))
+        self.check_spend(model)
+        if self.max_calls and self.calls >= self.max_calls:
+            raise CallBudgetExhausted(f"max_calls_per_run={self.max_calls} reached")
+        self.calls += 1
+
+        headers = {"Content-Type": "application/json"}
+        key_env = provider.get("api_key_env") or ""
+        if key_env:
+            key = self.env.get(key_env)
+            if not key:
+                raise ModelError(f"{key_env} not set (env or .env)")
+            headers["Authorization"] = f"Bearer {key}"
+        body = {"model": model, "messages": messages, "max_tokens": max_tokens,
+                "temperature": temperature, "usage": {"include": True}}
+        url = provider["base_url"].rstrip("/") + "/chat/completions"
+
+        start = self.clock()
+        for attempt in range(1, self.MAX_429_RETRIES + 2):
+            self._pace()
+            status, resp_headers, payload = self.transport.post(url, headers, body, self.TIMEOUT_S)
+            if status == 429 and attempt <= self.MAX_429_RETRIES:
+                retry_after = resp_headers.get("Retry-After") or resp_headers.get("retry-after")
+                self.sleep(float(retry_after) if retry_after else 2.0 ** attempt)
+                continue
+            break
+        if status != 200:
+            msg = (payload.get("error") or {}).get("message", "") if isinstance(payload, dict) else ""
+            raise ModelError(f"HTTP {status} from {model}: {msg[:200]}")
+        try:
+            text = payload["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError):
+            raise ModelError(f"malformed response from {model}") from None
+
+        u = payload.get("usage") or {}
+        cost = u.get("cost")
+        if isinstance(cost, (int, float)):
+            self.spent_usd += float(cost)
+        usage = Usage(role, model, round(self.clock() - start, 3), u.get("prompt_tokens"),
+                      u.get("completion_tokens"), float(cost) if isinstance(cost, (int, float)) else None,
+                      "reported" if isinstance(cost, (int, float)) else "unknown", attempt)
+        return text, usage
+
+    def _pace(self) -> None:
+        if self._last_request is not None and self.min_interval:
+            wait = self.min_interval - (self.clock() - self._last_request)
+            if wait > 0:
+                self.sleep(wait)
+        self._last_request = self.clock()

@@ -22,6 +22,14 @@ def build_parser() -> argparse.ArgumentParser:
     play = sub.add_parser("play", help="manual play in a window from a saved state (MANUAL/ASSISTED)")
     play.add_argument("--state", type=Path, default=DEFAULT_NEWGAME)
     play.add_argument("--save-to", type=Path, help="new file to save the final state to on close")
+
+    run = sub.add_parser("run", help="agent episode from a saved state (goal: Play and beat Pokémon Blue)")
+    run.add_argument("--state", type=Path, default=DEFAULT_NEWGAME)
+    run.add_argument("--max-actions", type=int, default=50)
+    run.add_argument("--label", default="AUTONOMOUS-NEW")
+    run.add_argument("--models", type=Path, default=Path("config/models.toml"))
+    run.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    run.add_argument("--watch", action="store_true", help="show a real-time window")
     return parser
 
 
@@ -41,4 +49,20 @@ def main(argv: list[str] | None = None) -> int:
             runner.load_state(args.state)
             res = runner.run_manual(args.save_to)
         print(json.dumps({"frames": res.frames, "saved_to": str(args.save_to) if args.save_to else None}))
+    elif args.command == "run":
+        from pokemon_agent.agent import GOAL, run_episode
+        from pokemon_agent.models import Models
+        from pokemon_agent.runlog import RunLog
+
+        models = Models.from_files(args.models)
+        with Runner.open(args.rom, watch=args.watch) as runner:
+            runner.load_state(args.state)
+            manifest = {"label": args.label, "goal": GOAL, "start_state": str(args.state),
+                        "rom_sha1": runner.rom_sha1, "observation_policy": "O1-NAV v1.3",
+                        "text_speed": "FAST (newgame fixture)" if args.state == DEFAULT_NEWGAME else "from state",
+                        "models": {role: cfg["model"] for role, cfg in models.config["roles"].items()},
+                        "max_actions": args.max_actions}
+            log = RunLog(args.runs_dir, manifest)
+            print(json.dumps(run_episode(runner, models, log, args.max_actions)))
+            print(log.dir)
     return 0
