@@ -1,8 +1,9 @@
-"""Coordinator skeleton: observe -> offer legal options -> model chooses -> validate -> execute.
+"""Coordinator: observe -> (plan when something changed) -> offer legal options -> choose -> validate -> execute.
 
 One `choose` call per decision over a small legal option list. In the overworld the
-options include multi-step skills (explore a direction, take a known warp), so the
-model is not consulted per tile. Planning (`plan` role) arrives later.
+options include multi-step skills (go to a visible cell, explore a direction, take a known
+exit), so the model is not consulted per tile. Code keeps the factual memory (map links,
+event journal, recent actions); the `plan` role (planner.py) keeps the chain of thought.
 The model's reply is a proposal; the coordinator validates it and the controller
 rejects anything from a stale epoch.
 """
@@ -14,19 +15,22 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from pokemon_agent import controller, navigation
+from pokemon_agent import controller, navigation, planner
 from pokemon_agent.environment import Observation, observe
-from pokemon_agent.memory import SpatialMemory
+from pokemon_agent.memory import DELTAS, SpatialMemory
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
 from pokemon_agent.rom_profile import read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
+from pokemon_agent.screenshot import visible, with_grid
 
 GOAL = "Play and beat Pokémon Blue"
 WAIT_FRAMES = 30
 PRESS_HOLD, PRESS_RELEASE = 2, 4
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
 HISTORY = 6
+EVENTS_SHOWN = 8
+NOTES_KEPT = 10
 REPEAT_LIMIT = 2  # progress monitor: withhold an option after this many picks from the same spot
 
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
@@ -34,29 +38,36 @@ DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goa
 
 def system_prompt(goal: str) -> str:
     return (f"You are playing Pokémon Blue on a Game Boy. Your goal: {goal}. "
-            "Each turn you get a screenshot of the Game Boy screen (when available), a text summary, "
-            "and a numbered list of legal actions. Map numbers are arbitrary ids: a new map number "
-            "can be another room of the same building. First write one short sentence about what "
-            "would make progress toward the goal, then on a new line write ANSWER: followed by the "
-            "number of the action you choose. If the screen shows a lasting achievement toward the goal "
-            "(something obtained, won or completed), add a last line MILESTONE: followed by a few words "
-            "saying what it is.")
+            "Each turn you get a screenshot with a red coordinate grid (numbers on top are x, numbers on the "
+            "left are y; you stand in the cell given by your Position), a text summary with your plan and "
+            "memory, and a numbered list of legal actions. Prefer going straight to what you can see: if the "
+            "door, stairs, person or path you want is on screen, answer GO x y with its grid cell. Doors and "
+            "stairs take you to another map when you walk onto or through them; to leave through a doorway at "
+            "the edge of a room, GO to the cell just past it. Use explore only when nothing useful is visible. "
+            "Map numbers are arbitrary ids: a new number can be another room of the same building. "
+            "Write one short sentence about what you see and what makes progress, then on a new line "
+            "ANSWER: followed by an action number, or ANSWER: GO x y. Only if the screen text confirms a lasting "
+            "achievement (something obtained, won or completed), add a last line MILESTONE: and a few words.")
 
 
 @dataclass(frozen=True)
 class Option:
-    kind: str  # explore | warp | step | advance | select | press | wait
+    kind: str  # go | explore | warp | step | advance | select | press | wait
     arg: str = ""
-    target: tuple = ()  # warp: (x, y, direction, to_map)
+    target: tuple = ()  # warp: (x, y, direction, to_map); go: (x, y)
     note: str = ""  # facts shown to the model, e.g. counts; not part of the option's identity
 
     @property
     def label(self) -> str:
-        if self.kind == "warp":
+        if self.kind == "go" and not self.target:
+            text = "GO x y: walk straight to a cell you can see (answer ANSWER: GO x y)"
+        elif self.kind == "go":
+            text = f"go to x {self.target[0]}, y {self.target[1]}"
+        elif self.kind == "warp":
             x, y, d, to_map = self.target
             text = f"take known exit at x {x}, y {y} going {d} (leads to map {to_map})"
         elif self.kind == "explore":
-            text = f"explore {self.arg}"
+            text = f"explore {self.arg} (walk into unexplored area that way)"
         else:
             text = f"{self.kind} {self.arg}".strip()
         return f"{text} {self.note}".rstrip()
@@ -72,11 +83,10 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
         if memory is not None and obs.nav.status == "current":
             here = (obs.nav.x, obs.nav.y)
             memory.note_position(obs.nav)
-            leads = memory.leads(obs.nav.map_id, here)
+            opts.append(Option("go"))
             for d in controller.DIRECTIONS:
                 if memory.frontier(obs.nav.map_id, here, d) is not None:
-                    k = sum(ld.direction == d for ld in leads)
-                    opts.append(Option("explore", d, note=f"({k} untried edges facing {d}; also tries edges along the way)"))
+                    opts.append(Option("explore", d))
             reach = memory.reachable(obs.nav.map_id, here)
             for (x, y, d), (to_map, _, _) in sorted(memory.map(obs.nav.map_id).warps.items()):
                 if (x, y) in reach:
@@ -94,14 +104,40 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
     return [Option("press", "a"), Option("press", "b"), Option("wait")]
 
 
-def describe(obs: Observation, history: list[str], memory: SpatialMemory | None = None,
-             withheld: list[str] = ()) -> str:
+def maps_summary(memory: SpatialMemory, start_map: int | None, notes: dict | None = None) -> str:
+    """One line per known map: walked cells and the exits found from it."""
+    lines = []
+    for mid, m in memory.maps.items():
+        exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
+        tag = " (start)" if mid == start_map else ""
+        if notes and mid in notes:
+            tag += f" [your note: {notes[mid]}]"
+        lines.append(f"map {mid}{tag}: {len(m.visited)} cells walked, entered {m.arrivals} times; "
+                     f"exits: {exits or 'none found yet'}")
+    return "\n".join(lines)
+
+
+def describe(obs: Observation, state: AgentState | None = None, withheld: list[str] = ()) -> str:
+    """The text the models see: position, plan, memory (maps, events), screen text, recent actions."""
     n = obs.nav
+    memory = state.memory if state else None
     parts = [f"Mode: {obs.mode}"]
     if n.status != "unavailable":
-        parts.append(f"Position: map {n.map_id}, x {n.x}, y {n.y}, facing {n.facing} ({n.status})")
+        parts.append(f"Position: map {n.map_id}, x {n.x}, y {n.y}, facing {n.facing}")
+    if state and state.arrived and state.arrived[0] == n.map_id:
+        _, frm, at, x, y = state.arrived
+        first = memory.map(n.map_id).arrivals <= 1
+        parts.append(f"You came onto map {n.map_id} from map {frm} at decision {at}, arriving at x {x}, y {y}"
+                     f" ({'first visit' if first else 'visited before'}). The exit you came through is right next to "
+                     f"that cell and only leads back to map {frm}: going through it is not progress.")
+    if state and state.plan:
+        parts.append(f"Current plan (from the planner, decision {state.plan_at}):\n{state.plan}")
+    if memory is not None and memory.maps:
+        parts.append("Maps you know:\n" + maps_summary(memory, state.start_map, state.map_notes))
+    if state and state.events:
+        parts.append("Recent events:\n" + "\n".join(state.events[-EVENTS_SHOWN:]))
     if memory is not None and obs.mode == "overworld" and n.status == "current":
-        parts.append("Known map (@ you, . walked, ? unexplored edge, W exit, # failed move):\n"
+        parts.append("Known part of this map (@ you, . walked, ? unexplored edge, W exit, # failed move):\n"
                      + memory.ascii(n.map_id, (n.x, n.y)))
     s = obs.screen
     if s and s.dialogue:
@@ -112,8 +148,8 @@ def describe(obs: Observation, history: list[str], memory: SpatialMemory | None 
             parts.append(f"Menu: {', '.join(m.options)} (cursor on: {sel})")
         if s.free_text:
             parts.append("Other text: " + " / ".join(ln.text for ln in s.free_text))
-    if history:
-        parts.append("Recent actions:\n" + "\n".join(history[-HISTORY:]))
+    if state and state.history:
+        parts.append("Recent actions:\n" + "\n".join(state.history[-HISTORY:]))
     if withheld:
         parts.append(f"Not offered (already chosen {REPEAT_LIMIT} times here, exits per map, without "
                      "getting anywhere new): " + "; ".join(withheld))
@@ -127,6 +163,11 @@ def parse_choice(reply: str, n: int) -> int | None:
         return None
     k = int(m.group(1))
     return k - 1 if 1 <= k <= n else None
+
+
+def parse_go(reply: str) -> tuple[int, int] | None:
+    m = re.search(r"ANSWER:\s*GO\s*\(?\s*(?:x\s*)?(\d+)\s*[, ]\s*(?:y\s*)?(\d+)", reply or "", re.IGNORECASE)
+    return (int(m.group(1)), int(m.group(2))) if m else None
 
 
 def parse_milestone(reply: str) -> str | None:
@@ -156,8 +197,10 @@ def _from_action(res: controller.ActionResult) -> Outcome:
 def execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory | None = None) -> Outcome:
     if epoch != runner.epoch:
         return Outcome("rejected", "stale_epoch", 0, ())
-    if option.kind in ("explore", "warp"):
-        if option.kind == "explore":
+    if option.kind in ("explore", "warp", "go"):
+        if option.kind == "go":
+            sk = navigation.go_to(runner, memory, option.target)
+        elif option.kind == "explore":
             sk = navigation.explore(runner, memory, option.arg)
         else:
             x, y, d, _ = option.target
@@ -170,9 +213,12 @@ def execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory | 
 
 def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> controller.ActionResult:
     if option.kind == "step":
-        res = controller.step(runner, option.arg, epoch=epoch)
-        if memory is not None:
-            memory.record_step(option.arg, res)
+        for _ in range(2):  # the game ignores input for ~24 frames after a warp: retry once
+            res = controller.step(runner, option.arg, epoch=epoch)
+            if memory is not None:
+                memory.record_step(option.arg, res)
+            if res.reason != "input_ignored":
+                break
         return res
     if option.kind == "advance":
         return controller.advance_one_page(runner, epoch=epoch)
@@ -187,23 +233,59 @@ def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> contr
                                    None, None)
 
 
-def build_messages(context: str, options: list[Option], goal: str, frame=None) -> list[dict]:
-    """The exact `choose` request: system prompt, then text (+ screenshot when given)."""
+def build_messages(context: str, options: list[Option], goal: str, image=None) -> list[dict]:
+    """The exact `choose` request: system prompt, then text (+ screenshot with grid when given)."""
     numbered = "\n".join(f"{i + 1}. {o.label}" for i, o in enumerate(options))
     text = f"{context}\n\nActions:\n{numbered}"
-    content = [{"type": "text", "text": text}, image_part(frame)] if frame is not None else text
+    content = [{"type": "text", "text": text}, image_part(image)] if image is not None else text
     return [{"role": "system", "content": system_prompt(goal)}, {"role": "user", "content": content}]
 
 
-def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], history: list[str],
-           memory: SpatialMemory | None = None, goal: str = GOAL, step: int = 0, observers=(),
-           withheld: list[str] = (), frame=None) -> tuple[int | None, str]:
-    """Ask the `choose` role; one retry on a malformed reply. Returns (index or None, last reply).
+def grid_marks(state: AgentState | None, map_id: int) -> dict:
+    """Known exits on this map (the cell they lead into, labelled with the target map) and the
+    arrival cell. From the agent's own memory only."""
+    if state is None:
+        return {}
+    marks = {}
+    for (x, y, d), (to, _, _) in state.memory.map(map_id).warps.items():
+        dx, dy = DELTAS[d]
+        marks[(x + dx, y + dy)] = f">{to}"
+    if state.arrived and state.arrived[0] == map_id:
+        marks.setdefault((state.arrived[3], state.arrived[4]), f"in{state.arrived[1]}")
+    return marks
 
-    With `vision = true` on the role, the current screenshot is attached (allowed by A2).
+
+def grid_image(runner: Runner, obs: Observation, state: AgentState | None = None):
+    """Current frame with the coordinate grid and memory marks in the overworld; the plain frame elsewhere."""
+    if obs.mode != "overworld" or obs.nav.status != "current":
+        return runner.capture().frame
+    import numpy as np
+
+    return np.asarray(with_grid(runner.capture().frame, obs.nav.x, obs.nav.y, grid_marks(state, obs.nav.map_id)))
+
+
+def resolve(reply: str, options: list[Option], obs: Observation) -> Option | None:
+    """The option a reply names: `ANSWER: GO x y` (visible cell, overworld) or `ANSWER: n`."""
+    go = parse_go(reply)
+    if go is not None:
+        ok = (any(o.kind == "go" for o in options) and obs.nav.status == "current"
+              and visible(obs.nav.x, obs.nav.y, go) and go != (obs.nav.x, obs.nav.y))
+        return Option("go", target=go) if ok else None
+    idx = parse_choice(reply, len(options))
+    if idx is None or (options[idx].kind == "go" and not options[idx].target):
+        return None  # picked the GO template without coordinates
+    return options[idx]
+
+
+def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], state: AgentState,
+           step: int = 0, observers=(), withheld: list[str] = (), image=None) -> tuple[Option | None, str]:
+    """Ask the `choose` role; one retry on a malformed reply. Returns (option or None, last reply).
+
+    With `vision = true` on the role, the screenshot with grid is attached (allowed by A2).
     """
-    context = describe(obs, history, memory, withheld)
-    messages = build_messages(context, options, goal, frame if models.config["roles"]["choose"].get("vision") else None)
+    context = describe(obs, state, withheld)
+    messages = build_messages(context, options, state.goal,
+                              image if models.config["roles"]["choose"].get("vision") else None)
     for ob in observers:
         ob.thinking(step, obs.mode, context, [o.label for o in options], models.model_for("choose")[1])
     for attempt in (1, 2):
@@ -211,16 +293,42 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
         log.count("model_calls")
         log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
         log.event("model_call", reply=reply[:300], **usage.__dict__)
-        idx = parse_choice(reply, len(options))
+        option = resolve(reply, options, obs)
         for ob in observers:
-            ob.chose(step, reply, options[idx].label if idx is not None else None, usage)
-        if idx is not None:
-            return idx, reply
+            ob.chose(step, reply, option.label if option is not None else None, usage)
+        if option is not None:
+            return option, reply
         log.count("invalid_replies")
         log.event("invalid_reply", attempt=attempt, detail=reply[:200])
         messages += [{"role": "assistant", "content": reply},
-                     {"role": "user", "content": f"End your reply with ANSWER: and a number from 1 to {len(options)}."}]
+                     {"role": "user", "content": f"End your reply with ANSWER: and a number from 1 to {len(options)}"
+                      " (or ANSWER: GO x y with a cell visible on the grid)."}]
     return None, reply
+
+
+def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, n: int, reason: str,
+              observers=(), image=None) -> None:
+    """Ask the `plan` role for SITUATION / PLAN / NEXT; keep the previous plan if it fails."""
+    text = planner.user_message(describe(obs, state), state, reason)
+    content = ([{"type": "text", "text": text}, image_part(image)]
+               if image is not None and models.config["roles"]["plan"].get("vision") else text)
+    messages = [{"role": "system", "content": planner.system_prompt(state.goal)}, {"role": "user", "content": content}]
+    try:
+        reply, usage = models.call("plan", messages)
+    except ModelError as e:
+        log.count("plan_errors")
+        log.event("plan_error", detail=str(e)[:300])
+        return
+    log.count("model_calls")
+    log.count("plan_calls")
+    log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
+    log.event("model_call", reply=reply[:800], **usage.__dict__)
+    if reply.strip():
+        state.plan, state.plan_at = planner.clean(reply), n
+        state.map_notes |= planner.map_notes(reply)
+        state.events.append(f"#{n} new plan ({reason})")
+        for ob in observers:
+            ob.planned(n, reason, state.plan)
 
 
 @dataclass
@@ -235,17 +343,29 @@ class AgentState:
     decisions: int = 0
     milestones: list[dict] = field(default_factory=list)  # recorded candidates (deduplicated)
     party_verified: int | None = None  # party count at the last confirmed milestone (or start)
+    events: list[str] = field(default_factory=list)  # journal written by code: map changes, texts, plans, claims
+    plan: str = ""  # latest planner output
+    plan_at: int = 0  # decision it was made at
+    notes: list[str] = field(default_factory=list)  # the picker's recent one-sentence observations
+    arrived: list | None = None  # [map, from_map, decision, x, y] of the last map change
+    no_progress: int = 0  # decisions in a row without a step or map change
+    map_notes: dict = field(default_factory=dict)  # map id -> planner's description (inferred, not a fact)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
                 "picks": [[list(k), n] for k, n in self.picks.items()], "start_map": self.start_map,
-                "decisions": self.decisions, "milestones": copy.deepcopy(self.milestones), "party_verified": self.party_verified}
+                "decisions": self.decisions, "milestones": copy.deepcopy(self.milestones),
+                "party_verified": self.party_verified, "events": list(self.events), "plan": self.plan,
+                "plan_at": self.plan_at, "notes": list(self.notes), "arrived": self.arrived,
+                "no_progress": self.no_progress, "map_notes": {str(k): v for k, v in self.map_notes.items()}}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
         return cls(d["goal"], SpatialMemory.from_dict(d["memory"]), list(d["history"]),
                    Counter({_tuples(k): n for k, n in d["picks"]}), d["start_map"], d["decisions"],
-                   d.get("milestones", []), d.get("party_verified"))
+                   d.get("milestones", []), d.get("party_verified"), d.get("events", []), d.get("plan", ""),
+                   d.get("plan_at", 0), d.get("notes", []), d.get("arrived"), d.get("no_progress", 0),
+                   {int(k): v for k, v in d.get("map_notes", {}).items()})
 
 
 def _tuples(v):
@@ -274,6 +394,7 @@ def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observat
                         "x": obs.nav.x, "y": obs.nav.y, "screen_text": screen_text,
                         "recent_actions": state.history[-3:]}}
     state.milestones.append(rec)
+    state.events.append(f"#{n} claimed milestone \"{text}\": {status}")
     log.count("milestones_confirmed" if status == "confirmed" else "milestones_pending")
     if on_checkpoint is not None:
         try:
@@ -282,6 +403,20 @@ def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observat
             rec = rec | {"checkpoint": None, "checkpoint_error": str(e)}
     log.milestone(rec)
     return rec
+
+
+def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) -> bool:
+    """Code-written memory after an action: map changes, text read, progress. True if the map changed."""
+    changed = after.status == "current" and obs.nav.status == "current" and after.map_id != obs.nav.map_id
+    if changed:
+        state.arrived = [after.map_id, obs.nav.map_id, n, after.x, after.y]
+        visits = state.memory.map(after.map_id).arrivals
+        state.events.append(f"#{n} map {obs.nav.map_id} -> map {after.map_id} at x {after.x}, y {after.y} "
+                            f"({'first visit' if visits <= 1 else f'entered {visits} times'})")
+    for page in res.pages[:1]:
+        state.events.append(f"#{n} read: \"{page[:100]}\"")
+    state.no_progress = 0 if res.steps or res.map_changes or obs.mode != "overworld" else state.no_progress + 1
+    return changed
 
 
 def _pick_key(spot: tuple, option: Option) -> tuple:
@@ -304,6 +439,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         state.party_verified = read_party_count(runner)
     party_seen = read_party_count(runner)
     model_errors = 0
+    map_changed = False
     for n in range(state.decisions + 1, state.decisions + max_actions + 1):
         obs = observe(runner)
         party = read_party_count(runner)
@@ -319,8 +455,14 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         if withheld:
             log.count("options_withheld", len(withheld))
         try:
-            idx, reply = (choose(models, log, obs, options, history, memory, state.goal, n, observers, withheld,
-                                 runner.capture().frame) if len(options) > 1 else (0, ""))
+            image = grid_image(runner, obs, state)
+            why = (planner.reason_to_plan(state, n, map_changed)
+                   if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
+            if why:
+                make_plan(models, log, obs, state, n, why, observers, image)
+                map_changed = False
+            option, reply = (choose(models, log, obs, options, state, n, observers, withheld, image)
+                             if len(options) > 1 else (options[0], ""))
             model_errors = 0
         except (SpendRefused, CallBudgetExhausted) as e:
             log.event("error", detail=str(e))
@@ -335,11 +477,13 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         claim = parse_milestone(reply)
         if claim:  # before any input: this is a safe boundary for the checkpoint
             note_milestone(runner, log, state, obs, claim, n, on_checkpoint)
-        if idx is None:
+        if option is None:
             log.count("recoveries")
             option = Option("wait")
-        else:
-            option = options[idx]
+        reason_text = " ".join(ln.strip() for ln in reply.splitlines()
+                               if ln.strip() and not re.match(r"(ANSWER|MILESTONE):", ln.strip(), re.I))
+        if reason_text:
+            state.notes = (state.notes + [f"#{n} at map {obs.nav.map_id} ({obs.nav.x},{obs.nav.y}): {reason_text[:200]}"])[-NOTES_KEPT:]
 
         picks[_pick_key(spot, option)] += 1
         state.decisions = n
@@ -352,10 +496,12 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             log.count("rejected")
         log.event("action", mode=obs.mode, action=option.label, termination=res.termination, reason=res.reason,
                   frames=res.frames, inputs=len(res.inputs), steps=res.steps, pages=list(res.pages))
-        history.append(f"{option.label} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else "")
+        history.append(f"#{n} {option.label} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else "")
                        + (f" [{res.pages[0]}]" if res.pages else ""))
+        map_changed = journal(state, obs, observe(runner).nav, n, res) or map_changed
         for ob in observers:
             ob.outcome(n, option.label, history[-1].split(" -> ", 1)[1], dict(log.counters))
+        del state.events[:-50]  # the journal keeps the last 50 entries
         if res.termination == "emulator_stopped":
             return log.close("stopped", "emulator_stopped")
     return log.close("budget_exhausted", "max_actions")

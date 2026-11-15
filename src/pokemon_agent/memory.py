@@ -143,6 +143,18 @@ class SpatialMemory:
         return max(candidates, key=lambda ld: (ld.cell[0] * dx + ld.cell[1] * dy,
                                                ld.direction == direction, -dist[ld.cell]))
 
+    def toward(self, map_id: int, start: Cell, goal: Cell) -> Lead | None:
+        """Untried edge whose far side is nearest to `goal` (then nearest to reach): the next
+        thing to try when walking to a cell no known path reaches."""
+        dist = self.reachable(map_id, start)
+
+        def score(ld: Lead):
+            nx, ny = ld.cell[0] + DELTAS[ld.direction][0], ld.cell[1] + DELTAS[ld.direction][1]
+            return abs(nx - goal[0]) + abs(ny - goal[1]), dist[ld.cell]
+
+        leads = self.leads(map_id, start)
+        return min(leads, key=score) if leads else None
+
     def ascii(self, map_id: int, here: Cell | None = None) -> str:
         """Known part of a map: @ you, . visited, W warp start, ? open lead, # blocked tried."""
         m = self.maps.get(map_id)

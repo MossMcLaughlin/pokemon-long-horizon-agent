@@ -21,18 +21,21 @@ quota_path = "/key"        # reports free_model_daily_requests {used, limit, rem
 # base_url = "http://localhost:11434/v1"
 # api_key_env = ""
 
-[roles.plan]        # strategic planning, rare calls
+[roles.plan]        # keeps the chain of thought: SITUATION / PLAN / NEXT / MAP NOTES, on events only (planner.py)
 provider = "openrouter"
-model = "nvidia/nemotron-3-ultra-550b-a55b:free"
-fallback = ["nvidia/nemotron-3.5-super-vl:free"]
-max_tokens = 2000
+model = "nvidia/nemotron-3.5-super-vl:free"
+fallback = ["nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
+vision = true       # probe v2: the text-only planner (nemotron-3-ultra) guessed rooms were towns and misled the picker
+max_tokens = 500
+extra = { reasoning = { enabled = false } }       # reasoning on ran past 2000 tokens (M05 attempt 1)
 
 [roles.choose]      # pick one option from a given list
 provider = "openrouter"
 model = "nvidia/nemotron-3.5-super-vl:free"
-fallback = ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"]  # vision-capable, like the main model
+# gemma-4 :free returned 429 on every probe call (2026-11-14); these two vision models answered
+fallback = ["inclusionai/ling-3.2-flash:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
 vision = true       # attach the current screenshot (allowed by A2)
-max_tokens = 150    # one short reason sentence + "ANSWER: n"
+max_tokens = 150    # one short reason sentence + "ANSWER: n" or "ANSWER: GO x y"
 # Reasoning off: with it on, nemotron reasoned past 2000 tokens on a 210-token prompt and
 # returned no answer (M05 attempt 1). Off + a one-sentence visible reason instead (attempt 3 lesson).
 extra = { reasoning = { enabled = false } }

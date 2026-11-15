@@ -15,6 +15,7 @@ from pokemon_agent.runner import Runner
 
 MAX_REPLANS = 3
 MAX_ATTEMPTS_PER_MOVE = 3  # turn + move, plus one retry after input_ignored
+MAX_DETOUR = 12  # go_to: loop iterations without getting closer before giving up
 
 
 @dataclass
@@ -111,6 +112,49 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
     return _finish(out, "completed", "max_steps")
 
 
+def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_steps: int = 60) -> SkillResult:
+    """Walk to a cell on the current map, known or not: follow a known path when there is one,
+    otherwise try the untried edge that gets nearest to the goal. Stops on arrival, on any
+    interruption (a door changes the map: that is often the point), or when nothing gets closer."""
+    out = SkillResult("failed", "")
+    best = None
+    stale = 0
+    while out.steps < max_steps:
+        obs = observe(runner)
+        if obs.mode != "overworld" or obs.nav.status != "current":
+            return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
+        memory.note_position(obs.nav)
+        here = (obs.nav.x, obs.nav.y)
+        if here == goal:
+            return _finish(out, "completed", "arrived")
+        d = abs(here[0] - goal[0]) + abs(here[1] - goal[1])
+        if best is None or d < best:
+            best, stale = d, 0
+        else:
+            stale += 1
+            if stale > MAX_DETOUR:
+                return _finish(out, "blocked", "no_way_closer_found")
+        if memory.path(obs.nav.map_id, here, goal) is not None:
+            sub = navigate_to(runner, memory, goal, max_steps - out.steps)
+            out.actions += sub.actions
+            out.steps += sub.steps
+            return _finish(out, sub.status, sub.reason)
+        lead = memory.toward(obs.nav.map_id, here, goal)
+        if lead is None:
+            return _finish(out, "blocked", "no_untried_moves")
+        if lead.cell != here:
+            sub = navigate_to(runner, memory, lead.cell, max_steps - out.steps)
+            out.actions += sub.actions
+            out.steps += sub.steps
+            if sub.status != "completed":
+                return _finish(out, sub.status, sub.reason)
+        res = _move(runner, memory, lead.direction, out)
+        if res.reason in ("position_changed", "no_progress"):
+            continue
+        return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
+    return _finish(out, "completed", "max_steps")
+
+
 def take_warp(runner: Runner, memory: SpatialMemory, map_id: int, cell: tuple[int, int], direction: str) -> SkillResult:
     """Walk to a known warp's start cell and step through it."""
     out = navigate_to(runner, memory, cell)
@@ -125,4 +169,4 @@ def _finish(out: SkillResult, status: str, reason: str) -> SkillResult:
     return out
 
 
-__all__ = ["SkillResult", "navigate_to", "explore", "take_warp", "Lead", "DELTAS"]
+__all__ = ["SkillResult", "navigate_to", "explore", "go_to", "take_warp", "Lead", "DELTAS"]

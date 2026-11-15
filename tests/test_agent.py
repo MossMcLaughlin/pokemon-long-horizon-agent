@@ -1,4 +1,4 @@
-from pokemon_agent.agent import Option, legal_options, parse_choice
+from pokemon_agent.agent import AgentState, Option, legal_options, parse_choice
 from pokemon_agent.environment import Observation
 from pokemon_agent.rom_profile import Nav
 from pokemon_agent.screen import decode
@@ -41,10 +41,10 @@ def test_choose_attaches_screenshot_when_role_has_vision(tmp_path):
            "roles": {"choose": {"provider": "p", "model": "m:free", "vision": True}}}
     obs = Observation((0, 0), 0, "overworld", Nav("current", 1, 2, 3, "up", "none"), decode(bytes([0x10] * 360)))
     opts = legal_options(obs)
-    idx, _ = choose(Models(cfg, transport=T()), RunLog(tmp_path, {}, run_id="r"), obs, opts, [],
-                 frame=np.zeros((144, 160, 4), np.uint8))
+    option, _ = choose(Models(cfg, transport=T()), RunLog(tmp_path, {}, run_id="r"), obs, opts, AgentState(),
+                       image=np.zeros((144, 160, 4), np.uint8))
     content = sent[0]["messages"][1]["content"]
-    assert idx == 1 and content[0]["type"] == "text" and content[1]["image_url"]["url"].startswith("data:image/png")
+    assert option == opts[1] and content[0]["type"] == "text" and content[1]["image_url"]["url"].startswith("data:image/png")
 
 
 def test_exits_are_counted_per_map_not_per_cell():
@@ -53,3 +53,61 @@ def test_exits_are_counted_per_map_not_per_cell():
     assert _pick_key(("overworld", 37, 7, 1), warp) == _pick_key(("overworld", 37, 5, 3), warp)
     step = Option("step", "up")
     assert _pick_key(("overworld", 37, 7, 1), step) != _pick_key(("overworld", 37, 5, 3), step)
+
+
+def _overworld(x=5, y=6, map_id=0):
+    return Observation((0, 0), 0, "overworld", Nav("current", map_id, x, y, "down", "none"), decode(bytes([0x10] * 360)))
+
+
+def test_go_answers_resolve_only_to_visible_cells():
+    from pokemon_agent.agent import parse_go, resolve
+    from pokemon_agent.memory import SpatialMemory
+    assert parse_go("door below\nANSWER: GO 5 5") == (5, 5) and parse_go("ANSWER: GO (3, 8)") == (3, 8)
+    assert parse_go("ANSWER: go x 4, y 9") == (4, 9) and parse_go("ANSWER: 3") is None
+    obs = _overworld()
+    opts = legal_options(obs, SpatialMemory())
+    assert opts[0] == Option("go")
+    assert resolve("ANSWER: GO 5 5", opts, obs) == Option("go", target=(5, 5))
+    assert resolve("ANSWER: GO 5 6", opts, obs) is None  # where you stand
+    assert resolve("ANSWER: GO 20 6", opts, obs) is None  # off screen
+    assert resolve("ANSWER: 1", opts, obs) is None  # the GO template without coordinates
+    assert resolve("ANSWER: 2", opts, obs) == opts[1]
+
+
+def test_describe_includes_arrival_maps_plan_and_events():
+    from pokemon_agent.agent import describe
+    st = AgentState(start_map=38)
+    st.memory.map(37).warps[(3, 7, "down")] = (0, 5, 6)
+    st.memory.map(0).arrivals = 1
+    st.arrived = [0, 37, 4, 5, 6]
+    st.plan, st.plan_at = "NEXT: the house to the right", 4
+    st.events = ["#4 map 37 -> map 0 at x 5, y 6 (first visit)"]
+    text = describe(_overworld(), st)
+    assert "You came onto map 0 from map 37 at decision 4" in text and "first visit" in text
+    assert "map 37: 0 cells walked, entered 0 times; exits: (3,7) down -> map 0" in text
+    assert "Current plan (from the planner, decision 4):\nNEXT: the house to the right" in text
+    assert "Recent events:\n#4 map 37 -> map 0" in text
+
+
+def test_planner_triggers():
+    from pokemon_agent import planner
+    st = AgentState()
+    assert planner.reason_to_plan(st, 1, False) == "start of run"
+    st.plan, st.plan_at = "x", 1
+    assert planner.reason_to_plan(st, 2, False) is None
+    assert planner.reason_to_plan(st, 2, True) == "arrived on a different map"
+    assert planner.reason_to_plan(st, 1 + planner.PLAN_EVERY, False)
+    st.no_progress = planner.STUCK_AFTER
+    assert "without moving" in planner.reason_to_plan(st, 3, False)
+
+
+def test_planner_map_notes_and_grid_marks():
+    from pokemon_agent import planner
+    from pokemon_agent.agent import grid_marks
+    reply = "SITUATION: x\nPLAN: 1. y\nNEXT: z\nMAP NOTES:\n38 = my bedroom upstairs\nmap 37: downstairs room\n"
+    assert planner.map_notes(reply) == {38: "my bedroom upstairs", 37: "downstairs room"}
+    assert planner.map_notes("no notes here") == {}
+    st = AgentState()
+    st.memory.map(37).warps[(3, 7, "down")] = (0, 5, 6)
+    st.arrived = [37, 38, 2, 7, 1]
+    assert grid_marks(st, 37) == {(3, 8): ">0", (7, 1): "in38"}

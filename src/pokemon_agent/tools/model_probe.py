@@ -3,7 +3,8 @@ then execute each model's pick offline from the same state to see where it leads
 
     uv run python -m pokemon_agent.tools.model_probe --models a:free,b:free --out docs/model_probe/<date>
 
-Situations are built from `newgame.state` with the agent's own skills (no model calls). Models are
+Situations are built from `newgame.state` with the agent's own skills; the planner (`plan` role) runs
+once per situation and every candidate sees that same plan. Models are
 called through `Models` (free-only spend guard, pacing, quota) under a temporary role `probe` that
 copies the `choose` role's settings, so only the model id differs. Writes `report.md`,
 `responses.jsonl` and one screenshot per situation.
@@ -19,8 +20,10 @@ from pathlib import Path
 
 from PIL import Image
 
-from pokemon_agent.agent import (AgentState, Option, build_messages, describe, execute, legal_options,
-                                 parse_choice, system_prompt)
+from pokemon_agent import planner
+from pokemon_agent.agent import (AgentState, Option, build_messages, describe, execute, grid_image, journal,
+                                 legal_options, make_plan, resolve, system_prompt)
+from pokemon_agent.runlog import RunLog
 from pokemon_agent.environment import observe
 from pokemon_agent.models import ModelError, Models
 from pokemon_agent.runner import Runner
@@ -31,13 +34,15 @@ TEXT_ONLY = {"nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-ligh
 
 
 def _do(runner: Runner, state: AgentState, option: Option) -> str:
-    res = execute(runner, option, runner.epoch, state.memory)
-    state.history.append(f"{option.label} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else ""))
+    obs = observe(runner)
     state.decisions += 1
+    res = execute(runner, option, runner.epoch, state.memory)
+    state.history.append(f"#{state.decisions} {option.label} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else ""))
+    journal(state, obs, observe(runner).nav, state.decisions, res)
     return res.reason
 
 
-def build_situations(runner: Runner, newgame: Path, out: Path) -> list[dict]:
+def build_situations(runner: Runner, newgame: Path, out: Path, models: Models, log: RunLog) -> list[dict]:
     """bedroom start → (explore up) downstairs arrival → (explore down) just outside."""
     runner.load_state(newgame)
     state = AgentState(goal=GOAL, start_map=observe(runner).nav.map_id)
@@ -52,9 +57,13 @@ def build_situations(runner: Runner, newgame: Path, out: Path) -> list[dict]:
         path = out / f"{name}.state"
         path.unlink(missing_ok=True)
         runner.save_state(path)
-        Image.fromarray(runner.capture().frame).convert("RGB").resize((320, 288), Image.NEAREST).save(out / f"{name}.png")
+        obs = observe(runner)
+        Image.fromarray(grid_image(runner, obs, state)).save(out / f"{name}.png")
+        reason = planner.reason_to_plan(state, state.decisions + 1, how is not None) or "probe"
+        plan_input = planner.user_message(describe(obs, state), state, reason)
+        make_plan(models, log, obs, state, state.decisions + 1, reason, image=grid_image(runner, obs, state))
         situations.append({"name": name, "desc": desc, "state": path, "agent": state.to_dict(),
-                           "map": observe(runner).nav.map_id})
+                           "map": obs.nav.map_id, "plan_input": plan_input, "plan": state.plan})
     return situations
 
 
@@ -63,9 +72,9 @@ def probe(runner: Runner, models: Models, situation: dict, model_id: str) -> dic
     state = AgentState.from_dict(copy.deepcopy(situation["agent"]))
     obs = observe(runner)
     options = legal_options(obs, state.memory, state.start_map)
-    context = describe(obs, state.history, state.memory)
+    context = describe(obs, state)
     vision = model_id not in TEXT_ONLY
-    messages = build_messages(context, options, GOAL, runner.capture().frame if vision else None)
+    messages = build_messages(context, options, GOAL, grid_image(runner, obs, state) if vision else None)
     models.config["roles"]["probe"]["model"] = model_id
     rec = {"situation": situation["name"], "model": model_id, "vision": vision}
     try:
@@ -74,36 +83,38 @@ def probe(runner: Runner, models: Models, situation: dict, model_id: str) -> dic
                 "completion_tokens": usage.completion_tokens, "cost_usd": usage.cost_usd}
     except ModelError as e:
         return rec | {"error": str(e)[:300]}
-    idx = parse_choice(reply, len(options))
-    if idx is None:
+    option = resolve(reply, options, obs)
+    if option is None:
         return rec | {"pick": None, "outcome": "invalid reply (agent would wait)"}
     before = obs.nav.map_id
-    reason = _do(runner, state, options[idx])
+    reason = _do(runner, state, option)
     after = observe(runner).nav
     moved = f"map {before} → map {after.map_id}" if after.map_id != before else f"stayed on map {before}"
-    return rec | {"pick": options[idx].label, "outcome": f"{reason}; {moved} at x {after.x}, y {after.y}"}
+    return rec | {"pick": option.label, "outcome": f"{reason}; {moved} at x {after.x}, y {after.y}"}
 
 
 def prompt_text(runner: Runner, situation: dict) -> tuple[str, str]:
     runner.load_state(situation["state"])
     state = AgentState.from_dict(copy.deepcopy(situation["agent"]))
     obs = observe(runner)
-    msgs = build_messages(describe(obs, state.history, state.memory),
-                          legal_options(obs, state.memory, state.start_map), GOAL)
+    msgs = build_messages(describe(obs, state), legal_options(obs, state.memory, state.start_map), GOAL)
     return msgs[0]["content"], msgs[1]["content"]
 
 
-def write_report(out: Path, situations: list[dict], records: list[dict], runner: Runner) -> Path:
+def write_report(out: Path, situations: list[dict], records: list[dict], runner: Runner, plan_model: str) -> Path:
     lines = ["# Model probe: `choose` role", "",
              f"Date: {time.strftime('%Y-%m-%d %H:%M')}. Goal in every prompt: \"{GOAL}\" (M05 directed test).",
              "Each model got the exact prompt the agent sends (screenshot attached unless the model is text-only), "
              "with the `choose` role's settings (max_tokens, reasoning off). Its pick was then executed from the "
              "same saved state, so **Outcome** is what that choice actually does in the game. All calls $0 (free models).",
-             "", f"System prompt (same for all):\n\n> {system_prompt(GOAL)}", ""]
+             "", f"Choose system prompt (same for all):\n\n> {system_prompt(GOAL)}", "",
+             f"Planner system prompt (`plan` role, {plan_model}):\n\n> " + planner.system_prompt(GOAL).replace("\n", "\n> "), ""]
     for sit in situations:
         _, user = prompt_text(runner, sit)
         lines += [f"## {sit['name']}", "", sit["desc"], "", f"![{sit['name']}]({sit['name']}.png)", "",
-                  "User message (text part, verbatim):", "", "```", user, "```", "",
+                  "Planner input (verbatim):", "", "```", sit["plan_input"], "```", "",
+                  "Planner reply:", "", "```", sit["plan"] or "(no plan: planner call failed)", "```", "",
+                  "Choose user message (text part, verbatim; the screenshot above is attached):", "", "```", user, "```", "",
                   "| Model | Image | Reply | Pick | Outcome | Latency | Tokens in/out |", "|---|---|---|---|---|---|---|"]
         for r in (x for x in records if x["situation"] == sit["name"]):
             if "error" in r:
@@ -133,7 +144,8 @@ def main(argv=None) -> int:
     ids = [m.strip() for m in args.models.split(",") if m.strip()]
     records = []
     with Runner.open(args.rom) as runner:
-        situations = build_situations(runner, args.state, args.out)
+        log = RunLog(args.out, {"label": "MODEL-PROBE"}, run_id="planner-log")
+        situations = build_situations(runner, args.state, args.out, models, log)
         with open(args.out / "responses.jsonl", "w") as f:
             for sit in situations:
                 for model_id in ids:
@@ -143,7 +155,7 @@ def main(argv=None) -> int:
                               flush=True)
                         f.write(json.dumps(rec) + "\n")
                         records.append(rec)
-        print(write_report(args.out, situations, records, runner))
+        print(write_report(args.out, situations, records, runner, models.model_for("plan")[1]))
     for sit in situations:
         sit["state"].unlink(missing_ok=True)  # emulator states stay out of docs/
     return 0

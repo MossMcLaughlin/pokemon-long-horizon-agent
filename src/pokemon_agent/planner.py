@@ -1,0 +1,66 @@
+"""Planner (`plan` role): keeps the agent's chain of thought across decisions.
+
+Called only when something changed (run start, a new map, every PLAN_EVERY decisions, or
+after STUCK_AFTER decisions without progress), never per step. It reads the same facts as
+the action picker plus a longer event journal and the picker's own recent observations,
+and writes a short SITUATION / PLAN / NEXT text that the picker sees every turn.
+The plan is advice: it sends no input and is not validated as a fact.
+"""
+
+from __future__ import annotations
+
+import re
+
+PLAN_EVERY = 8
+STUCK_AFTER = 3
+MAX_PLAN_CHARS = 900
+
+
+def system_prompt(goal: str) -> str:
+    return (f"You are the planner for an agent playing Pokémon Blue on a Game Boy. Goal: {goal}. "
+            "You never press buttons. An action picker reads your plan every turn and chooses moves: it can "
+            "walk straight to a grid cell it sees on screen (GO x y), explore a direction, use known exits, and "
+            "press buttons. Map numbers are arbitrary ids: a new number can be another room of the same "
+            "building. Using the facts below, reply with exactly four parts:\n"
+            "SITUATION: one or two sentences on where the player is and what has happened so far.\n"
+            "PLAN: one to three short numbered steps toward the goal.\n"
+            "NEXT: the single immediate target for the picker, as concrete as possible (a direction, a known "
+            "exit, or grid x y of something seen).\n"
+            "MAP NOTES: one line per map you can describe from what was actually seen, as `<map number> = "
+            "<short description>` (e.g. `5 = upstairs room of my house`).\n"
+            "Trust the screenshot over guesses: say inside/outside only from what you see. Stay under 150 words.")
+
+
+def reason_to_plan(state, n: int, map_changed: bool) -> str | None:
+    """Why the planner should run before decision `n`, or None."""
+    if not state.plan:
+        return "start of run"
+    if map_changed:
+        return "arrived on a different map"
+    if n - state.plan_at >= PLAN_EVERY:
+        return f"{PLAN_EVERY} decisions since the last plan"
+    if state.no_progress >= STUCK_AFTER:
+        return f"{state.no_progress} decisions in a row without moving"
+    return None
+
+
+def user_message(context: str, state, reason: str) -> str:
+    parts = [f"Why you are asked now: {reason}.", context]
+    if state.plan:
+        parts.append(f"Your previous plan (decision {state.plan_at}):\n{state.plan}")
+    if state.notes:
+        parts.append("What the action picker said it saw, most recent last:\n" + "\n".join(state.notes[-5:]))
+    return "\n\n".join(parts)
+
+
+def map_notes(reply: str) -> dict[int, str]:
+    """`<n> = <description>` lines after MAP NOTES:, as {n: description}."""
+    _, _, tail = reply.partition("MAP NOTES:")
+    out = {}
+    for m in re.finditer(r"(?:map\s*)?(\d+)\s*[=:]\s*(.+)", tail, re.IGNORECASE):
+        out[int(m.group(1))] = m.group(2).strip().strip("`")[:80]
+    return out
+
+
+def clean(reply: str) -> str:
+    return reply.strip()[:MAX_PLAN_CHARS]

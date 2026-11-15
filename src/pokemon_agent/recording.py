@@ -26,7 +26,8 @@ DECISION_HOLD_S = 2.0  # time to read the model's reason in the video
 LINE_H = 18
 WRAP = 66
 COLORS = {"head": (255, 220, 120), "dim": (150, 150, 165), "text": (230, 230, 230), "think": (140, 210, 255),
-          "pick": (255, 255, 255), "ok": (130, 220, 140), "bad": (240, 130, 120), "milestone": (255, 170, 255)}
+          "pick": (255, 255, 255), "ok": (130, 220, 140), "bad": (240, 130, 120), "milestone": (255, 170, 255),
+          "plan": (255, 190, 110)}
 FONTS = ("/System/Library/Fonts/Menlo.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
 BAD_RESULTS = ("no_progress", "input_ignored", "turn_only", "invalid", "rejected", "no_more_leads", "uncertain")
 
@@ -105,7 +106,7 @@ class Recorder:
         top = y + 4 + LINE_H + 4
         rows = []
         for style, text in self.log[-40:]:
-            indent = "" if style in ("head", "milestone") else "   "
+            indent = "" if style in ("head", "milestone", "plan") else "   "
             rows += [(style, (indent if i else "") + ln) for i, ln in
                      enumerate(textwrap.wrap(text, WRAP - 3, subsequent_indent=indent) or [""])]
         fit = max(0, (H - 8 - top) // LINE_H)
@@ -179,6 +180,7 @@ class Observer:
     def thinking(self, step: int, mode: str, context: str, options: list[str], model: str) -> None: ...
     def chose(self, step: int, reply: str, choice: str | None, usage) -> None: ...
     def outcome(self, step: int, choice: str, result: str, counters: dict) -> None: ...
+    def planned(self, step: int, reason: str, plan: str) -> None: ...
 
 
 def _position(context: str) -> str:
@@ -211,6 +213,11 @@ class VideoObserver(Observer):
         self.rec.log.append(("pick", f"-> {_short(choice)}" if choice else "-> invalid reply: safe wait"))
         self.rec.set_panel(hold_s=DECISION_HOLD_S)
 
+    def planned(self, step, reason, plan):
+        self.rec.log.append(("plan", f"PLAN #{step} ({reason})"))
+        self.rec.log += [("plan", ln.strip()) for ln in plan.splitlines() if ln.strip()]
+        self.rec.set_panel(hold_s=DECISION_HOLD_S + 1.0)
+
     def outcome(self, step, choice, result, counters):
         bad = any(b in result for b in BAD_RESULTS)
         self.rec.log.append(("bad" if bad else "ok", f"= {result}"))
@@ -220,7 +227,10 @@ class VideoObserver(Observer):
 
 
 class ConsoleObserver(Observer):
-    """Live terminal trace: the model's full reason, its pick and the result."""
+    """Live terminal trace: plans, the model's full reason, its pick and the result."""
+
+    def planned(self, step, reason, plan):
+        print(f"\n[{step}] PLAN ({reason}):\n  " + "\n  ".join(plan.splitlines()), flush=True)
 
     def thinking(self, step, mode, context, options, model):
         print(f"\n[{step}] {mode} | {_position(context)}", flush=True)
@@ -253,6 +263,9 @@ class TranscriptObserver(Observer):
         lat = f", {usage.latency_s:.1f}s, {usage.prompt_tokens}+{usage.completion_tokens} tokens" if usage else ""
         self.f.write(f"\nReply{lat}:\n\n> " + "\n> ".join(reply.strip().splitlines() or [""])
                      + f"\n\n→ **{choice or 'invalid (safe wait)'}**\n")
+
+    def planned(self, step, reason, plan):
+        self.f.write(f"\n## Plan before decision {step} ({reason})\n\n```\n{plan}\n```\n")
 
     def outcome(self, step, choice, result, counters):
         self.f.write(f"\nResult: {result}\n")

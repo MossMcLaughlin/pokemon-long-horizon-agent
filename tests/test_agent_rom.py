@@ -155,3 +155,22 @@ def test_r12_checkpoint_restore_resumes_coherently(tmp_path):
 
     assert nav_direct.status == "current" and nav_resumed == nav_direct
     assert mem_resumed == mem_direct
+
+
+def test_go_to_visible_stairs_and_doorway(tmp_path):
+    """GO to a seen cell walks straight there: bedroom stairs (7,1) changes the map; downstairs,
+    the cell past the doormat leaves the house."""
+    from pokemon_agent.environment import observe
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.navigation import go_to
+
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "ng.state")
+        mem = SpatialMemory()
+        start = observe(r).nav.map_id
+        res = go_to(r, mem, (7, 1))
+        assert res.reason == "scene_transition" and observe(r).nav.map_id != start
+        assert res.steps <= 9  # direct: 4 right + 5 up, vs 14 for explore up
+        downstairs = observe(r).nav.map_id
+        res = go_to(r, mem, (3, 8))
+        assert observe(r).nav.map_id not in (start, downstairs)
