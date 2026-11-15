@@ -58,3 +58,24 @@ def test_agent_state_round_trips_milestones(tmp_path):
     note_milestone(r, log, st, OBS, "starter", 1)
     back = AgentState.from_dict(json.loads(json.dumps(st.to_dict())))
     assert back.party_verified == 1 and back.milestones[0]["status"] == "confirmed"
+
+
+def test_pending_claim_confirmed_when_party_grows_soon_after(tmp_path):
+    from pokemon_agent.agent import verify_pending
+    emu, r, log, st = _setup(tmp_path)
+    rec = note_milestone(r, log, st, OBS, "chose charmander", 92)
+    assert rec["status"] == "pending_review"
+    assert verify_pending(r, log, st, 95) is None  # party has not grown yet
+    emu.memory[PARTY_COUNT] = 1
+    rec = verify_pending(r, log, st, 95, on_checkpoint=lambda tag: tag)
+    assert rec["status"] == "confirmed" and rec["claimed_at"] == 92 and rec["checkpoint"] == "m02"
+    assert "3 decisions after the claim" in rec["verified_by"] and st.party_verified == 1
+    assert verify_pending(r, log, st, 96) is None  # once only
+
+
+def test_old_pending_claim_is_not_confirmed(tmp_path):
+    from pokemon_agent.agent import verify_pending
+    emu, r, log, st = _setup(tmp_path)
+    note_milestone(r, log, st, OBS, "something", 10)
+    emu.memory[PARTY_COUNT] = 1
+    assert verify_pending(r, log, st, 40) is None

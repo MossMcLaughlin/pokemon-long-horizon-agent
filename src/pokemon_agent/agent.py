@@ -500,6 +500,33 @@ def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) ->
     return changed
 
 
+LATE_VERIFY_WINDOW = 10  # decisions after a pending claim in which an observed party increase confirms it
+
+
+def verify_pending(runner: Runner, log: RunLog, state: AgentState, n: int, on_checkpoint=None) -> dict | None:
+    """The party just grew: confirm the most recent pending claim if it is recent (the agent often
+    claims at the YES prompt, a few decisions before the game adds the Pokémon). Called at a boundary."""
+    party = read_party_count(runner)
+    pending = [m for m in state.milestones if m["status"] == "pending_review" and n - m["decision"] <= LATE_VERIFY_WINDOW]
+    if not pending or party is None or state.party_verified is None or party <= state.party_verified:
+        return None
+    claim = pending[-1]
+    rec = {"decision": n, "text": claim["text"], "norm": claim["norm"], "status": "confirmed",
+           "verified_by": f"party count {state.party_verified} -> {party}, {n - claim['decision']} decisions after the claim",
+           "claimed_at": claim["decision"], "evidence": claim["evidence"]}
+    state.party_verified = party
+    state.milestones.append(rec)
+    state.events.append(f"#{n} milestone \"{claim['text']}\" confirmed (party grew)")
+    log.count("milestones_confirmed")
+    if on_checkpoint is not None:
+        try:
+            rec = rec | {"checkpoint": str(on_checkpoint(f"m{len(state.milestones):02d}"))}
+        except OSError as e:
+            rec = rec | {"checkpoint": None, "checkpoint_error": str(e)}
+    log.milestone(rec)
+    return rec
+
+
 def _pick_key(spot: tuple, option: Option) -> tuple:
     """Exits count per map (a known exit is the same choice from any cell); others per exact spot."""
     return (spot[:2] if option.kind == "warp" else spot, option.key)
@@ -519,6 +546,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     if state.party_verified is None:
         state.party_verified = read_party_count(runner)
     party_seen = read_party_count(runner)
+    verify_pending(runner, log, state, state.decisions + 1, on_checkpoint)  # e.g. resumed right after a claim
     model_errors = 0
     map_changed = talked = False
     for n in range(state.decisions + 1, state.decisions + max_actions + 1):
@@ -527,6 +555,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         if party != party_seen:  # for evaluation (did the agent notice?); not shown to the model
             log.event("party_count_changed", before=party_seen, after=party, decision=n)
             party_seen = party
+            verify_pending(runner, log, state, n, on_checkpoint)  # between actions: a safe boundary
         if obs.mode not in ("dialogue", "choice", "transition") and end_talk(state, n - 1, obs.nav.map_id):
             talked = True
         spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
