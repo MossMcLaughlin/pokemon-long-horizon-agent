@@ -69,7 +69,9 @@ def test_go_answers_resolve_only_to_visible_cells():
     assert opts[0] == Option("go")
     assert resolve("ANSWER: GO 5 5", opts, obs) == (Option("go", target=(5, 5)), "")
     assert "already standing" in resolve("ANSWER: GO 5 6", opts, obs)[1]  # where you stand
-    assert "not on screen" in resolve("ANSWER: GO 20 6", opts, obs)[1]
+    assert resolve("ANSWER: GO 12 6", opts, obs)[0] == Option("go", target=(12, 6))  # off screen but near
+    assert "too far" in resolve("ANSWER: GO 40 6", opts, obs)[1]
+    assert parse_go("ANSWER: GO x y 12 y 14") == (12, 14)
     assert resolve("ANSWER: 1", opts, obs) == (None, "Give the cell: ANSWER: GO x y.")  # template only
     assert resolve("ANSWER: 2", opts, obs) == (opts[1], "")  # explore up, with its reach note
     assert resolve("ANSWER: explore up", opts, obs)[0].key == Option("explore", "up").key

@@ -22,7 +22,7 @@ from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendR
 from pokemon_agent.rom_profile import read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
-from pokemon_agent.screenshot import visible, with_grid
+from pokemon_agent.screenshot import with_grid
 
 GOAL = "Play and beat Pokémon Blue"
 WAIT_FRAMES = 30
@@ -45,7 +45,7 @@ def system_prompt(goal: str) -> str:
             "memory, including a Screen grid that marks every visible cell as walkable, blocked, door/exit or "
             "person (trust it over your impression of the image), and a numbered list of legal actions. Prefer "
             "going straight to what you can see: if the door, stairs, person or path you want is on screen, "
-            "answer GO x y with its cell. Going onto a door/exit (D) takes you to another map. "
+            "answer GO x y with its cell (a remembered cell off screen is fine too). Going onto a door/exit (D) takes you to another map. "
             "Use explore only when nothing useful is visible. "
             "Map numbers are arbitrary ids: a new number can be another room of the same building. "
             "Write ONE short sentence (under 30 words) about what you see and what makes progress, then on a new line "
@@ -203,7 +203,7 @@ def parse_choice(reply: str, n: int) -> int | None:
 
 
 def parse_go(reply: str) -> tuple[int, int] | None:
-    m = re.search(r"ANSWER:\s*GO\s*\(?\s*(?:x\s*)?(\d+)\s*[, ]\s*(?:y\s*)?(\d+)", reply or "", re.IGNORECASE)
+    m = re.search(r"ANSWER:\s*GO\b[^\d\n]*(\d+)[^\d\n]+(\d+)", reply or "", re.IGNORECASE)
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
@@ -318,8 +318,8 @@ def resolve(reply: str, options: list[Option], obs: Observation, marks: dict | N
         if go == here:
             return None, (f"You are already standing on x {go[0]}, y {go[1]}. If an exit is there, step through it "
                           "toward the edge (a step action), or pick another target.")
-        if not visible(obs.nav.x, obs.nav.y, go):
-            return None, f"x {go[0]}, y {go[1]} is not on screen; pick a cell inside the grid."
+        if abs(go[0] - here[0]) + abs(go[1] - here[1]) > GO_MAX_DISTANCE:
+            return None, f"x {go[0]}, y {go[1]} is too far; pick a cell within {GO_MAX_DISTANCE} steps."
         return Option("go", target=go), ""
     idx = parse_choice(reply, len(options))
     if idx is None:  # some models name the action instead of its number
@@ -500,6 +500,7 @@ def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) ->
     return changed
 
 
+GO_MAX_DISTANCE = 20  # GO may name a cell off screen (e.g. a door remembered by the planner); go_to walks toward it
 LATE_VERIFY_WINDOW = 10  # decisions after a pending claim in which an observed party increase confirms it
 
 

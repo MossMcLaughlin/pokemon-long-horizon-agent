@@ -99,11 +99,13 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
         smap = obs.screen_map
         if smap is None:
             return _explore_memory(runner, memory, direction, max_steps, out)
-        sights = set(smap.doors()) | set(smap.people())
+        doors, people = set(smap.doors()), len(smap.people())
         if seen is None:
-            seen = sights
-        elif sights - seen:
+            seen = (doors, people)
+        elif doors - seen[0] or people > seen[1]:  # people wander: count them, don't track positions
             return _finish(out, "completed", "new_door_or_person_in_view")
+        else:
+            seen = (seen[0] | doors, max(seen[1], people))
         route = smap.furthest(direction)
         if not route:
             return _finish(out, "completed" if out.steps else ("blocked" if out.actions else "failed"),

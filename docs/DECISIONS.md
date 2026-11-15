@@ -154,3 +154,7 @@ Why: full-game run 4 (`runs/20261114-235206`) obtained the starter by its own pl
 ## D-031 2026-11-15 A text page beside info panels is dialogue
 What: `classify_mode` returns `dialogue` when a dialogue box is shown and no box has a cursor, even if other boxes are present (was: only when it is the sole box). The level-up stats panel next to "CHARMANDER grew to level 6!" waits for A with no ▼; `advance_one_page` handles it via the no-▼ stable-screen rule (D-011).
 Why: resumed live run `runs/20261115-000213` won the rival battle, then waited 37 times on that screen (classified as box-less battle → only `wait`). ROM test now plays the whole rival battle to the overworld.
+
+## D-032 2026-11-15 GO to remembered off-screen cells; explore ignores wandering people
+What: (1) `GO x y` accepts any cell on the current map within 20 steps (was: visible only); `go_to` already walks toward off-screen goals and gives up when it cannot get closer. Parsing tolerates "GO x y 12 y 14". (2) `explore` stops for a newly visible door or when more people are visible than before, not when a wandering person changes position.
+Why: continuation run `runs/20261115-000650`: 4/7 invalid replies were GO to a door the planner remembered just off screen; explore stopped after 1–2 steps in town because NPCs moved.
