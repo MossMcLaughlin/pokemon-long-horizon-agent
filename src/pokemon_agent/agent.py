@@ -105,6 +105,8 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
     if obs.mode in ("choice", "menu"):
         labels = [o for m in obs.screen.menus if not m.inline_cursor for o in m.options]
         return [Option("select", label) for label in labels] + [Option("press", "b")]
+    if obs.mode == "battle":  # animations / HP bars between battle texts and menus: nothing to decide
+        return [Option("wait")]
     return [Option("press", "a"), Option("press", "b"), Option("wait")]
 
 
@@ -128,6 +130,9 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
     parts = [f"Mode: {obs.mode}"]
     if n.status != "unavailable":
         parts.append(f"Position: map {n.map_id}, x {n.x}, y {n.y}, facing {n.facing}")
+    if n.in_battle in ("wild", "trainer"):
+        names = [ln.text for ln in obs.screen.free_text] if obs.screen else []
+        parts.append(f"In a {n.in_battle} battle." + (f" On screen: {', '.join(names)}." if names else ""))
     if obs.party:
         parts.append("Your party:\n" + "\n".join(m.line() for m in obs.party))
     if state and state.arrived and state.arrived[0] == n.map_id:

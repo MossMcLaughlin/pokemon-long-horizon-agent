@@ -7,7 +7,7 @@ a menu without a visible ▶ has `selected = None`, never "the first option".
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -74,8 +74,10 @@ class Box:
     cursor_row: int | None  # screen row holding ▶
     inactive_cursor_row: int | None  # screen row holding ▷
     prompt: bool  # ▼ in the tile buffer inside this box
-    inline_cursor: bool  # ▶ not at the line start (e.g. options screen); option split unknown
+    inline_cursor: bool  # ▶ not at the line start nor at a grid column (e.g. options screen); split unknown
     prompt_at: tuple[int, int] | None = None  # (row, col) of ▼
+    grid_col: int | None = None  # screen column of a second option column's cursor slot (battle menu)
+    cursor_col: int | None = None  # screen column holding ▶
 
     @property
     def is_dialogue(self) -> bool:
@@ -93,15 +95,30 @@ class Box:
         return grid_rows >= 3
 
     @property
+    def cells(self) -> tuple[tuple[str, int, int], ...]:
+        """(option, line index, column index) in reading order; column 1 only in grid menus."""
+        out = []
+        for i, ln in enumerate(self.lines):
+            if self.grid_col is None:
+                out.append((ln.text.strip(), i, 0))
+                continue
+            split = self.grid_col - self.left - 1
+            for col, part in enumerate((ln.text[:split], ln.text[split + 1:])):
+                if part.strip():
+                    out.append((part.strip(), i, col))
+        return tuple(out)
+
+    @property
     def options(self) -> tuple[str, ...]:
-        return tuple(ln.text.strip() for ln in self.lines)
+        return tuple(c[0] for c in self.cells)
 
     @property
     def selected(self) -> int | None:
-        """Index into `options` of the line with ▶, or None if no ▶ is visible."""
-        for i, ln in enumerate(self.lines):
-            if ln.row == self.cursor_row:
-                return i
+        """Index into `options` of the option with ▶, or None if no ▶ is visible."""
+        col = 1 if self.grid_col is not None and self.cursor_col == self.grid_col else 0
+        for k, (_, i, c) in enumerate(self.cells):
+            if self.lines[i].row == self.cursor_row and c == col:
+                return k
         return None
 
 
@@ -160,12 +177,13 @@ def _box_at(g: np.ndarray, top: int, left: int, st: BorderStyle) -> Box | None:
     title_tiles = [t for t in g[top, left + 1 : right] if t != st.top]
     title = _decode(title_tiles)[0].strip()
     lines, cursor_row, inactive_row, prompt, inline, prompt_at = [], None, None, False, False, None
+    interiors, cursor_col = [], None
     for r in range(top + 1, bottom):
         if st.separator_left is not None and g[r, left] == st.separator_left:
             continue
         interior = list(g[r, left + 1 : right])
         if CURSOR in interior:
-            cursor_row = r
+            cursor_row, cursor_col = r, left + 1 + interior.index(CURSOR)
             first = next(i for i, t in enumerate(interior) if t != SPACE)
             inline = inline or interior[first] != CURSOR or interior.count(CURSOR) > 1
         if CURSOR_INACTIVE in interior:
@@ -176,7 +194,50 @@ def _box_at(g: np.ndarray, top: int, left: int, st: BorderStyle) -> Box | None:
         text = raw.replace("▶", " ").replace("▷", " ").replace("▼", " ").rstrip()
         if text.strip():
             lines.append(Line(r, text, partial))
-    return Box(top, left, bottom, right, title, tuple(lines), cursor_row, inactive_row, prompt, inline, prompt_at)
+            interiors.append(interior)
+    grid_col = _grid_column(interiors) if (cursor_row is not None or inactive_row is not None) else None
+    if grid_col is not None:
+        grid_col += left + 1
+        inline = cursor_col not in (left + 1, grid_col)
+    return Box(top, left, bottom, right, title, tuple(lines), cursor_row, inactive_row, prompt, inline, prompt_at,
+               grid_col, cursor_col)
+
+
+def _grid_column(interiors: list[list[int]]) -> int | None:
+    """Interior index of a second cursor slot shared by every text row (a 2-column menu such as
+    FIGHT/PKMN/ITEM/RUN): a space or cursor followed by a letter, after text on the left."""
+    if len(interiors) < 2:
+        return None
+    width = min(len(i) for i in interiors)
+    for k in range(3, width - 1):
+        if all(row[k] in (SPACE, CURSOR) and row[k + 1] not in (SPACE, CURSOR) and row[k + 1] in CHARMAP
+               and any(t not in (SPACE, CURSOR) for t in row[1:k]) for row in interiors):
+            return k
+    return None
+
+
+def _cursor_list(g: np.ndarray, r: int, c: int) -> Box | None:
+    """A vertical option list around a ▶ whose box corners are drawn over (battle move list):
+    rows where column c is a cursor slot followed by text, up to the next border tile."""
+    def option_row(row: int) -> bool:
+        return (0 <= row < HEIGHT and c + 1 < WIDTH and g[row, c] in (SPACE, CURSOR)
+                and g[row, c + 1] not in (SPACE, *_BORDER) and g[row, c + 1] in CHARMAP)
+
+    if not option_row(r):
+        return None
+    top, bottom = r, r
+    while option_row(top - 1):
+        top -= 1
+    while option_row(bottom + 1):
+        bottom += 1
+    right = next((x for x in range(c + 1, WIDTH) if g[r, x] in _BORDER), WIDTH)
+    lines = []
+    for row in range(top, bottom + 1):
+        raw, partial = _decode(g[row, c:right])
+        text = raw.replace("▶", " ").rstrip()
+        if text.strip() not in ("", "-"):  # "-" marks an empty move slot
+            lines.append(Line(row, text, partial))
+    return Box(top - 1, c - 1, bottom + 1, right, "", tuple(lines), r, None, False, False, None, None, c)
 
 
 def decode(tiles: bytes) -> ScreenRead:
@@ -192,6 +253,13 @@ def decode(tiles: bytes) -> ScreenRead:
                 continue
             boxes.append(box)
             covered[box.top : box.bottom + 1, box.left : box.right + 1] = True
+
+    for r, c in zip(*np.nonzero(g == CURSOR)):
+        if not covered[r, c]:
+            box = _cursor_list(g, int(r), int(c))
+            if box is not None:
+                boxes.append(box)
+                covered[box.top + 1 : box.bottom, box.left : box.right + 1] = True
 
     free = []
     for r in range(HEIGHT):
@@ -226,11 +294,16 @@ def is_blank(frame: np.ndarray) -> bool:
 
 
 def classify_mode(screen: ScreenRead, frame: np.ndarray | None = None, in_battle: str | None = None) -> str:
-    """Mode from what is displayed. `in_battle` is the A2 battle flag ("none"/"wild"/"trainer")."""
-    if in_battle in ("wild", "trainer"):
-        return "battle"
+    """Mode from what is displayed. `in_battle` is the A2 battle flag ("none"/"wild"/"trainer").
+
+    In a battle, text boxes and menus are classified as everywhere else (battle text is
+    dialogue, FIGHT/moves are menus); the screen between them (animations, HP bars) is "battle".
+    """
     if frame is not None and is_blank(frame):
         return "transition"
+    if in_battle in ("wild", "trainer"):
+        inner = classify_mode(replace(screen, issues=()), None, None)  # battle boxes overlap by design
+        return inner if inner in ("dialogue", "menu", "choice") else "battle"
     if any(b.is_keyboard for b in screen.boxes):
         return "naming"
     if screen.issues and any(i.startswith("broken_box") for i in screen.issues):

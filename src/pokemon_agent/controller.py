@@ -290,7 +290,8 @@ def select_visible_option(runner: Runner, label: str, *, epoch: int) -> ActionRe
             inputs.append("a")
             runner.press("a", hold_frames=A_TAP_FRAMES, release_frames=1, epoch=epoch)
             return _inspect_confirm(runner, at, box, result)
-        button = "down" if target > box.selected else "up"
+        (_, tl, tc), (_, sl, sc) = box.cells[target], box.cells[box.selected]
+        button = ("down" if tl > sl else "up") if tl != sl else ("right" if tc > sc else "left")
         inputs.append(button)
         runner.press(button, hold_frames=A_TAP_FRAMES, release_frames=1, epoch=epoch)
         if not _cursor_moved(runner, at, box.selected):

@@ -128,7 +128,8 @@ def test_inline_cursor_flagged():
 
 def test_battle_and_transition_override():
     r = decode(dialogue("Wild thing").tiles())
-    assert classify_mode(r, in_battle="wild") == "battle"
+    assert classify_mode(r, in_battle="wild") == "dialogue"  # battle text advances like any dialogue
+    assert classify_mode(decode(bytes([0x7F] * 360)), in_battle="wild") == "battle"  # no box: animation/HUD
     assert classify_mode(r, frame=np.zeros((144, 160, 4), np.uint8)) == "transition"
 
 

@@ -146,3 +146,39 @@ def test_party_reader_after_taking_the_starter(yes_no_state):
         assert mon.hp == mon.max_hp > 0
         assert [m for m, _ in mon.moves] == ["SCRATCH", "GROWL"] and all(pp > 0 for _, pp in mon.moves)
         assert mon.line().startswith("CHARMANDER L5 HP ")
+
+
+def test_rival_battle_menu_fight_and_move_selection(yes_no_state, tmp_path):
+    """M07: the battle menu is a 2x2 grid (FIGHT/PKMN/ITEM/RUN) and the move list has no box
+    corners; both are menus the controller can select from; battle text is dialogue."""
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.navigation import go_to
+
+    with Runner.open(ROM) as r:
+        r.load_state(yes_no_state)
+        select_visible_option(r, "YES", epoch=r.epoch)
+        advance_until_not_dialogue(r)
+        select_visible_option(r, "NO", epoch=r.epoch)
+        for _ in range(200):  # rival picks, then walk toward the lab door until the rival battle menu
+            o = observe(r)
+            if o.nav.in_battle == "trainer" and o.mode == "menu":
+                break
+            if o.mode == "dialogue":
+                advance_one_page(r, epoch=r.epoch)
+            elif o.mode == "overworld" and o.nav.in_battle == "none":
+                go_to(r, SpatialMemory(), (o.nav.x, o.nav.y + 4))
+            else:
+                r.wait(20, epoch=r.epoch)
+        o = observe(r)
+        assert o.mode == "menu" and o.screen.menus[0].options == ("FIGHT", "PKMN", "ITEM", "RUN")
+        assert o.screen.menus[0].selected == 0
+        assert select_visible_option(r, "FIGHT", epoch=r.epoch).reason == "option_confirmed"
+        for _ in range(30):  # the move list is drawn a few frames after FIGHT
+            moves = observe(r).screen.menus
+            if moves:
+                break
+            r.wait(2, epoch=r.epoch)
+        assert moves and moves[-1].options == ("SCRATCH", "GROWL")
+        assert select_visible_option(r, "GROWL", epoch=r.epoch).inputs == ("down", "a")
+        res = advance_one_page(r, epoch=r.epoch)
+        assert res.text_pages and "GROWL" in " ".join(res.text_pages[0].lines)
