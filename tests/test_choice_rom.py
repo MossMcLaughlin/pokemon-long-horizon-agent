@@ -124,7 +124,7 @@ def test_starter_milestone_pending_then_confirmed_with_checkpoint(yes_no_state, 
                     on_checkpoint=lambda tag: checkpoint.write(tmp_path / "ck", tag, r, state.to_dict(), {}))
     recs = [json.loads(x) for x in (log.dir / "milestones.jsonl").read_text().splitlines()]
     assert [x["status"] for x in recs] == ["pending_review", "confirmed"]
-    assert recs[1]["verified_by"] == "party count 0 -> 1"
+    assert recs[1]["verified_by"].startswith("party count 0 -> 1")  # confirmed by the party increase (late check or claim)
     with Runner.open(ROM) as r:
         agent_d, _, _ = checkpoint.load(recs[1]["checkpoint"], r)
         assert read_party_count(r) == 1 and agent_d["party_verified"] == 1
