@@ -48,3 +48,17 @@ def test_lab_people_have_their_appearance(tmp_path):
         looks = observe(r).screen_map.looks.values()
         assert any(v.startswith("PROF.OAK") for v in looks) and any(v.startswith("rival") for v in looks)
         assert sum(v.startswith("item ball") for v in looks) == 3  # the three starters on the table
+
+
+def test_signs_are_marked_and_talk_to_reads_one(tmp_path):
+    from pokemon_agent.controller import advance_one_page
+
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "n.state")
+        walk(r, TO_MOM + MOM_TO_GRASS[:10])  # outside the house, in town
+        smap = observe(r).screen_map
+        assert (7, 9) in smap.signs() and smap.cells[(7, 9)] == "S"  # the town sign, in view
+        res = navigation.talk_to(r, SpatialMemory(), (7, 9))
+        assert (res.status, res.reason) == ("completed", "dialogue_appeared")
+        page = advance_one_page(r, epoch=r.epoch)
+        assert "PALLET TOWN" in " ".join(" ".join(p.lines) for p in page.text_pages)

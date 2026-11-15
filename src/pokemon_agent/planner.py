@@ -99,7 +99,7 @@ def user_message(context: str, state, reason: str, nearby: str = "", sketch: str
     parts = [f"Why you are asked now: {reason}.", context] + ([nearby] if nearby else [])
     if sketch:
         parts.append("Everything you have seen of this map (@ you, . walkable, # blocked, D door/exit, "
-                     "? never seen):\n" + sketch)
+                     "S sign, ? never seen):\n" + sketch)
     if state.plan:
         parts.append(f"Your previous plan (decision {state.plan_at}):\n{state.plan}")
         if progress := progress_since(state):

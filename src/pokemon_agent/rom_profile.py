@@ -25,6 +25,9 @@ PARTY_COUNT = 0xD163  # wPartyCount (A2 party summary; the rest of the summary a
 # A11 (owner-approved 2026-11-14): what is on screen, for visible cells only
 TILESET_COLLISION_PTR = 0xD530  # wTilesetCollisionPtr: 0xFF-terminated list of walkable tile ids (ROM bank 0)
 NUM_WARPS = 0xD3AE  # wNumberOfWarps
+NUM_SIGNS = 0xD4B0  # wNumSigns
+SIGN_COORDS = 0xD4B1  # wSignCoords: (y, x) per sign; the sign's text id is never read
+MAX_SIGNS = 16
 WARP_ENTRIES = 0xD3AF  # wWarpEntries: 4 bytes each (y, x, dest warp, dest map); destinations are never read
 SPRITE_STATE = 0xC100  # wSpriteStateData1: 16 x 16 bytes; 0 picture id, 2 image (0xFF = not drawn), 4 screen y, 6 x, 9 facing
 TOWN_MAP_EXTERNAL = 0x71313  # ROM ExternalMapEntries: per outdoor map id, (y << 4 | x, name pointer)
@@ -111,6 +114,15 @@ def read_exit_cells(runner: Runner) -> list[tuple[int, int]] | None:
     n = min(runner.read_bytes(NUM_WARPS)[0], 32)
     raw = runner.read_bytes(WARP_ENTRIES, 4 * n) if n else b""
     return [(raw[4 * i + 1], raw[4 * i]) for i in range(n)]
+
+
+def read_sign_cells(runner: Runner) -> list[tuple[int, int]] | None:
+    """(x, y) of every sign or readable object on the current map (A13: positions only, shown when on screen)."""
+    if not is_known(runner):
+        return None
+    n = min(runner.read_bytes(NUM_SIGNS)[0], MAX_SIGNS)
+    raw = runner.read_bytes(SIGN_COORDS, 2 * n) if n else b""
+    return [(raw[2 * i + 1], raw[2 * i]) for i in range(n)]
 
 
 # Sprite picture ids (pokered SPRITE_* constants) as a player would describe what is drawn (A13). Characters a

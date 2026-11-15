@@ -21,7 +21,7 @@ STEPS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 class ScreenMap:
     x: int
     y: int
-    cells: dict  # (cx, cy) -> "." walkable | "#" blocked | "D" exit/door | "P" person
+    cells: dict  # (cx, cy) -> "." walkable | "#" blocked | "D" exit/door | "S" sign | "P" person
     looks: dict = field(default_factory=dict)  # person cell -> "appearance, facing direction"
 
     def walkable(self, cell) -> bool:
@@ -81,6 +81,9 @@ class ScreenMap:
     def people(self) -> list[tuple[int, int]]:
         return sorted(c for c, ch in self.cells.items() if ch == "P")
 
+    def signs(self) -> list[tuple[int, int]]:
+        return sorted(c for c, ch in self.cells.items() if ch == "S")
+
     def doors(self) -> list[tuple[int, int]]:
         return sorted(c for c, ch in self.cells.items() if ch == "D")
 
@@ -94,8 +97,9 @@ class ScreenMap:
         return "\n".join(lines)
 
 
-def build(tiles: bytes, walkable_ids, exits, people, x: int, y: int) -> ScreenMap:
-    """`people`: (screen x, screen y, appearance, facing) per drawn sprite (rom_profile.read_people)."""
+def build(tiles: bytes, walkable_ids, exits, people, x: int, y: int, signs=()) -> ScreenMap:
+    """`people`: (screen x, screen y, appearance, facing) per drawn sprite (rom_profile.read_people);
+    `signs`: map cells of signs and readable objects (rom_profile.read_sign_cells)."""
     cells = {}
     for dy in DY:
         for dx in DX:
@@ -104,6 +108,9 @@ def build(tiles: bytes, walkable_ids, exits, people, x: int, y: int) -> ScreenMa
     for c in exits:
         if c in cells:
             cells[c] = "D"
+    for c in signs:
+        if c in cells:
+            cells[c] = "S"
     looks = {}
     for px, py, look, facing in people:  # sprites are drawn 4 px above their cell
         c = (x + (px - 64) // 16, y + (py + 4 - 64) // 16)

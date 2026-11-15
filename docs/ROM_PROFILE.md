@@ -65,3 +65,4 @@ Code: `src/pokemon_agent/screen.py` (`CHARMAP`). Anything not in the map decodes
 | Sprite state (A13) | wSpriteStateData1 | 0xC100 (16 × 16 B) | yes: Oak 0x03, rival 0x02, starter balls 0x3D, Pokédex 0x41, Mom 0x33, girl 0x0D, fisher 0x2F, scientist 0x20; image 0xFF when hidden |
 | Town Map outdoor (A13) | ExternalMapEntries (ROM) | 0x71313 (37 × 3 B) | yes: map 0 PALLET TOWN (2,11), 12 ROUTE 1 (2,10) |
 | Town Map indoor (A13) | InternalMapEntries (ROM) | 0x71382 (4 B, 0xFF ends) | yes: maps 37, 40 → PALLET TOWN; 0x29 → VIRIDIAN CITY |
+| Signs (A13) | wNumSigns, wSignCoords | 0xD4B0, 0xD4B1 ((y, x) × n) | yes: Pallet Town 4 signs (13,13), (7,9), (3,5), (11,5); house 1F TV (3,1); Oak's lab 0 |

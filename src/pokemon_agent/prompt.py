@@ -104,7 +104,7 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
     if state and state.events:
         parts.append("Recent events:\n" + "\n".join(state.events[-EVENTS_SHOWN:]))
     if obs.screen_map is not None:
-        parts.append("Screen (map cells you can see; @ you, . walkable, # blocked, D door/exit, P person):\n"
+        parts.append("Screen (map cells you can see; @ you, . walkable, # blocked, D door/exit, S sign or thing to read, P person):\n"
                      + obs.screen_map.text())
         if obs.screen_map.looks:
             parts.append("People and objects on screen: " + "; ".join(

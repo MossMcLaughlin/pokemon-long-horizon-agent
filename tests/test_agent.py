@@ -209,3 +209,21 @@ def test_people_are_described_offered_as_talk_and_talk_x_y_parses():
     sign, _ = resolve("ANSWER: TALK 0, 0", opts, obs)
     assert (sign.kind, sign.arg, sign.target) == ("talk", "thing", (0, 0))
     assert resolve("ANSWER: TALK 40 40", opts, obs)[0] is None
+
+
+def test_signs_are_offered_to_read_and_not_as_go_targets():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import legal_options, resolve
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+
+    cells = {(x, y): "." for x in range(-2, 8) for y in range(-2, 7)} | {(4, 1): "S"}
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 0, 2, 2, "up", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(2, 2, cells))
+    opts = legal_options(obs, SpatialMemory())
+    read = [o for o in opts if o.kind == "talk"]
+    assert [o.label.split(" (")[0] for o in read] == ["read the sign at x 4, y 1"]
+    assert "is a sign" in resolve("ANSWER: GO 4 1", opts, obs)[1]
+    assert resolve("ANSWER: TALK 4 1", opts, obs)[0] == read[0]

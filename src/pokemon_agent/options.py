@@ -32,6 +32,8 @@ class Option:
             text = "GO x y: walk straight to a cell you can see (answer ANSWER: GO x y)"
         elif self.kind == "go":
             text = f"go to x {self.target[0]}, y {self.target[1]}"
+        elif self.kind == "talk" and self.arg == "sign":
+            text = f"read the sign at x {self.target[0]}, y {self.target[1]} (walks next to it, faces it, presses A)"
         elif self.kind == "talk":
             text = f"talk to the {self.arg} at x {self.target[0]}, y {self.target[1]} (walks next to it, faces it, presses A)"
         elif self.kind == "warp":
@@ -57,6 +59,7 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
             opts.append(Option("go"))
             if obs.screen_map is not None:
                 opts += [Option("talk", look.split(",")[0], c) for c, look in sorted(obs.screen_map.looks.items())]
+                opts += [Option("talk", "sign", c) for c in obs.screen_map.signs()]
             visited = memory.map(obs.nav.map_id).visited
             for d in controller.DIRECTIONS:
                 if (obs.screen_map.furthest(d) if obs.screen_map is not None
@@ -181,7 +184,8 @@ def resolve(reply: str, options: list[Option], obs: Observation,
         if talk not in smap.cells or talk == (obs.nav.x, obs.nav.y):
             return None, f"x {talk[0]}, y {talk[1]} is not a cell you can see; TALK needs a visible cell with a person or sign."
         named = next((o for o in options if o.kind == "talk" and o.target == talk), None)
-        return named or Option("talk", "thing" if smap.cells[talk] != "P" else "person", talk), ""
+        kind = {"P": "person", "S": "sign"}.get(smap.cells[talk], "thing")
+        return named or Option("talk", kind, talk), ""
     go = parse_go(reply)
     if go is not None:
         here = (obs.nav.x, obs.nav.y)
@@ -194,8 +198,8 @@ def resolve(reply: str, options: list[Option], obs: Observation,
             return None, f"x {go[0]}, y {go[1]} is too far; pick a cell within {GO_MAX_DISTANCE} steps."
         seen = memory.map(obs.nav.map_id).seen if memory is not None else {}
         cell = (obs.screen_map.cells if obs.screen_map is not None else {}).get(go) or seen.get(go)
-        if cell in ("#", "P"):
-            what = "a person" if cell == "P" else "blocked (a wall, sign, counter or object)"
+        if cell in ("#", "P", "S"):
+            what = {"P": "a person", "S": "a sign"}.get(cell, "blocked (a wall, counter or object)")
             return None, (f"x {go[0]}, y {go[1]} is {what}, so you cannot stand there. To talk to it or read it, "
                           f"answer TALK {go[0]} {go[1]}; otherwise GO to a walkable cell.")
         return Option("go", target=go), ""
