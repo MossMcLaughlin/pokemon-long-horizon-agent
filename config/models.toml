@@ -23,9 +23,9 @@ quota_path = "/key"        # reports free_model_daily_requests {used, limit, rem
 
 [roles.plan]        # keeps the chain of thought: SITUATION / PLAN / NEXT / MAP NOTES, on events only (planner.py)
 provider = "openrouter"
-model = "nvidia/nemotron-3.5-super-vl:free"
-fallback = ["nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
-vision = true       # probe v2: the text-only planner (nemotron-3-ultra) guessed rooms were towns and misled the picker
+model = "nvidia/nemotron-3-ultra-550b-a55b:free"  # best reasoner in the probe; text only, sees the Screen grid as text
+fallback = ["nvidia/nemotron-3.5-super-vl:free"]
+# no vision: the super-vl planner invented place names from the image (full-game run 3); the text grid is reliable
 max_tokens = 500
 extra = { reasoning = { enabled = false } }       # reasoning on ran past 2000 tokens (M05 attempt 1)
 

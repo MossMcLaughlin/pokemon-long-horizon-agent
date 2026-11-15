@@ -28,7 +28,8 @@ def system_prompt(goal: str) -> str:
             "NEXT: the single immediate target for the picker, as concrete as possible (a direction, a known "
             "exit, or grid x y of something seen).\n"
             "MAP NOTES: one line per map you can describe from what was actually seen, as `<map number> = "
-            "<short description>` (e.g. `5 = upstairs room of my house`).\n"
+            "<short description>` (e.g. `5 = upstairs room of my house`). Use a place name only if on-screen "
+            "text (a sign or a person) said it; otherwise describe it (room, town, path).\n"
             "Trust the Screen grid and the screenshot over guesses. Stay under 150 words.")
 
 
