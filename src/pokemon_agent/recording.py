@@ -17,27 +17,41 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-SCALE = 3
-PANEL_W = 480
+W, H = 1280, 720  # 720p: game x4 (640x576) top-left, status strip below it, panel on the right
+SCALE = 4
+PANEL_X = 160 * SCALE
+STATUS_Y = 144 * SCALE
 FPS = 30
-DECISION_HOLD_S = 1.5
-WRAP = 58
+DECISION_HOLD_S = 2.0  # time to read the model's reason in the video
+LINE_H = 18
+WRAP = 66
+COLORS = {"head": (255, 220, 120), "dim": (150, 150, 165), "text": (230, 230, 230), "think": (140, 210, 255),
+          "pick": (255, 255, 255), "ok": (130, 220, 140), "bad": (240, 130, 120), "milestone": (255, 170, 255)}
+FONTS = ("/System/Library/Fonts/Menlo.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
+BAD_RESULTS = ("no_progress", "input_ignored", "turn_only", "invalid", "rejected", "no_more_leads", "uncertain")
 
 
 class Recorder:
+    """Composes each frame: game, status strip, current options, and a scrolling thought log."""
+
     def __init__(self, out_dir: str | Path, header: str):
         self.dir = Path(out_dir)
         (self.dir / "frames").mkdir(parents=True, exist_ok=True)
         self.header = header
-        self.panel: list[str] = []
-        self.font = ImageFont.load_default(size=13)
+        self.status: list[str] = []
+        self.options: list[str] = []
+        self.log: list[tuple[str, str]] = []  # (style, text), newest last; drawn bottom-aligned
+        self.font = _font(15)
         self.entries: list[list] = []  # [filename, duration_s]
         self._last_key = None
         self._last_game = np.zeros((144, 160, 4), np.uint8)
         self.error: str | None = None  # set when a write fails (e.g. disk full); recording stops, the run goes on
 
-    def set_panel(self, lines: list[str], hold_s: float = 0.0) -> None:
-        self.panel = lines
+    def set_panel(self, *, status=None, options=None, hold_s: float = 0.0) -> None:
+        if status is not None:
+            self.status = status
+        if options is not None:
+            self.options = options
         self._last_key = None
         if hold_s:
             self._emit(self._last_game, hold_s)
@@ -49,7 +63,7 @@ class Recorder:
     def _emit(self, game: np.ndarray, duration: float) -> None:
         if self.error:
             return
-        key = (game.tobytes(), tuple(self.panel))
+        key = (game.tobytes(), tuple(self.status), tuple(self.options), len(self.log), self.log[-1:] and self.log[-1])
         if key == self._last_key and self.entries:
             self.entries[-1][1] += duration
             return
@@ -62,17 +76,41 @@ class Recorder:
             return
         self.entries.append([name, duration])
 
+    def _text(self, d, x, y, text, style="text"):
+        d.text((x, y), text, font=self.font, fill=COLORS[style])
+
     def _compose(self, game: np.ndarray) -> Image.Image:
-        img = Image.new("RGB", (160 * SCALE + PANEL_W, 144 * SCALE), (24, 24, 32))
+        img = Image.new("RGB", (W, H), (24, 24, 32))
         img.paste(Image.fromarray(game).convert("RGB").resize((160 * SCALE, 144 * SCALE), Image.NEAREST), (0, 0))
         d = ImageDraw.Draw(img)
-        y = 8
-        for i, raw in enumerate([self.header, ""] + self.panel):
-            for line in textwrap.wrap(raw, WRAP) or [""]:
-                if y > 144 * SCALE - 16:
-                    return img
-                d.text((160 * SCALE + 10, y), line, font=self.font, fill=(255, 220, 120) if i == 0 else (230, 230, 230))
-                y += 15
+        y = STATUS_Y + 8
+        for line in self.status[:7]:
+            self._text(d, 10, y, line[:WRAP], "text")
+            y += LINE_H
+        x, y = PANEL_X + 12, 8
+        for line in textwrap.wrap(self.header, WRAP):
+            self._text(d, x, y, line, "head")
+            y += LINE_H
+        if self.options:
+            y += 4
+            self._text(d, x, y, "Options offered:", "dim")
+            y += LINE_H
+            rows = [ln for o in self.options for ln in textwrap.wrap(o, WRAP, subsequent_indent="    ")]
+            for line in rows[:16]:
+                self._text(d, x, y, line, "text")
+                y += LINE_H
+        y += 6
+        d.line([(x, y), (W - 12, y)], fill=COLORS["dim"])
+        self._text(d, x, y + 4, "Thought log (newest at bottom)", "dim")
+        top = y + 4 + LINE_H + 4
+        rows = []
+        for style, text in self.log[-40:]:
+            indent = "" if style in ("head", "milestone") else "   "
+            rows += [(style, (indent if i else "") + ln) for i, ln in
+                     enumerate(textwrap.wrap(text, WRAP - 3, subsequent_indent=indent) or [""])]
+        fit = max(0, (H - 8 - top) // LINE_H)
+        for i, (style, text) in enumerate(rows[-fit:] if fit else []):
+            self._text(d, x, top + i * LINE_H, text, style)
         return img
 
     def close(self) -> Path:
@@ -106,6 +144,35 @@ class Recorder:
         return script
 
 
+def _font(size: int):
+    """A monospace system font with accents (é), else Pillow's default."""
+    for path in FONTS:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
+
+def _short(label: str) -> str:
+    """Option label for the video: drop the prompt-only explanation."""
+    return label.replace("; also tries edges along the way", "")
+
+
+def split_reply(reply: str) -> tuple[str, str | None]:
+    """(reason text without the ANSWER/MILESTONE lines, milestone or None)."""
+    reason, milestone = [], None
+    for line in (reply or "").splitlines():
+        u = line.strip().upper()
+        if u.startswith("ANSWER:"):
+            continue
+        if u.startswith("MILESTONE:"):
+            milestone = line.split(":", 1)[1].strip()
+            continue
+        reason.append(line.strip())
+    return " ".join(x for x in reason if x), milestone
+
+
 class Observer:
     """Agent decision hooks. Subclasses override what they need."""
 
@@ -114,35 +181,61 @@ class Observer:
     def outcome(self, step: int, choice: str, result: str, counters: dict) -> None: ...
 
 
+def _position(context: str) -> str:
+    for line in context.splitlines():
+        if line.startswith("Position: "):
+            return line[len("Position: "):].replace(" (current)", "")
+    return "position unknown"
+
+
 class VideoObserver(Observer):
     def __init__(self, recorder: Recorder):
         self.rec = recorder
-        self._ctx: list[str] = []
+        self._counters = "steps 0 | calls 0 | maps 0"
 
     def thinking(self, step, mode, context, options, model):
-        self._ctx = [f"Decision {step} | mode: {mode}", f"model: {model}", ""] + context.splitlines()[:6] + \
-            ["", "Options:"] + [f" {i + 1}. {o}" for i, o in enumerate(options)]
-        self.rec.set_panel(self._ctx + ["", "Thinking..."], hold_s=0.5)
+        pos = _position(context)
+        self.rec.log.append(("head", f"#{step}  {mode}, {pos}"))
+        self.rec.log.append(("dim", "thinking..."))
+        self.rec.set_panel(status=[f"Decision {step}   mode: {mode}", pos, f"model: {model}", self._counters],
+                           options=[f"{i + 1}. {_short(o)}" for i, o in enumerate(options)], hold_s=0.3)
 
     def chose(self, step, reply, choice, usage):
-        lat = f" ({usage.latency_s:.1f}s, {usage.completion_tokens} tok)" if usage else ""
-        self.rec.set_panel(self._ctx + ["", f"Model{lat}: {' '.join(reply.split())[:240]}",
-                                        f"Chose: {choice or 'invalid -> wait'}"], hold_s=DECISION_HOLD_S)
+        if self.rec.log and self.rec.log[-1] == ("dim", "thinking..."):
+            self.rec.log.pop()
+        reason, milestone = split_reply(reply)
+        lat = f"  ({usage.latency_s:.1f}s)" if usage else ""
+        self.rec.log.append(("think", f'"{reason or reply.strip()}"{lat}'))
+        if milestone:
+            self.rec.log.append(("milestone", f"   MILESTONE claimed: {milestone}"))
+        self.rec.log.append(("pick", f"-> {_short(choice)}" if choice else "-> invalid reply: safe wait"))
+        self.rec.set_panel(hold_s=DECISION_HOLD_S)
 
     def outcome(self, step, choice, result, counters):
-        self.rec.set_panel([f"Doing: {choice}", f"Last result: {result}", "",
-                            f"steps {counters.get('steps_confirmed', 0)} | calls {counters.get('model_calls', 0)}"
-                            f" | maps {counters.get('map_transitions', 0)}"])
+        bad = any(b in result for b in BAD_RESULTS)
+        self.rec.log.append(("bad" if bad else "ok", f"= {result}"))
+        self._counters = (f"steps {counters.get('steps_confirmed', 0)} | calls {counters.get('model_calls', 0)}"
+                          f" | maps {counters.get('map_transitions', 0)}")
+        self.rec.set_panel(status=self.rec.status[:3] + [self._counters], hold_s=0.3)
 
 
 class ConsoleObserver(Observer):
+    """Live terminal trace: the model's full reason, its pick and the result."""
+
+    def thinking(self, step, mode, context, options, model):
+        print(f"\n[{step}] {mode} | {_position(context)}", flush=True)
+
     def chose(self, step, reply, choice, usage):
+        reason, milestone = split_reply(reply)
         lat = f"{usage.latency_s:.1f}s" if usage else "-"
-        print(f"[{step}] reply {reply.strip()[:30]!r} ({lat}) -> {choice}", flush=True)
+        print(f"  thinks ({lat}): {reason or reply.strip()}", flush=True)
+        if milestone:
+            print(f"  MILESTONE claimed: {milestone}", flush=True)
+        print(f"  -> {choice or 'invalid reply: safe wait'}", flush=True)
 
     def outcome(self, step, choice, result, counters):
-        print(f"[{step}]   {choice} => {result} | steps {counters.get('steps_confirmed', 0)} "
-              f"calls {counters.get('model_calls', 0)}", flush=True)
+        print(f"  = {result} | steps {counters.get('steps_confirmed', 0)} calls {counters.get('model_calls', 0)}"
+              f" maps {counters.get('map_transitions', 0)}", flush=True)
 
 
 class TranscriptObserver(Observer):
@@ -158,7 +251,8 @@ class TranscriptObserver(Observer):
 
     def chose(self, step, reply, choice, usage):
         lat = f", {usage.latency_s:.1f}s, {usage.prompt_tokens}+{usage.completion_tokens} tokens" if usage else ""
-        self.f.write(f"\nReply{lat}: `{reply.strip()[:200]}` → **{choice or 'invalid (safe wait)'}**\n")
+        self.f.write(f"\nReply{lat}:\n\n> " + "\n> ".join(reply.strip().splitlines() or [""])
+                     + f"\n\n→ **{choice or 'invalid (safe wait)'}**\n")
 
     def outcome(self, step, choice, result, counters):
         self.f.write(f"\nResult: {result}\n")

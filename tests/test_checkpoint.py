@@ -68,3 +68,11 @@ def test_stale_action_rejected_after_restore(tmp_path):
     checkpoint.load(path, r)
     res = r.press("a", epoch=ref_epoch)
     assert res.rejected and res.inputs == () and res.frames == 0
+
+
+def test_agent_state_dict_is_a_snapshot():
+    st = _state()
+    d = st.to_dict()
+    st.history.append("later")
+    st.milestones.append({"x": 1})
+    assert d["history"] == ["explore up -> scene_transition"] and d["milestones"] == []

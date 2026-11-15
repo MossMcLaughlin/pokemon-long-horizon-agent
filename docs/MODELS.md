@@ -1,0 +1,59 @@
+# Models: roles, prompts, current use
+
+The code never names a model. It asks for a **role**; `config/models.toml` maps each role to a model
+(plus fallbacks). All models are OpenRouter `:free` models; any paid model is refused in code while
+`max_spend_usd = 0`. Free limits (account has $10 credit since 2026-11-14): 1,000 requests/day,
+20/min (we pace at 18/min).
+
+| Role | Purpose | Model now (fallbacks) | Used today? |
+|---|---|---|---|
+| `choose` | Every agent decision: read the screenshot + text summary, pick one action from a numbered list of legal actions. Short reply: one sentence of reasoning, `ANSWER: n`, optional `MILESTONE: …`. | `nvidia/nemotron-3.5-super-vl:free` (gemma-4-31b, gemma-4-26b) — vision, reasoning **off**, max 150 tokens | **Yes — the only role the agent calls.** ~1 call per decision. |
+| `plan` | Strategic replanning (spec §7 step 4: contradiction, repeated no-progress, new objective). Rare, longer answers. | `nvidia/nemotron-3-ultra-550b-a55b:free` (super-vl) — text only, max 2000 tokens | No. Configured, not wired in yet. |
+| `interpret` | Fallback reader for screens the tile decoder can't classify (A1), image → facts. | `nvidia/nemotron-3.5-super-vl:free` (gemma-4-31b) | No. Every screen so far is decoded from the tile buffer. |
+
+## What one `choose` request contains
+
+1. **System message** (same every turn, goal filled in): see `agent.system_prompt`.
+2. **User message**: a text part plus the current screenshot (PNG, 160×144) when the role has `vision = true`:
+   - `Mode` (overworld / dialogue / choice / menu / …) and `Position` (opaque map id, x, y, facing).
+   - `Known map`: ASCII of cells the agent has walked on this map (`@` you, `.` walked, `?` unexplored edge, `W` exit, `#` failed move).
+   - On-screen text (dialogue box, menu options) decoded from the tile buffer.
+   - Last 6 actions with their results; options withheld by the progress monitor, with the reason.
+   - Numbered **legal actions**: multi-step skills (`explore <dir>`, `take known exit …`) and single inputs.
+3. Reply is parsed for `ANSWER: n` only; anything else is a malformed reply (one retry, then a safe wait).
+
+Real examples, sent to 11 free models, with what each pick actually did in the game:
+[`docs/model_probe/2026-11-14/report.md`](model_probe/2026-11-14/report.md).
+Rerun with `uv run python -m pokemon_agent.tools.model_probe --models <ids> --out <dir>`.
+Full per-decision prompts and replies of any run: `runs/<id>/transcript.md`.
+
+## Probe results 2026-11-14 (`choose` prompt, 3 situations × 2 tries, all $0)
+
+What a good pick is, checked by executing the options offline: **bedroom** → `explore up` (finds the stairs);
+**downstairs** → `explore down` (walks out of the front door); **outside** → `explore right` (enters the next
+house, map 39). Picks that went back into the house or wasted the turn count as bad.
+
+| Model | Image | Bedroom | Downstairs | Outside | Notes |
+|---|---|---|---|---|---|
+| `nvidia/nemotron-3-ultra-550b-a55b:free` | no (text-only) | 2/2 | 2/2 | 0/2 | Best by far, and it doesn't see the screen. Uses the ASCII map ("find an exit (W)"). |
+| `nvidia/nemotron-3.5-super-vl:free` (**current `choose`**) | yes | 0/2 | 0/2 | 0/2 | Misreads the screenshot ("door to the left"); picks single steps. Claimed `MILESTONE: Left the house` on turn 1. |
+| `inclusionai/ling-3.2-flash:free` | yes | 0/2 | 1/2 | 0/2 | Also "door to the left". Called the downstairs room "a Pokémon Center". |
+| `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | yes | 1/2 | 0/2 | 0/2 | Spurious MILESTONE claims. |
+| `nvidia/nemotron-3.5-lightning:free` | no | 1/2 | 0/2 | 0/2 | |
+| `particle-ai/particle-1:free` | yes | 0/2 | 0/2 | 0/2 | Always single steps. |
+| `dots-studio/dots-3-note-preview:free` | yes | — | — | 0/2 | HTTP 400 on 4 of 6 calls; one reply without ANSWER. |
+| `google/gemma-4-31b-it:free`, `gemma-4-26b-a4b-it:free` | yes | — | — | — | HTTP 429 every call (upstream limit). **These are our current fallbacks, so in practice there is no working fallback.** |
+| `thinkingmachines/inkling-2-small:free` | yes | — | — | — | HTTP 403: "only available on agentic harnesses". |
+| `baidu/ernie-5.5-flash-preview:free` | no | — | — | — | HTTP 400: reasoning can't be disabled (our `choose` turns it off). |
+
+What the replies show about **the prompt** (not just the models):
+- **Outside, 0/22 good picks across all models.** Most replies say "I need to leave the house", though the player
+  is already outdoors. Nothing in the text says so: the history reads `explore down -> scene_transition`, with no
+  "you are now on a new map 0, outside". The explore options don't say that `up` leads straight back through the
+  door you just used.
+- `(1 untried edges facing up)` on a 1-cell known map carries no information, yet it's the only fact on the explore options.
+- Vision models trust their (often wrong) reading of the screenshot over the text. The text-only model followed the map/option facts.
+- The system prompt invites `MILESTONE:` claims; weak models attach one to almost every reply (verification catches it, but it is noise).
+
+Harness issue found: a single `step` right after a warp returns `input_ignored` (the game ignores input ~24 frames;
+the skills retry once, plain `step` does not), so every "step …" pick in the downstairs/outside situations wasted a decision.

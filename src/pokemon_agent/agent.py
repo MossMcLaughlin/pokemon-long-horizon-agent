@@ -9,6 +9,7 @@ rejects anything from a stale epoch.
 
 from __future__ import annotations
 
+import copy
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -186,6 +187,14 @@ def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> contr
                                    None, None)
 
 
+def build_messages(context: str, options: list[Option], goal: str, frame=None) -> list[dict]:
+    """The exact `choose` request: system prompt, then text (+ screenshot when given)."""
+    numbered = "\n".join(f"{i + 1}. {o.label}" for i, o in enumerate(options))
+    text = f"{context}\n\nActions:\n{numbered}"
+    content = [{"type": "text", "text": text}, image_part(frame)] if frame is not None else text
+    return [{"role": "system", "content": system_prompt(goal)}, {"role": "user", "content": content}]
+
+
 def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], history: list[str],
            memory: SpatialMemory | None = None, goal: str = GOAL, step: int = 0, observers=(),
            withheld: list[str] = (), frame=None) -> tuple[int | None, str]:
@@ -193,13 +202,8 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
 
     With `vision = true` on the role, the current screenshot is attached (allowed by A2).
     """
-    numbered = "\n".join(f"{i + 1}. {o.label}" for i, o in enumerate(options))
     context = describe(obs, history, memory, withheld)
-    text = f"{context}\n\nActions:\n{numbered}"
-    content = text
-    if frame is not None and models.config["roles"]["choose"].get("vision"):
-        content = [{"type": "text", "text": text}, image_part(frame)]
-    messages = [{"role": "system", "content": system_prompt(goal)}, {"role": "user", "content": content}]
+    messages = build_messages(context, options, goal, frame if models.config["roles"]["choose"].get("vision") else None)
     for ob in observers:
         ob.thinking(step, obs.mode, context, [o.label for o in options], models.model_for("choose")[1])
     for attempt in (1, 2):
@@ -233,9 +237,9 @@ class AgentState:
     party_verified: int | None = None  # party count at the last confirmed milestone (or start)
 
     def to_dict(self) -> dict:
-        return {"goal": self.goal, "memory": self.memory.to_dict(), "history": self.history,
+        return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
                 "picks": [[list(k), n] for k, n in self.picks.items()], "start_map": self.start_map,
-                "decisions": self.decisions, "milestones": self.milestones, "party_verified": self.party_verified}
+                "decisions": self.decisions, "milestones": copy.deepcopy(self.milestones), "party_verified": self.party_verified}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
