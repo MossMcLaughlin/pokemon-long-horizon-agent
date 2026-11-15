@@ -47,7 +47,7 @@ house, map 39). Picks that went back into the house or wasted the turn count as 
 | `baidu/ernie-5.5-flash-preview:free` | no | — | — | — | HTTP 400: reasoning can't be disabled (our `choose` turns it off). |
 
 What the replies show about **the prompt** (not just the models):
-- **Outside, 0/22 good picks across all models.** Most replies say "I need to leave the house", though the player
+- **Outside: no model made a good pick (0 of 13 valid picks).** Most replies say "I need to leave the house", though the player
   is already outdoors. Nothing in the text says so: the history reads `explore down -> scene_transition`, with no
   "you are now on a new map 0, outside". The explore options don't say that `up` leads straight back through the
   door you just used.
