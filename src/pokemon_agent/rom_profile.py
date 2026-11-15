@@ -8,6 +8,7 @@ Reads are enabled only when the ROM's SHA-1 is known; otherwise readers return
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from pokemon_agent.runner import Runner
 
@@ -27,6 +28,12 @@ NUM_WARPS = 0xD3AE  # wNumberOfWarps
 WARP_ENTRIES = 0xD3AF  # wWarpEntries: 4 bytes each (y, x, dest warp, dest map); destinations are never read
 OAM = 0xFE00  # sprite attribute table: 40 x (y+16, x+8, tile, flags)
 MAX_COLLISION_IDS = 64
+# Own party (A2 party summary, M07)
+PARTY_MONS = 0xD16B  # wPartyMons: 6 x 44 bytes
+PARTY_MON_SIZE = 44
+PARTY_NICKS = 0xD2B5  # wPartyMonNicks: 6 x 11 bytes
+MOVE_NAMES_ROM = 0xB0000  # ROM offset of MoveNames (bank 0x2C): the names the game prints, 0x50-terminated
+STATUS_NAMES = ((0x40, "PAR"), (0x20, "FRZ"), (0x10, "BRN"), (0x08, "PSN"), (0x07, "SLP"))
 
 FACING_NAMES = {0x0: "down", 0x4: "up", 0x8: "left", 0xC: "right"}
 BATTLE_NAMES = {0x00: "none", 0x01: "wild", 0x02: "trainer"}
@@ -108,3 +115,55 @@ def read_sprite_pixels(runner: Runner) -> list[tuple[int, int]] | None:
         return None
     raw = runner.read_bytes(OAM, 160)
     return [(raw[i + 1] - 8, raw[i] - 16) for i in range(0, 160, 4) if 0 < raw[i] < 160 and 0 < raw[i + 1] < 168]
+
+
+@dataclass(frozen=True)
+class PartyMon:
+    name: str  # nickname as shown in game (the species name unless renamed)
+    level: int
+    hp: int
+    max_hp: int
+    status: str  # OK / PAR / FRZ / BRN / PSN / SLP
+    moves: tuple[tuple[str, int], ...]  # (move name, PP left)
+
+    def line(self) -> str:
+        moves = ", ".join(f"{m} {pp}pp" for m, pp in self.moves)
+        return f"{self.name} L{self.level} HP {self.hp}/{self.max_hp} {self.status}; moves: {moves}"
+
+
+_MOVE_NAMES: dict = {}
+
+
+def move_names(runner: Runner) -> list[str]:
+    """Move names by id-1, from the ROM's text table (what the game prints), cached per ROM."""
+    if runner.rom_path not in _MOVE_NAMES:
+        from pokemon_agent.screen import CHARMAP
+
+        rom = Path(runner.rom_path).read_bytes()
+        names, j = [], MOVE_NAMES_ROM
+        for _ in range(165):
+            k = rom.index(0x50, j)
+            names.append("".join(CHARMAP.get(b, "?") for b in rom[j:k]))
+            j = k + 1
+        _MOVE_NAMES[runner.rom_path] = names
+    return _MOVE_NAMES[runner.rom_path]
+
+
+def read_party(runner: Runner) -> list[PartyMon] | None:
+    """Own party (A2): name, level, HP, status, moves with PP. Never DVs, stat exp or OT data."""
+    if not is_known(runner):
+        return None
+    from pokemon_agent.screen import CHARMAP
+
+    count = min(runner.read_bytes(PARTY_COUNT)[0], 6)
+    names = move_names(runner) if runner.rom_path else []
+    out = []
+    for i in range(count):
+        m = runner.read_bytes(PARTY_MONS + i * PARTY_MON_SIZE, PARTY_MON_SIZE)
+        nick = runner.read_bytes(PARTY_NICKS + i * 11, 11)
+        name = "".join(CHARMAP.get(b, "?") for b in nick.split(b"\x50")[0])
+        status = next((s for bit, s in STATUS_NAMES if m[4] & bit), "OK")
+        moves = tuple((names[mid - 1] if 0 < mid <= len(names) else f"move {mid}", m[29 + k] & 0x3F)
+                      for k, mid in enumerate(m[8:12]) if mid)
+        out.append(PartyMon(name, m[33], m[1] << 8 | m[2], m[34] << 8 | m[35], status, moves))
+    return out

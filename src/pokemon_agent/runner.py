@@ -53,11 +53,13 @@ def _check_frames(name: str, value: int, low: int, high: int) -> None:
 
 
 class Runner:
-    def __init__(self, emulator, *, watch: bool = False, rom_sha1: str | None = None) -> None:
+    def __init__(self, emulator, *, watch: bool = False, rom_sha1: str | None = None,
+                 rom_path: str | Path | None = None) -> None:
         """Wrap an already-built emulator. Use `Runner.open` for a real ROM."""
         self._emu = emulator
         self.watch = watch
         self.rom_sha1 = rom_sha1
+        self.rom_path = rom_path  # for static ROM text tables (rom_profile), never for game state
         self.frame_sink = None  # optional callable(frame, frame_count) for recording
         self.record_every = 2  # sink sees every Nth frame (30 fps)
         self._closed = False
@@ -72,7 +74,8 @@ class Runner:
             from pyboy import PyBoy
         emu = PyBoy(str(rom_path), window="SDL2" if watch else "null", sound_emulated=watch)
         emu.set_emulation_speed(1 if watch else 0)
-        return cls(emu, watch=watch, rom_sha1=hashlib.sha1(Path(rom_path).read_bytes()).hexdigest())
+        return cls(emu, watch=watch, rom_sha1=hashlib.sha1(Path(rom_path).read_bytes()).hexdigest(),
+                   rom_path=rom_path)
 
     def close(self) -> None:
         """Release every button and stop without writing a .ram/.sav next to the ROM."""

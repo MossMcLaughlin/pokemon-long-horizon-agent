@@ -130,3 +130,19 @@ def test_starter_milestone_pending_then_confirmed_with_checkpoint(yes_no_state, 
         assert read_party_count(r) == 1 and agent_d["party_verified"] == 1
     events = (log.dir / "events.jsonl").read_text()
     assert '"party_count_changed"' in events
+
+
+def test_party_reader_after_taking_the_starter(yes_no_state):
+    from pokemon_agent.rom_profile import read_party
+    with Runner.open(ROM) as r:
+        r.load_state(yes_no_state)
+        assert read_party(r) == []
+        select_visible_option(r, "YES", epoch=r.epoch)
+        advance_until_not_dialogue(r)  # stops at "give a nickname?" YES/NO
+        select_visible_option(r, "NO", epoch=r.epoch)
+        advance_until_not_dialogue(r)
+        (mon,) = read_party(r)
+        assert (mon.name, mon.level, mon.status) == ("CHARMANDER", 5, "OK")
+        assert mon.hp == mon.max_hp > 0
+        assert [m for m, _ in mon.moves] == ["SCRATCH", "GROWL"] and all(pp > 0 for _, pp in mon.moves)
+        assert mon.line().startswith("CHARMANDER L5 HP ")

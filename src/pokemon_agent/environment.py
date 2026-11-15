@@ -20,6 +20,7 @@ class Observation:
     nav: rom_profile.Nav
     screen: ScreenRead | None  # None on an unknown ROM
     screen_map: screen_map.ScreenMap | None = None  # overworld only (A11)
+    party: tuple = ()  # own party (A2): rom_profile.PartyMon
 
 
 def observe(runner: Runner) -> Observation:
@@ -36,4 +37,4 @@ def observe(runner: Runner) -> Observation:
     if mode == "overworld" and nav.status == "current":
         smap = screen_map.build(tiles, rom_profile.read_walkable_tiles(runner), rom_profile.read_exit_cells(runner),
                                 rom_profile.read_sprite_pixels(runner), nav.x, nav.y)
-    return Observation(cap.ref, cap.frame_count, mode, nav, screen, smap)
+    return Observation(cap.ref, cap.frame_count, mode, nav, screen, smap, tuple(rom_profile.read_party(runner) or ()))

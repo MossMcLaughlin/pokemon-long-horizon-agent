@@ -128,6 +128,8 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
     parts = [f"Mode: {obs.mode}"]
     if n.status != "unavailable":
         parts.append(f"Position: map {n.map_id}, x {n.x}, y {n.y}, facing {n.facing}")
+    if obs.party:
+        parts.append("Your party:\n" + "\n".join(m.line() for m in obs.party))
     if state and state.arrived and state.arrived[0] == n.map_id:
         _, frm, at, x, y = state.arrived
         first = memory.map(n.map_id).arrivals <= 1

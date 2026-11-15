@@ -21,8 +21,9 @@ Addresses are pret/pokered symbol names. Code table: `src/pokemon_agent/rom_prof
 | Walkable tiles (A11) | wTilesetCollisionPtr | 0xD530 (ptr, list in ROM bank 0, 0xFF-terminated) | screen-cell walkability = bottom-left tile in list | yes: equals PyBoy `game_area_collision` in bedroom, downstairs, outside (`test_screen_map_rom.py`) |
 | Exit positions (A11) | wNumberOfWarps / wWarpEntries | 0xD3AE / 0xD3AF (4 B: y, x, dest warp, dest map) | positions only; destinations never read | yes: bedroom stairs (7,1); downstairs (2,7), (3,7), (7,1); outside door (5,5) |
 | Sprites (A11) | OAM | 0xFE00 (40 × y+16, x+8, tile, flags) | person cell = sprite pixel → (x−64)//16, (y+4−64)//16 | yes: Mom at (5,4) downstairs |
-| Party mons | wPartyMons | 0xD16B | 6 × 44 bytes (M07, filtered) | no (M07) |
-| Party nicknames | wPartyMonNicks | 0xD2B5 | 6 × 11 (M07) | no (M07) |
+| Party mons | wPartyMons | 0xD16B | 6 × 44 bytes; read: HP 1-2, status 4, moves 8-11, PP 29-32 (low 6 bits), level 33, max HP 34-35 | yes: CHARMANDER L5 HP=max, SCRATCH/GROWL with PP after the starter (`test_party_reader_after_taking_the_starter`) |
+| Party nicknames | wPartyMonNicks | 0xD2B5 | 6 × 11, 0x50-terminated | yes: CHARMANDER (filled only after the nickname prompt is answered) |
+| Move names (ROM text) | MoveNames | ROM 0xB0000 (bank 0x2C) | 165 names, 0x50-terminated; what the game prints | yes: POUND first, TACKLE id 33, STRUGGLE last |
 | Bag count / items | wNumBagItems / wBagItems | 0xD31D / 0xD31E | (id, qty) pairs (M07) | partial: count 0 at new game |
 | Money | wPlayerMoney | 0xD347 | 3 bytes BCD (M07) | partial: `00 30 00` = 3000 at new game |
 
