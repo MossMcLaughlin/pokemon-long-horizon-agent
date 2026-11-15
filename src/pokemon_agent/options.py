@@ -115,6 +115,12 @@ def parse_go(reply: str, verb: str = "GO") -> tuple[int, int] | None:
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+def parse_replan(reply: str) -> str | None:
+    """The picker's `REPLAN: <few words>` line (the plan is finished or contradicted by what it sees), or None."""
+    m = re.search(r"^\s*REPLAN:\s*(.+)$", reply or "", re.IGNORECASE | re.MULTILINE)
+    return " ".join(m.group(1).split()[:15]) if m else None
+
+
 def parse_milestone(reply: str) -> str | None:
     """The claim after MILESTONE:, or None (also for "none", "none yet", "no", "n/a")."""
     m = re.search(r"MILESTONE:\s*(.+)", reply or "", re.IGNORECASE)

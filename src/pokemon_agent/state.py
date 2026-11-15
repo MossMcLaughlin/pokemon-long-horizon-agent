@@ -12,8 +12,8 @@ from pokemon_agent.options import Outcome
 
 GOAL = "Play and beat Pokémon Blue"
 MAX_TALK_CHARS = 900
-HEARD_PER_MAP = 3
-HEARD_CHARS = 70
+HEARD_PER_MAP = 6
+HEARD_CHARS = 300  # instructions often come at the end of a conversation
 
 
 @dataclass
@@ -45,6 +45,15 @@ class AgentState:
     reading: list | None = None  # [map id, x, y] of the sign whose text is being read now
     plan_failed_at: int = 0  # decision of the last failed planner call (planner.RETRY_AFTER)
     entered_at: dict = field(default_factory=dict)  # map id -> decision it was last entered (planner view order)
+    plan_parts: dict = field(default_factory=dict)  # planner.parse of the current plan, + next_key / next_refused
+    next_reached: int = 0  # decision the current plan's NEXT was carried out (0 = not yet)
+    knowledge: list = field(default_factory=list)  # the agent's own game notes: {"text", "at", "map"} (LEARNED)
+    ruled_out: list = field(default_factory=list)  # {"text", "at"}: guesses the planner found wrong (RULED OUT)
+    story: list = field(default_factory=list)  # code-written: milestones, first arrivals, battles, party changes
+    talked: dict = field(default_factory=dict)  # map id -> appearances the talk skill opened text with
+    stall_mark: list = field(default_factory=list)  # [cells walked, maps known, conversations] at stall_since
+    stall_since: int = 0  # decision since which nothing new was reached
+    battle_seen: str = "none"  # in_battle at the last decision (to notice a battle ending)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -58,7 +67,11 @@ class AgentState:
                 "places": {str(k): v for k, v in self.places.items()}, "plan_mark": copy.deepcopy(self.plan_mark),
                 "people_seen": {str(k): list(v) for k, v in self.people_seen.items()},
                 "sign_texts": {str(k): dict(v) for k, v in self.sign_texts.items()}, "reading": self.reading,
-                "plan_failed_at": self.plan_failed_at, "entered_at": {str(k): v for k, v in self.entered_at.items()}}
+                "plan_failed_at": self.plan_failed_at, "entered_at": {str(k): v for k, v in self.entered_at.items()},
+                "plan_parts": copy.deepcopy(self.plan_parts), "next_reached": self.next_reached,
+                "knowledge": copy.deepcopy(self.knowledge), "ruled_out": copy.deepcopy(self.ruled_out),
+                "story": list(self.story), "talked": {str(k): list(v) for k, v in self.talked.items()},
+                "stall_mark": list(self.stall_mark), "stall_since": self.stall_since, "battle_seen": self.battle_seen}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -75,7 +88,11 @@ class AgentState:
                    people_seen={int(k): v for k, v in d.get("people_seen", {}).items()},
                    sign_texts={int(k): v for k, v in d.get("sign_texts", {}).items()}, reading=d.get("reading"),
                    plan_failed_at=d.get("plan_failed_at", 0),
-                   entered_at={int(k): v for k, v in d.get("entered_at", {}).items()})
+                   entered_at={int(k): v for k, v in d.get("entered_at", {}).items()},
+                   plan_parts=d.get("plan_parts", {}), next_reached=d.get("next_reached", 0),
+                   knowledge=d.get("knowledge", []), ruled_out=d.get("ruled_out", []), story=d.get("story", []),
+                   talked={int(k): v for k, v in d.get("talked", {}).items()}, stall_mark=d.get("stall_mark", []),
+                   stall_since=d.get("stall_since", 0), battle_seen=d.get("battle_seen", "none"))
 
 
 def _tuples(v):
@@ -137,3 +154,52 @@ def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) ->
                 state.talk.append(" / ".join(lines))
     state.no_progress = 0 if res.steps or res.map_changes or obs.mode != "overworld" else state.no_progress + 1
     return changed
+
+
+STORY_MAX = 30  # code-written story lines kept (the planner sees the last prompt.STORY_SHOWN)
+
+
+def _story(state: AgentState, text: str) -> None:
+    if text not in state.story:
+        state.story.append(text)
+        del state.story[:-STORY_MAX]
+
+
+def note_changes(state: AgentState, obs: Observation, n: int, party: int | None, party_before: int | None,
+                 pending: dict) -> None:
+    """Before decision `n`: notice what changed since the last one, add story lines (code-written, so they cannot
+    be invented) and planner triggers to `pending`."""
+    if obs.nav.status == "current":
+        if state.battle_seen in ("wild", "trainer") and obs.nav.in_battle == "none":
+            hp = ", ".join(f"{m.name} {m.hp}/{m.max_hp}" for m in obs.party)
+            if state.battle_seen == "trainer":
+                _story(state, f"#{n} a trainer battle ended (party HP: {hp})")
+            pending["battle"] = f"a {state.battle_seen} battle just ended (party HP: {hp})"
+        state.battle_seen = obs.nav.in_battle
+        text = state.places.get(obs.nav.map_id, "")
+        if text.endswith("(outdoors)") and not any(s.endswith(f"reached {text.split(' (')[0]}") for s in state.story):
+            _story(state, f"#{n} reached {text.split(' (')[0]}")
+    if party is not None and party_before is not None and party != party_before:
+        names = ", ".join(m.name for m in obs.party)
+        _story(state, f"#{n} party size {party_before} -> {party}" + (f" ({names})" if names else ""))
+        pending["party"] = f"your party changed: {party_before} -> {party} Pokémon"
+    if obs.party and all(m.hp == 0 for m in obs.party):
+        _story(state, f"#{n} the whole party fainted")
+    mark = [sum(len(m.visited) for m in state.memory.maps.values()), len(state.memory.maps), len(state.heard)]
+    if mark != state.stall_mark:
+        state.stall_mark, state.stall_since = mark, n
+
+
+def note_result(state: AgentState, option, res, obs: Observation, n: int) -> None:
+    """After decision `n`'s action: who was talked to, a sign being read, whether the plan's NEXT was done."""
+    if option.kind == "talk" and res.reason == "dialogue_appeared":
+        if option.arg == "sign":
+            state.reading = [obs.nav.map_id, *option.target]
+        else:
+            done = state.talked.setdefault(obs.nav.map_id, [])
+            if option.arg not in done:
+                done.append(option.arg)
+    key = state.plan_parts.get("next_key")
+    if key and not state.next_reached and [option.kind, option.arg, list(option.target)] == key:
+        if res.reason in ("arrived", "dialogue_appeared") or res.map_changes or (option.kind == "explore" and res.steps):
+            state.next_reached = n

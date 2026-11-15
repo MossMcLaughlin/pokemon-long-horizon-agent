@@ -42,6 +42,7 @@
 
 ## Next task: M07 rest → M08
 - Perception pass (A13, D-033, D-034): Town Map location names + nearby places (planner), people's appearance, `talk` skill, replan on resume. Plus D-035: remembered screens (routes + planner sketch), plan-progress feedback, GO-to-wall refusal, agent.py split. Untested live.
+- Quality brief (`claude/AGENT_QUALITY_TASKS.md`) done 2026-11-15: D-042 two views, D-043 readable plans + event triggers, D-044 evidence / ruled out / game notes / story. Untested live; next live run = model rotation A (baseline) as a new game.
 - Live, after the free quota resets at 00:00 UTC (19:00 EST; 995/1000 used on 2026-11-15 UTC): first a new game (`uv run pokemon-agent run --max-actions 120 --record --verbose`) to compare perception with run 4, then `--resume checkpoints/20261115-080850-end` toward Viridian (Oak's parcel).
 - M08: catch, heal at a Center, nested interruptions. M09 Brock.
 

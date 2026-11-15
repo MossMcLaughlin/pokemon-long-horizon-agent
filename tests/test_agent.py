@@ -105,14 +105,47 @@ def test_describe_includes_arrival_maps_plan_and_events():
 def test_planner_triggers():
     from pokemon_agent import planner
     st = AgentState()
-    assert planner.reason_to_plan(st, 1, False) == "start of run"
-    st.plan, st.plan_at = "x", 1
-    assert planner.reason_to_plan(st, 2, False) is None
-    assert planner.reason_to_plan(st, 2, True) == "arrived on a map for the first time"
-    assert planner.reason_to_plan(st, 1 + planner.PLAN_EVERY, False)
+    assert planner.reason_to_plan(st, 1) == "start of run"
+    st.plan, st.plan_at, st.stall_since = "x", 1, 1
+    assert planner.reason_to_plan(st, 2) is None
+    new_map = {"new_map": "arrived on a map for the first time"}
+    assert planner.reason_to_plan(st, 2, new_map) == "arrived on a map for the first time"
+    assert planner.reason_to_plan(st, 2, new_map | {"replan": "the picker reports: x"}) == "the picker reports: x"
+    assert planner.reason_to_plan(st, 1 + planner.PLAN_EVERY, {}) is not None
     st.no_progress = planner.STUCK_AFTER
-    assert planner.reason_to_plan(st, 3, False) is None  # planned 2 decisions ago
-    assert "without moving" in planner.reason_to_plan(st, 1 + planner.STUCK_AFTER, False)
+    assert planner.reason_to_plan(st, 3) is None  # planned 2 decisions ago
+    assert "without moving" in planner.reason_to_plan(st, 1 + planner.STUCK_AFTER)
+
+
+def test_walking_back_and_forth_counts_as_stalled():
+    from pokemon_agent import planner
+    from pokemon_agent.state import note_changes
+    st = AgentState()
+    st.plan, st.plan_at = "x", 1
+    for n in range(1, 9):  # two cells, walked again and again: nothing new
+        st.memory.map(0).visited |= {(1, 1), (1, 2)}
+        note_changes(st, _overworld(), n, None, None, {})
+        if n == 1 + planner.STALLED_AFTER:
+            assert "nothing new reached for 6 decisions" in planner.reason_to_plan(st, n)
+        elif n < 1 + planner.STALLED_AFTER:
+            assert planner.reason_to_plan(st, n) is None
+
+
+def test_battle_end_and_party_change_trigger_once_and_go_into_the_story():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.rom_profile import Nav, PartyMon
+    from pokemon_agent.state import note_changes
+    st, pending = AgentState(), {}
+    mon = (PartyMon("CHARMANDER", 6, 12, 22, "OK", ()),)
+    battle = Observation((0, 0), 0, "battle", Nav("current", 40, 5, 3, "down", "trainer"), None, party=mon)
+    after = Observation((0, 0), 0, "overworld", Nav("current", 40, 5, 3, "down", "none"), None, party=mon)
+    note_changes(st, battle, 5, 1, 0, pending)
+    assert "party" in pending and st.story == ["#5 party size 0 -> 1 (CHARMANDER)"]
+    note_changes(st, after, 6, 1, 1, pending)
+    assert pending["battle"].startswith("a trainer battle just ended")
+    assert st.story[-1] == "#6 a trainer battle ended (party HP: CHARMANDER 12/22)"
+    note_changes(st, after, 7, 1, 1, pending)
+    assert len(st.story) == 2  # once each
 
 
 def test_door_labels():
@@ -151,7 +184,7 @@ def test_conversation_is_collected_shown_and_triggers_planner():
     assert "Last conversation (decisions 3-4, map 0), every page in order:\nOAK: Hey! Wait! / Don't go out! / It's unsafe!" in text
     assert "#3-4 conversation (2 pages)" in text
     st.plan, st.plan_at = "x", 1
-    assert "conversation just ended" in planner.reason_to_plan(st, 6, False, True)
+    assert "conversation just ended" in planner.reason_to_plan(st, 6, {"talk": "a new conversation just ended"})
     assert AgentState.from_dict(st.to_dict()).last_talk == st.last_talk
 
 
@@ -311,8 +344,9 @@ def test_failed_plan_waits_before_retrying():
     from pokemon_agent import planner
     st = AgentState()
     st.plan, st.plan_at, st.plan_failed_at = "x", 1, 10
-    assert planner.reason_to_plan(st, 11, True) is None  # just failed: wait
-    assert planner.reason_to_plan(st, 10 + planner.RETRY_AFTER, True) == "arrived on a map for the first time"
+    pending = {"new_map": "arrived on a map for the first time"}
+    assert planner.reason_to_plan(st, 11, pending) is None  # just failed: wait
+    assert planner.reason_to_plan(st, 10 + planner.RETRY_AFTER, pending) == "arrived on a map for the first time"
 
 
 def test_scrolled_page_lines_are_kept_once():
@@ -334,3 +368,111 @@ def test_short_labels_and_section_sizes():
     assert explore.short == "explore up" and Option("go", target=(3, 4)).short == "go to x 3, y 4"
     parts = sections(_overworld(), AgentState(), "choose")
     assert sizes(parts) == {name: len(text) for name, text in parts} and "where" in sizes(parts)
+
+
+GOOD_PLAN = """CHECK: no: map 39 is fully seen and Oak is not there
+SITUATION: Outside the rival's house in town.
+OBJECTIVE: Find Prof. Oak
+PLAN: 1) Read the sign at (11,5)
+2) Head north
+NEXT: GO 5 3
+EXPECT: the sign names the building
+RULED OUT: map 39 is Oak's lab
+LEARNED: RED is my rival, he lives in this town
+"""
+
+
+def test_plan_reply_is_parsed_tolerantly():
+    from pokemon_agent import planner
+    p = planner.parse(GOOD_PLAN)
+    assert p["check"].startswith("no:") and p["objective"] == "Find Prof. Oak" and p["next"] == "GO 5 3"
+    assert p["plan"] == "1) Read the sign at (11,5)\n2) Head north" and p["ruled_out"] == ["map 39 is Oak's lab"]
+    assert p["learned"] == ["RED is my rival, he lives in this town"] and p["forget"] == []
+    old = planner.parse("SITUATION: x\nPLAN: 1. y\nNEXT: z")  # an old three-part plan
+    assert (old["situation"], old["next"], old["objective"], old["expect"]) == ("x", "z", "", "")
+    assert planner.parse("just some text")["next"] == ""
+
+
+def test_next_is_checked_like_a_picker_answer():
+    from pokemon_agent import planner
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.screen_map import ScreenMap
+    cells = {(x, y): "#" if y == 2 else "." for x in range(1, 11) for y in range(2, 11)} | {(4, 4): "#", (7, 6): "P"}
+    obs = _overworld()  # a wall along the top screen row: nothing to explore upwards
+    obs = obs.__class__(obs.ref, 0, "overworld", obs.nav, obs.screen, ScreenMap(5, 6, cells, {(7, 6): "girl, facing up"}))
+    opts = legal_options(obs, SpatialMemory())
+    assert planner.next_option("GO 5 3", opts, obs, None)[0] == Option("go", target=(5, 3))
+    assert planner.next_option("TALK 7 6", opts, obs, None)[0].kind == "talk"
+    nope, why = planner.next_option("GO 4 4", opts, obs, None)
+    assert nope is None and "blocked" in why
+    assert planner.next_option("Find the lab", opts, obs, None) == (None, "")
+    assert "not offered" in planner.next_option("EXPLORE up", opts, obs, None)[1]  # nothing unseen up there
+
+
+def test_picker_sees_objective_plan_next_and_done_marker_not_situation():
+    from pokemon_agent import planner
+    from pokemon_agent.prompt import describe
+    st = AgentState()
+    st.plan, st.plan_at, st.decisions = GOOD_PLAN, 3, 5
+    st.plan_parts = planner.parse(GOOD_PLAN) | {"next_key": ["go", "", [5, 3]]}
+    text = describe(_overworld(), st)
+    assert "OBJECTIVE: Find Prof. Oak" in text and "NEXT: GO 5 3" in text and "SITUATION" not in text
+    st.next_reached = 4
+    assert "NEXT: GO 5 3 (done at decision 4: continue with the plan steps)" in describe(_overworld(), st)
+    st.next_reached, st.plan_parts["next_refused"] = 0, "x 4, y 4 is blocked"
+    assert "NEXT: none: the planner's 'GO 5 3' is not possible here (x 4, y 4 is blocked)" in describe(_overworld(), st)
+    assert "SITUATION: Outside" in describe(_overworld(), st, role="plan")  # the planner reads its whole reply
+
+
+def test_notes_and_ruled_out_are_kept_shown_and_forgotten():
+    from pokemon_agent import planner
+    from pokemon_agent.prompt import describe
+    st = AgentState()
+    planner.apply_notes(st, planner.parse(GOOD_PLAN), 7, 0)
+    planner.apply_notes(st, planner.parse(GOOD_PLAN + "LEARNED: Water beats fire\n"), 9, 0)  # repeats are not added
+    assert [k["text"] for k in st.knowledge] == ["RED is my rival, he lives in this town", "Water beats fire"]
+    assert [r["text"] for r in st.ruled_out] == ["map 39 is Oak's lab"]
+    for role in ("choose", "plan"):
+        text = describe(_overworld(), st, role=role)
+        assert "1. RED is my rival, he lives in this town (#7)" in text
+        assert "Already ruled out, do not retry:\n- map 39 is Oak's lab (#7)" in text
+    planner.apply_notes(st, planner.parse("FORGET: 1"), 10, 0)
+    assert [k["text"] for k in st.knowledge] == ["Water beats fire"]
+    assert AgentState.from_dict(st.to_dict()).knowledge == st.knowledge
+
+
+def test_replan_line_is_parsed_and_not_an_answer():
+    from pokemon_agent.options import parse_choice, parse_replan
+    reply = "The plan says GO 3 3 but that is a wall.\nANSWER: 4\nREPLAN: the target cell is a wall"
+    assert parse_replan(reply) == "the target cell is a wall" and parse_choice(reply, 9) == 3
+    assert parse_replan("ANSWER: 2") is None
+
+
+def test_small_room_fully_seen_with_talked_marks_and_door_names_its_sign():
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.prompt import _map_line, describe
+    from pokemon_agent.screen_map import ScreenMap
+    st = AgentState()
+    room = {(x, y): "#" if x in (0, 5) or y in (0, 5) else "." for x in range(6) for y in range(6)}
+    st.memory.note_screen(39, ScreenMap(2, 2, room))
+    st.people_seen[39], st.talked[39] = ["young woman", "red device on a table"], ["young woman"]
+    line = _map_line(st, 39)
+    assert "fully seen" in line and "young woman (talked), red device on a table: nobody and nothing else" in line
+    town = SpatialMemory()
+    town.note_screen(0, ScreenMap(13, 6, {(13, 6): ".", (14, 6): "."}))
+    assert not town.map(0).fully_seen()
+    cells = {(x, y): "." for x in range(9, 19) for y in range(2, 11)} | {(13, 5): "D", (11, 5): "S"}
+    obs = _overworld()
+    obs = obs.__class__(obs.ref, 0, "overworld", obs.nav.__class__("current", 0, 13, 6, "up", "none"), obs.screen,
+                        ScreenMap(13, 6, cells))
+    assert "(13,5) not used yet; sign at (11,5) not read yet: reading it tells you what this is" in describe(obs, st)
+    st.sign_texts[0] = {"11,5": "RED's house"}
+    assert '(13,5) not used yet; sign at (11,5) says "RED\'s house"' in describe(obs, st)
+
+
+def test_old_checkpoint_state_loads_with_empty_new_fields():
+    d = AgentState().to_dict()
+    for k in ("plan_parts", "knowledge", "ruled_out", "story", "talked", "stall_mark", "entered_at", "people_seen"):
+        d.pop(k)
+    st = AgentState.from_dict(d)
+    assert st.knowledge == [] and st.plan_parts == {} and st.story == [] and st.talked == {}

@@ -21,7 +21,9 @@ HISTORY = 6
 EVENTS_SHOWN = 20  # planner view
 TALK_SHOWN_FOR = 12  # decisions the last conversation stays in the prompt
 MAPS_FULL = 8  # planner view: maps shown in full besides the current one (most recently entered); the rest by name
-SHORT_TEXT = 70  # characters of each remembered conversation shown in map lines
+SHORT_TEXT = 70  # characters of each remembered conversation in the picker's map lines
+PLAN_TEXT = 300  # ... and in the planner's
+STORY_SHOWN = 15
 
 
 def system_prompt(goal: str) -> str:
@@ -38,7 +40,8 @@ def system_prompt(goal: str) -> str:
             "Map numbers are arbitrary ids: a new number can be another room of the same building. "
             "Write ONE short sentence (under 30 words) about what you see and what makes progress, then on a new line "
             "ANSWER: followed by an action number, or ANSWER: GO x y. Only if the screen text confirms a lasting "
-            "achievement (something obtained, won or completed), add a last line MILESTONE: and a few words.")
+            "achievement (something obtained, won or completed), add a last line MILESTONE: and a few words. "
+            "If what you see contradicts the plan, or the plan is finished, add a last line REPLAN: and a few words.")
 
 
 def _edges(smap) -> str:
@@ -52,43 +55,57 @@ def _edges(smap) -> str:
 
 
 def _about(state: AgentState, map_id: int) -> str:
-    """What code knows about a map a door leads to: its Town Map name, who was seen and what was heard there."""
+    """What code knows about a map a door leads to: its Town Map name, fully seen or not, who was seen and talked
+    to, and the first thing heard there."""
     facts = [state.places[map_id]] if map_id in state.places else []
+    if state.memory.map(map_id).fully_seen():
+        facts.append("fully seen")
     if state.people_seen.get(map_id):
-        facts.append(f"seen there: {', '.join(state.people_seen[map_id])}")
+        talked = state.talked.get(map_id, [])
+        facts.append("seen there: " + ", ".join(p + " (talked)" * (p in talked) for p in state.people_seen[map_id]))
     if state.heard_on.get(map_id):
         facts.append(f'heard there: "{state.heard_on[map_id][0]}"')
     return f" ({'; '.join(facts)})" if facts else ""
+
+
+def _sign_by(smap, door, read: dict) -> str:
+    """The visible sign nearest a door (within 2 cells), which usually names the building."""
+    near = [c for c in smap.signs() if max(abs(c[0] - door[0]), abs(c[1] - door[1])) <= 2]
+    if not near:
+        return ""
+    c = min(near, key=lambda c: abs(c[0] - door[0]) + abs(c[1] - door[1]))
+    return (f'; sign at ({c[0]},{c[1]}) says "{read[c]}"' if c in read
+            else f"; sign at ({c[0]},{c[1]}) not read yet: reading it tells you what this is")
 
 
 def _signs(state: AgentState, map_id: int) -> dict:
     return {tuple(map(int, k.split(","))): v for k, v in state.sign_texts.get(map_id, {}).items()}
 
 
-def _map_line(state: AgentState, mid: int, full: bool = True) -> str:
-    """One known map: name, visits, exits, and (full) who was seen/talked to, signs read, text heard."""
+def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) -> str:
+    """One known map: name, visits, exits, and (full) whether it is fully seen, who was seen and talked to, signs
+    read, text heard (each conversation cut to `chars`, default SHORT_TEXT)."""
     m = state.memory.map(mid)
     tag = (f" {state.places[mid]}" if mid in state.places else "") + (" (start)" if mid == state.start_map else "")
     if not full:
         return f"map {mid}{tag}: entered {m.arrivals} times"
     exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
-    facts = []
+    facts = ["fully seen"] if m.fully_seen() else []
     if state.people_seen.get(mid):
-        facts.append("seen here: " + ", ".join(state.people_seen[mid]))
+        talked = state.talked.get(mid, [])
+        facts.append("seen here: " + ", ".join(p + " (talked)" * (p in talked) for p in state.people_seen[mid])
+                     + (": nobody and nothing else is here" if m.fully_seen() else ""))
     if state.sign_texts.get(mid):
         facts.append("signs: " + "; ".join(f'({x},{y}) "{t}"' for (x, y), t in sorted(_signs(state, mid).items())))
     if said := state.heard_on.get(mid, []):
-        facts.append("heard here: " + " | ".join(f'"{t[:SHORT_TEXT]}"' for t in said))
+        facts.append("heard here: " + " | ".join(f'"{t[:chars or SHORT_TEXT]}"' for t in said))
     return (f"map {mid}{tag}: {len(m.visited)} cells walked, entered {m.arrivals} times; "
             f"exits: {exits or 'none found yet'}" + "".join(f"; {f}" for f in facts))
 
 
-def maps_summary(state: AgentState, maps=None) -> str:
+def maps_summary(state: AgentState, maps=None, chars: int = 0) -> str:
     """Lines for `maps` (default: every known map) in full; with `maps` given, the rest by name only."""
-    known = list(state.memory.maps)
-    if maps is None:
-        return "\n".join(_map_line(state, mid) for mid in known)
-    return "\n".join(_map_line(state, mid, mid in maps) for mid in known)
+    return "\n".join(_map_line(state, mid, maps is None or mid in maps, chars) for mid in state.memory.maps)
 
 
 # Sections: each takes (obs, state, withheld) and returns text or "". The two views below choose and order them:
@@ -130,9 +147,45 @@ def _arrival(obs, state, withheld) -> str:
 
 
 def _plan(obs, state, withheld) -> str:
+    """Planner view: its previous reply as written (it checks its EXPECT against the facts)."""
     if not (state and state.plan):
         return ""
     return f"Current plan (from the planner, decision {state.plan_at}, {state.decisions - state.plan_at} decisions ago):\n{state.plan}"
+
+
+def _plan_steps(obs, state, withheld) -> str:
+    """Picker view: OBJECTIVE, PLAN and NEXT (with whether NEXT is done), not the planner's SITUATION."""
+    p = state.plan_parts if state else {}
+    if not (p and (p.get("objective") or p.get("plan") or p.get("next"))):
+        return _plan(obs, state, withheld)
+    nxt = p.get("next", "")
+    if state.next_reached:
+        nxt += f" (done at decision {state.next_reached}: continue with the plan steps)"
+    elif p.get("next_refused"):
+        nxt = f"none: the planner's {nxt!r} is not possible here ({p['next_refused']})"
+    lines = [f"Plan (from the planner, decision {state.plan_at}, {state.decisions - state.plan_at} decisions ago):"]
+    lines += [f"OBJECTIVE: {p['objective']}"] * bool(p.get("objective"))
+    lines += [f"PLAN: {p['plan']}"] * bool(p.get("plan")) + [f"NEXT: {nxt}"] * bool(nxt)
+    return "\n".join(lines)
+
+
+def _notes(obs, state, withheld) -> str:
+    if not (state and state.knowledge):
+        return ""
+    return ("Your game notes (lasting knowledge you wrote down as you learned it; numbered):\n"
+            + "\n".join(f"{i}. {k['text']} (#{k['at']})" for i, k in enumerate(state.knowledge, 1)))
+
+
+def _ruled_out(obs, state, withheld) -> str:
+    if not (state and state.ruled_out):
+        return ""
+    return "Already ruled out, do not retry:\n" + "\n".join(f"- {r['text']} (#{r['at']})" for r in state.ruled_out)
+
+
+def _story(obs, state, withheld) -> str:
+    if not (state and state.story):
+        return ""
+    return "Story so far (written by code from what happened):\n" + "\n".join(state.story[-STORY_SHOWN:])
 
 
 def _maps_nearby(obs, state, withheld) -> str:
@@ -150,7 +203,7 @@ def _maps_all(obs, state, withheld) -> str:
     if not (state and state.memory.maps):
         return ""
     recent = sorted(state.memory.maps, key=lambda mid: state.entered_at.get(mid, 0))[-MAPS_FULL:]
-    return "Maps you know:\n" + maps_summary(state, set(recent) | {obs.nav.map_id})
+    return "Maps you know:\n" + maps_summary(state, set(recent) | {obs.nav.map_id}, PLAN_TEXT)
 
 
 def _last_talk(obs, state, withheld) -> str:
@@ -189,7 +242,7 @@ def _screen(obs, state, withheld) -> str:
     back = state.arrived[1] if state and state.arrived and state.arrived[0] == n.map_id else None
     doors = [f"({x},{y}) " + (f"leads to map {used[(x, y)]}" + (" (you came out of it)" if used[(x, y)] == back else "")
                               + _about(state, used[(x, y)]) if (x, y) in used else "not used yet")
-             for x, y in smap.doors() if (x, y) != (n.x, n.y)]
+             + _sign_by(smap, (x, y), read) for x, y in smap.doors() if (x, y) != (n.x, n.y)]
     if doors:
         parts.append("Doors/exits on screen: " + "; ".join(doors))
     return "\n".join(parts)
@@ -217,13 +270,14 @@ def _withheld(obs, state, withheld) -> str:
             + "; ".join(withheld)) if withheld else ""
 
 
-CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("arrival", _arrival),
-                   ("plan", _plan), ("maps", _maps_nearby), ("last_talk", _last_talk), ("talk_now", _talk_now),
-                   ("screen", _screen), ("screen_text", _screen_text), ("history", _history),
-                   ("withheld", _withheld))
-PLAN_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("maps", _maps_all),
-                 ("arrival", _arrival), ("plan", _plan), ("events", _events), ("last_talk", _last_talk),
-                 ("talk_now", _talk_now), ("screen", _screen), ("screen_text", _screen_text), ("history", _history))
+CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("notes", _notes),
+                   ("ruled_out", _ruled_out), ("arrival", _arrival), ("plan", _plan_steps), ("maps", _maps_nearby),
+                   ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
+                   ("screen_text", _screen_text), ("history", _history), ("withheld", _withheld))
+PLAN_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("story", _story), ("notes", _notes),
+                 ("ruled_out", _ruled_out), ("maps", _maps_all), ("arrival", _arrival), ("plan", _plan),
+                 ("events", _events), ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
+                 ("screen_text", _screen_text), ("history", _history))
 
 
 def sections(obs: Observation, state: AgentState | None = None, role: str = "choose",

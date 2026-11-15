@@ -7,46 +7,127 @@ writes the plan the picker sees every turn. The plan is advice: it sends no inpu
 
 from __future__ import annotations
 
+import re
 
-PLAN_EVERY = 8
-STUCK_AFTER = 3
+PLAN_EVERY = 20  # backstop only: plans come from events (see reason_to_plan)
+STUCK_AFTER = 3  # decisions in a row without a step or map change
+STALLED_AFTER = 6  # decisions with no new cell, map or conversation (walking back and forth counts as stalled)
 RETRY_AFTER = 3  # decisions to wait after a failed planner call (a slow or overloaded model) before trying again
-MAX_PLAN_CHARS = 900
+REPLAN_MIN_GAP = 3  # a picker's REPLAN within this many decisions of the last plan is ignored
+MAX_PLAN_CHARS = 1400
+PARTS = ("CHECK", "SITUATION", "OBJECTIVE", "PLAN", "NEXT", "EXPECT", "LEARNED", "FORGET", "RULED OUT")
+LISTS = ("LEARNED", "FORGET", "RULED OUT")  # may appear several times
+NOTES_MAX = 20  # the agent's own game notes (LEARNED)
+RULED_OUT_MAX = 8
 
 
 def system_prompt(goal: str) -> str:
     return (f"You are the planner for an agent playing Pokémon Blue on a Game Boy. Goal: {goal}. "
             "You never press buttons. An action picker reads your plan every turn and chooses moves: it can "
-            "walk straight to a grid cell it sees on screen (GO x y), explore a direction, use known exits, and "
-            "press buttons. Map numbers are arbitrary ids: a new number can be another room of the same "
-            "building. Use what you know about how Pokémon Blue is played, but trust the facts below about "
-            "where you are. Your previous plan is your own earlier guess and may be wrong: check it against the "
-            "facts written by code (the Town Map location, who was seen in each building, what signs and people "
-            "said) and correct it when they disagree. Reply with exactly three parts:\n"
-            "SITUATION: one or two sentences on where the player is and what has happened so far.\n"
-            "PLAN: one to three short numbered steps toward the goal.\n"
-            "NEXT: the single immediate target for the picker, as concrete as possible (a direction, a known "
-            "exit, or grid x y of something seen).\n"
-            "Trust the Screen grid and the code-written facts over guesses. Stay under 120 words.")
+            "walk straight to a cell (GO x y), talk to a person or read a sign (TALK x y), explore a direction, "
+            "use known exits, and press buttons. Map numbers are arbitrary ids: a new number can be another room "
+            "of the same building. Use what you know about how Pokémon Blue is played, but trust the facts below "
+            "about where you are. Your previous plan is your own earlier guess and may be wrong: check it against "
+            "the facts written by code (the Town Map location, who was seen and talked to in each building, what "
+            "signs and people said, whether a map is fully seen) and correct it when they disagree. "
+            "Reply in this order:\n"
+            "CHECK: yes / no / unknown: did your previous EXPECT happen? Name the fact that shows it.\n"
+            "SITUATION: one or two sentences on where the player is and what has happened.\n"
+            "OBJECTIVE: one line, the aim for the next stretch of play. Repeat it unchanged unless it was achieved "
+            "or disproved.\n"
+            "PLAN: one to three short numbered steps.\n"
+            "NEXT: one of GO x y | TALK x y | EXPLORE up/down/left/right | EXIT x y, or a short sentence if none "
+            "fits.\n"
+            "EXPECT: one line: what should be seen or happen if this plan is right.\n"
+            "Optional lines after those: RULED OUT: <up to 12 words> when CHECK is no or a guess was disproved (it "
+            "is kept and shown as 'do not retry'); LEARNED: <up to 20 words> for lasting game knowledge you just "
+            "learned from what people said or what happened (who someone is, how something works, a battle "
+            "lesson); FORGET: <note number> to drop one of your game notes that turned out wrong. "
+            "Trust the Screen grid and the code-written facts over guesses. Stay under 200 words.")
 
 
-def reason_to_plan(state, n: int, map_changed: bool, talked: bool = False, resumed: bool = False) -> str | None:
-    """Why the planner should run before decision `n`, or None."""
+def reason_to_plan(state, n: int, pending: dict | None = None, resumed: bool = False) -> str | None:
+    """Why the planner should run before decision `n`, or None. `pending` holds events seen since the last plan
+    (kind -> reason text: replan, talk, battle, party, new_map), in that priority order."""
+    pending = pending or {}
     if state.plan_failed_at and n - state.plan_failed_at < RETRY_AFTER:
         return None
     if not state.plan:
         return "start of run"
     if resumed:
         return "the run was resumed from a checkpoint (check the old plan against the facts)"
-    if talked:
-        return "a new conversation just ended (read it: it may change the plan)"
-    if map_changed:
-        return "arrived on a map for the first time"
+    for kind in ("replan", "talk", "battle", "party", "new_map"):
+        if kind in pending:
+            return pending[kind]
+    if n - state.stall_since >= STALLED_AFTER and n - state.plan_at >= STALLED_AFTER:
+        return f"nothing new reached for {n - state.stall_since} decisions (no new cell, map or conversation)"
+    if state.no_progress >= STUCK_AFTER and n - state.plan_at >= STUCK_AFTER:
+        return f"{state.no_progress} decisions in a row without moving"
     if n - state.plan_at >= PLAN_EVERY:
         return f"{PLAN_EVERY} decisions since the last plan"
-    if state.no_progress >= STUCK_AFTER and n - state.plan_at >= STUCK_AFTER:  # at most once per STUCK_AFTER
-        return f"{state.no_progress} decisions in a row without moving"
     return None
+
+
+def parse(reply: str) -> dict:
+    """The reply's parts by name (lower case keys, e.g. "ruled_out"); LEARNED/FORGET/RULED OUT as lists.
+    Tolerant: a missing part is "" (or []), lines before any part are ignored, PLAN keeps its step lines."""
+    out = {k.lower().replace(" ", "_"): [] if k in LISTS else "" for k in PARTS}
+    key = None
+    pattern = re.compile(r"^\s*\**\s*(" + "|".join(PARTS) + r")\s*\**\s*:\s*(.*)$", re.IGNORECASE)
+    for line in (reply or "").splitlines():
+        m = pattern.match(line)
+        if m:
+            key = m.group(1).upper()
+            name = key.lower().replace(" ", "_")
+            if key in LISTS:
+                out[name].append(m.group(2).strip())
+            else:
+                out[name] = m.group(2).strip()
+        elif key and key not in LISTS and line.strip():
+            name = key.lower().replace(" ", "_")
+            out[name] = (out[name] + "\n" + line.strip()).strip()
+    return out
+
+
+NEXT_COMMAND = re.compile(r"^(GO|TALK|EXIT)\D*(\d+)\D+(\d+)|^EXPLORE\s+(up|down|left|right)\b", re.IGNORECASE)
+
+
+def next_option(next_text: str, options: list, obs, memory):
+    """(Option, "") when NEXT is a command the picker could carry out here, (None, why) when it is refused,
+    (None, "") when NEXT is a plain sentence. Uses the same checks as the picker's own answers."""
+    from pokemon_agent.options import resolve
+
+    m = NEXT_COMMAND.match((next_text or "").strip())
+    if not m:
+        return None, ""
+    if m.group(4):
+        found = [o for o in options if o.kind == "explore" and o.arg == m.group(4).lower()]
+        return (found[0], "") if found else (None, f"explore {m.group(4).lower()} is not offered here "
+                                                     "(nothing new to see that way)")
+    verb, cell = m.group(1).upper(), (int(m.group(2)), int(m.group(3)))
+    if verb == "EXIT":
+        found = [o for o in options if o.kind == "warp" and tuple(o.target[:2]) == cell]
+        if found:
+            return found[0], ""
+        verb = "GO"  # an exit not used yet: walking onto it is the same as GO
+    return resolve(f"ANSWER: {verb} {cell[0]} {cell[1]}", options, obs, memory)
+
+
+def apply_notes(state, parts: dict, n: int, map_id) -> None:
+    """Keep the planner's lasting notes: LEARNED (game notes, numbered for FORGET) and RULED OUT lines."""
+    for k in sorted({int(x) for f in parts["forget"] for x in re.findall(r"\d+", f)}, reverse=True):
+        if 1 <= k <= len(state.knowledge):
+            del state.knowledge[k - 1]
+    for text in parts["learned"]:
+        text = " ".join(text.split()[:20])
+        if text and all(text.lower() != k["text"].lower() for k in state.knowledge):
+            state.knowledge.append({"text": text, "at": n, "map": map_id})
+    del state.knowledge[:-NOTES_MAX]
+    for text in parts["ruled_out"]:
+        text = " ".join(text.split()[:12])
+        if text and all(text.lower() != r["text"].lower() for r in state.ruled_out):
+            state.ruled_out.append({"text": text, "at": n})
+    del state.ruled_out[:-RULED_OUT_MAX]
 
 
 NEARBY_RADIUS = 4  # Town Map grid cells

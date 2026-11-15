@@ -15,12 +15,13 @@ from pokemon_agent import planner
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.milestones import note_milestone, verify_pending
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
-from pokemon_agent.options import REPEAT_LIMIT, Option, pick_key, execute, legal_options, parse_milestone, resolve
+from pokemon_agent.options import (REPEAT_LIMIT, Option, execute, legal_options, parse_milestone, parse_replan,
+                                   pick_key, resolve)
 from pokemon_agent.prompt import build_messages, grid_image, sections, sizes
 from pokemon_agent.rom_profile import location, place_text, read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
-from pokemon_agent.state import AgentState, end_talk, journal, note_screen
+from pokemon_agent.state import AgentState, end_talk, journal, note_changes, note_result, note_screen
 
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
@@ -57,7 +58,7 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
 
 
 def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, n: int, reason: str,
-              observers=(), image=None, rom_path=None) -> bool:
+              observers=(), image=None, rom_path=None, options=()) -> bool:
     """Ask the `plan` role for SITUATION / PLAN / NEXT; keep the previous plan if it fails.
     With the ROM's path, the planner also gets the Town Map places near the current one (A13)."""
     here = (obs.nav.x, obs.nav.y) if obs.nav.status == "current" else None
@@ -83,6 +84,15 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
     log.event("model_call", reply=reply[:800], trigger=reason, sections=sizes(parts), **usage.__dict__)
     if reply.strip():
         state.plan, state.plan_at, state.plan_mark = planner.clean(reply), n, planner.progress_mark(state)
+        parts = planner.parse(reply)
+        planner.apply_notes(state, parts, n, obs.nav.map_id)
+        nxt, why_not = planner.next_option(parts["next"], list(options), obs, state.memory)
+        if nxt is not None:
+            parts["next_key"] = [nxt.kind, nxt.arg, list(nxt.target)]
+        elif why_not:
+            parts["next_refused"] = why_not
+            log.event("plan_next_refused", next=parts["next"], why=why_not)
+        state.plan_parts, state.next_reached = parts, 0
         for ob in observers:
             ob.planned(n, reason, state.plan)
     return True
@@ -104,7 +114,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     party_seen = read_party_count(runner)
     verify_pending(runner, log, state, state.decisions + 1, on_checkpoint)  # e.g. resumed right after a claim
     model_errors = 0
-    map_changed = talked = False
+    pending: dict = {}  # planner triggers seen since the last plan (planner.reason_to_plan)
     first = state.decisions + 1
     for n in range(first, state.decisions + max_actions + 1):
         obs = observe(runner)
@@ -113,12 +123,14 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             if mid not in state.places and (text := place_text(location(runner.rom_path, mid), mid)):
                 state.places[mid] = text
         party = read_party_count(runner)
-        if party != party_seen:  # for evaluation (did the agent notice?); not shown to the model
+        note_changes(state, obs, n, party, party_seen, pending)
+        if party != party_seen:
             log.event("party_count_changed", before=party_seen, after=party, decision=n)
             party_seen = party
             verify_pending(runner, log, state, n, on_checkpoint)  # between actions: a safe boundary
         if obs.mode not in ("dialogue", "choice", "transition") and end_talk(state, n - 1, obs.nav.map_id):
-            talked = talked or state.last_talk["times"] == 1  # a repeat says nothing new: no replan
+            if state.last_talk["times"] == 1:  # a repeat says nothing new: no replan
+                pending["talk"] = "a new conversation just ended (read it: it may change the plan)"
         spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
         all_options = legal_options(obs, memory, state.start_map)
         options = all_options
@@ -129,11 +141,10 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             log.count("options_withheld", len(withheld))
         try:
             image = grid_image(runner, obs, state)
-            why = (planner.reason_to_plan(state, n, map_changed, talked, resumed=n == first and state.plan != "")
+            why = (planner.reason_to_plan(state, n, pending, resumed=n == first and state.plan != "")
                    if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
-            if why:
-                if make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path):
-                    map_changed = talked = False  # on failure the reason stays, for the retry
+            if why and make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path, all_options):
+                pending.clear()  # on failure the reasons stay, for the retry
             option, reply = (choose(models, log, obs, options, state, n, observers, withheld, image)
                              if len(options) > 1 else (options[0], ""))
             model_errors = 0
@@ -150,6 +161,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         claim = parse_milestone(reply)
         if claim:  # before any input: this is a safe boundary for the checkpoint
             note_milestone(runner, log, state, obs, claim, n, on_checkpoint)
+        if (report := parse_replan(reply)) and n - state.plan_at >= planner.REPLAN_MIN_GAP:
+            pending["replan"] = f"the action picker reports (its view, not a fact): {report}"
         if option is None:
             log.count("recoveries")
             option = Option("wait")
@@ -157,8 +170,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         picks[pick_key(spot, option)] += 1
         state.decisions = n
         res = execute(runner, option, obs.ref[0], memory)
-        if option.kind == "talk" and option.arg == "sign" and res.reason == "dialogue_appeared":
-            state.reading = [obs.nav.map_id, *option.target]
+        note_result(state, option, res, obs, n)
         log.count("actions_attempted")
         log.count("frames", res.frames)
         log.count("steps_confirmed", res.steps)
@@ -170,7 +182,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         history.append(f"#{n} {option.short} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else "")
                        + (f" [{res.pages[0]}]" if res.pages else ""))
         if journal(state, obs, observe(runner).nav, n, res) and memory.map(state.arrived[0]).arrivals <= 1:
-            map_changed = True  # first visit: plan for it; revisits wait for the regular triggers
+            pending["new_map"] = "arrived on a map for the first time"  # revisits wait for the other triggers
         for ob in observers:
             ob.outcome(n, option.label, history[-1].split(" -> ", 1)[1], dict(log.counters))
         del state.events[:-50]  # the journal and the action history keep their last 50 entries

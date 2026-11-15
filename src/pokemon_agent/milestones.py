@@ -32,6 +32,8 @@ def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observat
     state.milestones.append(rec)
     state.events.append(f"#{n} claimed milestone \"{text}\": {status}")
     log.count("milestones_confirmed" if status == "confirmed" else "milestones_pending")
+    if status == "confirmed":
+        state.story.append(f"#{n} milestone: {text}")
     if on_checkpoint is not None:
         try:
             rec = rec | {"checkpoint": str(on_checkpoint(f"m{len(state.milestones):02d}"))}
@@ -58,6 +60,7 @@ def verify_pending(runner: Runner, log: RunLog, state: AgentState, n: int, on_ch
     state.party_verified = party
     state.milestones.append(rec)
     state.events.append(f"#{n} milestone \"{claim['text']}\" confirmed (party grew)")
+    state.story.append(f"#{n} milestone: {claim['text']}")
     log.count("milestones_confirmed")
     if on_checkpoint is not None:
         try:

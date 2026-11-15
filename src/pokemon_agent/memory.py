@@ -42,6 +42,11 @@ class MapMemory:
             if self.edges.get(back) == cell:
                 yield d, (x + dx, y + dy)
 
+    def fully_seen(self) -> bool:
+        """Every remembered walkable cell has all its neighbours seen: nothing on this map is left to look at."""
+        return bool(self.seen) and all((c[0] + dx, c[1] + dy) in self.seen
+                                       for c, ch in self.seen.items() if ch == "." for dx, dy in DELTAS.values())
+
     def tried(self, x: int, y: int, d: str) -> bool:
         """Known either way: moved, warped or failed from here, or arrived here from that side."""
         key = (x, y, d)
