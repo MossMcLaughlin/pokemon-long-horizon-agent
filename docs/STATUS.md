@@ -1,7 +1,7 @@
 # Status
 
 **Current milestone:** M06 broad goal (M05 complete)
-**Next task:** M06c (in progress) + M07 battle work started
+**Next task:** M07 (rest) — M06 GATE-STARTER passed 2026-11-15
 **Last updated:** 2026-11-14 (decision-quality work, A11, M07 battle screens)
 
 ## Done
@@ -37,9 +37,12 @@
 - A11 (owner-approved): on-screen walkability, door positions, people (sprites) → `screen_map.py`, cross-checked against PyBoy collision.
 - M07 started: own-party reader + move names (ROM text), battle text as dialogue, 2-column battle menu, move list, enemy HP bar %; ROM test drives the real rival battle turn.
 
-## Next task: M06c Live GATE-STARTER run (AUTONOMOUS-NEW, main goal only) — IN PROGRESS
-`uv run pokemon-agent run --max-actions 100 --max-calls 200 --record --verbose`; resume with `--resume checkpoints/<run_id>-end`. Full-game runs so far (`docs/RUN_LOG.md`): agent explores town but has not yet walked north into the grass that starts the story. Free quota is 1,000/day.
-Then M07 rest: wild battles interrupting navigation (R11), NPC interaction skill; M08 catch/heal; M09 Brock.
+- **M06c GATE-STARTER passed (2026-11-15)**: main goal only, own play — Oak triggered at the town's north edge, fire Pokémon chosen, no nickname (`runs/20261114-235206`, decision 95); claim confirmed (party 0→1) with milestone checkpoint `checkpoints/20261115-000213-m02`. Then **won the rival battle** live (`runs/20261115-000213`).
+- M07 so far: party reader, battle text/menus/move list, enemy HP bar, level-up page (D-028, D-031); **R11 passes** (wild battle interrupts go_to on Route 1, RUN, route resumes).
+
+## Next task: M07 rest → M08
+- Live: continue from `checkpoints/20261115-000650-end` (`--resume`) once the free quota resets; watch Route 1 → Viridian (Oak's parcel).
+- M08: catch, heal at a Center, nested interruptions. M09 Brock.
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:

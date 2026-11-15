@@ -212,3 +212,77 @@ def test_rival_battle_to_the_end_with_scratch(yes_no_state):
                 r.wait(10, epoch=r.epoch)
         assert fought and observe(r).nav.in_battle == "none" and observe(r).mode == "overworld"
         assert read_party(r)[0].level >= 6
+
+
+def _play_rival_battle(r):
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.navigation import go_to
+
+    select_visible_option(r, "YES", epoch=r.epoch)
+    advance_until_not_dialogue(r)
+    select_visible_option(r, "NO", epoch=r.epoch)
+    fought = False
+    for _ in range(400):
+        o = observe(r)
+        if fought and o.nav.in_battle == "none" and o.mode == "overworld":
+            return
+        if o.mode == "menu":
+            fought = True
+            opts = o.screen.menus[-1].options
+            select_visible_option(r, "FIGHT" if "FIGHT" in opts else "SCRATCH", epoch=r.epoch)
+        elif o.mode == "dialogue":
+            advance_one_page(r, epoch=r.epoch)
+        elif o.mode == "overworld" and not fought:
+            go_to(r, SpatialMemory(), (o.nav.x, o.nav.y + 4))
+        else:
+            r.wait(10, epoch=r.epoch)
+    raise AssertionError("rival battle did not finish")
+
+
+def test_r11_wild_battle_interrupts_navigation_and_route_resumes(yes_no_state):
+    """R11: walking north through Route 1 grass, a wild battle interrupts go_to (battle_started);
+    after RUN the same go_to call continues from where it stopped."""
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.navigation import go_to
+
+    with Runner.open(ROM) as r:
+        r.load_state(yes_no_state)
+        _play_rival_battle(r)
+        mem, interrupted = SpatialMemory(), None
+        for _ in range(60):
+            o = observe(r)
+            if o.mode == "dialogue":
+                advance_one_page(r, epoch=r.epoch)
+                continue
+            if o.mode != "overworld":
+                r.wait(10, epoch=r.epoch)
+                continue
+            n = o.nav
+            if n.map_id == 40:
+                doors = o.screen_map.doors()
+                go_to(r, mem, doors[0] if doors else (n.x, n.y + 6))
+            elif n.map_id == 0:
+                go_to(r, mem, (10, -1))
+            else:
+                goal = (n.x, n.y - 8)
+                res = go_to(r, mem, goal)
+                if res.reason == "battle_started":
+                    interrupted = (n.map_id, goal, observe(r).nav)
+                    break
+        assert interrupted, "no wild battle in the grass"
+        map_id, goal, at = interrupted
+        assert at.in_battle == "wild"
+        for _ in range(60):  # leave the battle with RUN
+            o = observe(r)
+            if o.nav.in_battle == "none" and o.mode == "overworld":
+                break
+            if o.mode == "menu" and "RUN" in o.screen.menus[-1].options:
+                select_visible_option(r, "RUN", epoch=r.epoch)
+            elif o.mode == "dialogue":
+                advance_one_page(r, epoch=r.epoch)
+            else:
+                r.wait(10, epoch=r.epoch)
+        back = observe(r).nav
+        assert (back.map_id, back.x, back.y) == (map_id, at.x, at.y)  # same cell after the battle
+        res = go_to(r, mem, goal)  # the route resumes
+        assert res.steps > 0 and res.reason in ("arrived", "battle_started", "no_way_closer_found", "max_steps")
