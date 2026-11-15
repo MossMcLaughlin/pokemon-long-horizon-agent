@@ -43,3 +43,4 @@ Summaries: `uv run python -m pokemon_agent.tools.summarize_run runs/<id>`.
 | `runs/20261114-232902` | screen-map explore (D-026) | 109 | 7,675 | 106 | 38, 37, 0, 39 | 12× fewer steps; talked to the same NPC 5×, never north of y 5 → D-029 |
 | `runs/20261114-233917` | + reach notes, repeated talks (D-029) | 493 | 18,870 | 112 | 38, 37, 0, 40, 39 | reached y 2 (north edge); vision planner hallucinated "Route 1 / Viridian" |
 | `runs/20261114-235206` | + text-only ultra planner (D-030) | 138 | 9,983 | 79 | 38, 37, 0, 40 | **starter obtained at decision 95** by own play (Oak trigger at y 1 → lab → fire Pokémon → no nickname); claim at #92 pending → late verification added |
+| `runs/20261115-000213` | resume of run 4 (`--resume …235206-end`) | 3 | 5,084 | 29 | 40 | **GATE-STARTER confirmed** at start (claim #92, party 0→1; checkpoint `…000213-m02`); **won the rival battle** (FIGHT/SCRATCH ×6, CHARMANDER → L6); then stuck on the level-up stats page → D-031 |

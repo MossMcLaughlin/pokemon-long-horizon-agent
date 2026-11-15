@@ -331,8 +331,8 @@ def classify_mode(screen: ScreenRead, frame: np.ndarray | None = None, in_battle
         return "choice"
     if menus:
         return "menu"
-    if dialogue is not None and len(boxes) == 1:
-        return "dialogue"
+    if dialogue is not None and not any(b.is_menu for b in boxes):
+        return "dialogue"  # a text page, possibly beside info panels (e.g. level-up stats)
     if not boxes and not screen.free_text:
         return "overworld"
     return "unknown"

@@ -150,3 +150,7 @@ Why: full-game run `runs/20261114-232902` (new explore: 109 steps / 7,675 frames
 ## D-030 2026-11-14 Planner = text-only ultra; late verification of milestone claims
 What: (1) `plan` role back to nemotron-3-ultra without the image: the vision planner (super-vl) invented place names and room types from screenshots; the text prompt now carries the Screen grid. Place names only when on-screen text said them. (2) A `pending_review` claim made ≤ 10 decisions before an observed party increase is confirmed at that moment (`verified_by` says how many decisions after the claim), with its milestone checkpoint; also checked once at episode start (resume).
 Why: full-game run 4 (`runs/20261114-235206`) obtained the starter by its own play at decision 95 (Oak triggered at the north edge, chose the fire Pokémon, declined a nickname) but had claimed the milestone at the YES prompt (decision 92), 3 decisions before the party grew.
+
+## D-031 2026-11-15 A text page beside info panels is dialogue
+What: `classify_mode` returns `dialogue` when a dialogue box is shown and no box has a cursor, even if other boxes are present (was: only when it is the sole box). The level-up stats panel next to "CHARMANDER grew to level 6!" waits for A with no ▼; `advance_one_page` handles it via the no-▼ stable-screen rule (D-011).
+Why: resumed live run `runs/20261115-000213` won the rival battle, then waited 37 times on that screen (classified as box-less battle → only `wait`). ROM test now plays the whole rival battle to the overworld.

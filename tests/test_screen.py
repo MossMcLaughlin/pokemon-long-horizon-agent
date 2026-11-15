@@ -160,3 +160,10 @@ def test_hp_bars_read_from_tiles():
     t = bytearray([0x7F] * 360)
     t[2 * 20 + 3: 2 * 20 + 10] = bytes([0x62, 0x6B, 0x6B, 0x6B, 0x65, 0x63, 0x63])  # 8+8+8+2 px of 48
     assert decode(bytes(t)).hp_bars == ((2, 54),)
+
+
+def test_dialogue_beside_info_panel_is_dialogue():
+    from pokemon_agent.screen import ScreenRead
+    page = decode(dialogue("grew to level 6!").tiles())
+    panel = page.boxes[0].__class__(2, 9, 11, 19, "", (), None, None, False, False)
+    assert classify_mode(ScreenRead(page.boxes + (panel,), ()), in_battle="trainer") == "dialogue"

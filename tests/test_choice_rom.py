@@ -7,7 +7,7 @@ import pytest
 from pokemon_agent.controller import advance_one_page, select_visible_option
 from pokemon_agent.environment import observe
 from pokemon_agent.fixtures.setup_newgame import setup_newgame
-from pokemon_agent.rom_profile import read_party_count
+from pokemon_agent.rom_profile import read_party, read_party_count
 from pokemon_agent.runner import Runner
 from routes import LAB_TO_CHARMANDER, MOM_TO_GRASS, TO_MOM, advance_until_not_dialogue, run_cutscene, walk, wait_mode
 
@@ -182,3 +182,33 @@ def test_rival_battle_menu_fight_and_move_selection(yes_no_state, tmp_path):
         assert select_visible_option(r, "GROWL", epoch=r.epoch).inputs == ("down", "a")
         res = advance_one_page(r, epoch=r.epoch)
         assert res.text_pages and "GROWL" in " ".join(res.text_pages[0].lines)
+
+
+def test_rival_battle_to_the_end_with_scratch(yes_no_state):
+    """Whole rival battle with FIGHT/SCRATCH: every text page (including the level-up stats page
+    beside its panel, which has no prompt arrow) advances, and the game returns to the overworld."""
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.navigation import go_to
+
+    with Runner.open(ROM) as r:
+        r.load_state(yes_no_state)
+        select_visible_option(r, "YES", epoch=r.epoch)
+        advance_until_not_dialogue(r)
+        select_visible_option(r, "NO", epoch=r.epoch)
+        fought = False
+        for _ in range(400):
+            o = observe(r)
+            if fought and o.nav.in_battle == "none" and o.mode == "overworld":
+                break
+            if o.mode == "menu":
+                fought = True
+                opts = o.screen.menus[-1].options
+                select_visible_option(r, "FIGHT" if "FIGHT" in opts else "SCRATCH", epoch=r.epoch)
+            elif o.mode == "dialogue":
+                advance_one_page(r, epoch=r.epoch)
+            elif o.mode == "overworld" and not fought:
+                go_to(r, SpatialMemory(), (o.nav.x, o.nav.y + 4))
+            else:
+                r.wait(10, epoch=r.epoch)
+        assert fought and observe(r).nav.in_battle == "none" and observe(r).mode == "overworld"
+        assert read_party(r)[0].level >= 6
