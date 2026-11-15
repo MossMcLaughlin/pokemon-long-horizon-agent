@@ -35,7 +35,7 @@ model = "inclusionai/ling-3.2-flash:free"   # M05 comparison 2026-11-14: reached
 # gemma-4 :free returned 429 on every probe call (2026-11-14); these vision models answered
 fallback = ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
 vision = true       # attach the current screenshot (allowed by A2)
-max_tokens = 150    # one short reason sentence + "ANSWER: n" or "ANSWER: GO x y"
+max_tokens = 200    # one short reason sentence + "ANSWER: n" or "ANSWER: GO x y" (150 cut some replies off)
 # Reasoning off: with it on, nemotron reasoned past 2000 tokens on a 210-token prompt and
 # returned no answer (M05 attempt 1). Off + a one-sentence visible reason instead (attempt 3 lesson).
 extra = { reasoning = { enabled = false } }

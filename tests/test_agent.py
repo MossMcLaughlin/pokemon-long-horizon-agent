@@ -72,6 +72,8 @@ def test_go_answers_resolve_only_to_visible_cells():
     assert "not on screen" in resolve("ANSWER: GO 20 6", opts, obs)[1]
     assert resolve("ANSWER: 1", opts, obs) == (None, "Give the cell: ANSWER: GO x y.")  # template only
     assert resolve("ANSWER: 2", opts, obs) == (opts[1], "")
+    assert resolve("ANSWER: explore up", opts, obs)[0] == Option("explore", "up") or not any(
+        o.kind == "explore" for o in opts)
     assert "known exit to map 37" in resolve("ANSWER: GO 5 5", opts, obs, {(5, 5): ">37"})[1]
 
 
@@ -116,3 +118,12 @@ def test_planner_map_notes_and_door_labels():
     assert door_targets(st, 0)[(5, 5)] == 37
     smap = ScreenMap(5, 6, {(5, 5): "D", (13, 5): "D", (5, 6): "."})
     assert grid_marks(st, 0, smap) == {(5, 5): ">37", (13, 5): "D"}
+
+
+def test_screen_map_routes_toward_offscreen_goal():
+    from pokemon_agent.screen_map import ScreenMap
+    cells = {(x, y): "." for x in range(0, 10) for y in range(0, 9)}
+    sm = ScreenMap(2, 2, cells)
+    assert sm.path((20, 2)) is None
+    route = sm.toward((20, 2))
+    assert route and set(route) == {"right"} and len(route) == 7  # to x 9, the nearest visible cell

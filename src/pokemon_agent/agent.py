@@ -46,7 +46,7 @@ def system_prompt(goal: str) -> str:
             "answer GO x y with its cell. Going onto a door/exit (D) takes you to another map. "
             "Use explore only when nothing useful is visible. "
             "Map numbers are arbitrary ids: a new number can be another room of the same building. "
-            "Write one short sentence about what you see and what makes progress, then on a new line "
+            "Write ONE short sentence (under 30 words) about what you see and what makes progress, then on a new line "
             "ANSWER: followed by an action number, or ANSWER: GO x y. Only if the screen text confirms a lasting "
             "achievement (something obtained, won or completed), add a last line MILESTONE: and a few words.")
 
@@ -297,6 +297,10 @@ def resolve(reply: str, options: list[Option], obs: Observation, marks: dict | N
                           "back, otherwise another target.")
         return Option("go", target=go), ""
     idx = parse_choice(reply, len(options))
+    if idx is None:  # some models name the action instead of its number
+        m = re.search(r"ANSWER:\s*(.+)", reply or "", re.IGNORECASE)
+        named = [i for i, o in enumerate(options) if m and m.group(1).strip().lower().startswith(o.label.split(" (")[0].lower())]
+        idx = named[0] if len(named) == 1 else None
     if idx is None:
         return None, "No valid ANSWER found."
     if options[idx].kind == "go" and not options[idx].target:

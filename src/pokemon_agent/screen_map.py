@@ -46,6 +46,20 @@ class ScreenMap:
                     queue.append(n)
         return None
 
+    def toward(self, goal) -> list[str] | None:
+        """Route to the reachable visible cell nearest to `goal` (when the goal itself has no visible
+        route, e.g. the way in is off screen); None if no reachable cell is nearer than here."""
+        here_d = abs(self.x - goal[0]) + abs(self.y - goal[1])
+        best = None
+        for c in self.cells:
+            if self.walkable(c) and c != (self.x, self.y):
+                d = abs(c[0] - goal[0]) + abs(c[1] - goal[1])
+                if d < here_d and (best is None or d < best[0]):
+                    route = self.path(c)
+                    if route:
+                        best = (d, route)
+        return best[1] if best else None
+
     def people(self) -> list[tuple[int, int]]:
         return sorted(c for c, ch in self.cells.items() if ch == "P")
 
