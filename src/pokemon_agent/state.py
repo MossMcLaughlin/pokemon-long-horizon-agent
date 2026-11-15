@@ -41,7 +41,8 @@ class AgentState:
     heard: dict = field(default_factory=dict)  # conversation text -> times heard
     last_talk: dict | None = None  # {"from": n, "to": n, "map": id, "text": all pages} of the last finished one
     heard_on: dict = field(default_factory=dict)  # map id -> first words of distinct conversations there
-    places: dict = field(default_factory=dict)  # map id -> Town Map location text (A12)
+    places: dict = field(default_factory=dict)  # map id -> Town Map location text (A13)
+    plan_mark: dict = field(default_factory=dict)  # planner.progress_mark when the current plan was made
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -52,7 +53,7 @@ class AgentState:
                 "no_progress": self.no_progress, "map_notes": {str(k): v for k, v in self.map_notes.items()},
                 "talk": list(self.talk), "talk_from": self.talk_from, "last_talk": copy.deepcopy(self.last_talk),
                 "heard": dict(self.heard), "heard_on": {str(k): list(v) for k, v in self.heard_on.items()},
-                "places": {str(k): v for k, v in self.places.items()}}
+                "places": {str(k): v for k, v in self.places.items()}, "plan_mark": copy.deepcopy(self.plan_mark)}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -65,7 +66,7 @@ class AgentState:
                    map_notes={int(k): v for k, v in d.get("map_notes", {}).items()}, talk=d.get("talk", []),
                    talk_from=d.get("talk_from", 0), heard=d.get("heard", {}), last_talk=d.get("last_talk"),
                    heard_on={int(k): v for k, v in d.get("heard_on", {}).items()},
-                   places={int(k): v for k, v in d.get("places", {}).items()})
+                   places={int(k): v for k, v in d.get("places", {}).items()}, plan_mark=d.get("plan_mark", {}))
 
 
 def _tuples(v):

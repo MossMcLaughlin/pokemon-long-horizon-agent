@@ -56,7 +56,7 @@ NEARBY_MAX = 8
 
 
 def nearby_places(rom_path, place) -> str:
-    """Outdoor places near `place` on the Town Map, nearest first: what a player sees on the map (A12).
+    """Outdoor places near `place` on the Town Map, nearest first: what a player sees on the map (A13).
     Positions only; the map says nothing about which way is open or what must happen first."""
     if rom_path is None or place is None:
         return ""
@@ -74,10 +74,36 @@ def nearby_places(rom_path, place) -> str:
     return (f"Town Map around {place.name} (grid squares): " + "; ".join(rows[:NEARBY_MAX])) if rows else ""
 
 
-def user_message(context: str, state, reason: str, nearby: str = "") -> str:
+def progress_mark(state) -> dict:
+    """What has been reached so far: compared at the next plan to say whether the plan is working."""
+    return {"cells": sum(len(m.visited) for m in state.memory.maps.values()),
+            "maps": sorted(state.memory.maps), "talks": len(state.heard), "decision": state.decisions}
+
+
+def progress_since(state) -> str:
+    """Code-written: what the previous plan achieved (new cells walked, new maps, new conversations)."""
+    was = state.plan_mark
+    if not state.plan or not was:
+        return ""
+    now = progress_mark(state)
+    new_maps = [m for m in now["maps"] if m not in was["maps"]]
+    gains = [f"{now['cells'] - was['cells']} new cells walked",
+             f"new maps entered: {', '.join(map(str, new_maps))}" if new_maps else "no new map",
+             f"{now['talks'] - was['talks']} new conversations"]
+    stalled = now["cells"] == was["cells"] and not new_maps and now["talks"] == was["talks"]
+    return (f"Since your previous plan ({now['decision'] - was['decision']} decisions ago): {'; '.join(gains)}."
+            + (" Nothing new was reached: that plan is not working, so change it." if stalled else ""))
+
+
+def user_message(context: str, state, reason: str, nearby: str = "", sketch: str = "") -> str:
     parts = [f"Why you are asked now: {reason}.", context] + ([nearby] if nearby else [])
+    if sketch:
+        parts.append("Everything you have seen of this map (@ you, . walkable, # blocked, D door/exit, "
+                     "? never seen):\n" + sketch)
     if state.plan:
         parts.append(f"Your previous plan (decision {state.plan_at}):\n{state.plan}")
+        if progress := progress_since(state):
+            parts.append(progress)
     if state.notes:
         parts.append("What the action picker said it saw, most recent last:\n" + "\n".join(state.notes[-5:]))
     return "\n\n".join(parts)

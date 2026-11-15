@@ -41,7 +41,7 @@
 - M07 so far: party reader, battle text/menus/move list, enemy HP bar, level-up page (D-028, D-031); **R11 passes** (wild battle interrupts go_to on Route 1, RUN, route resumes).
 
 ## Next task: M07 rest → M08
-- Perception pass (A13, D-033, D-034): Town Map location names + nearby places (planner), people's appearance, `talk` skill, replan on resume. Untested live.
+- Perception pass (A13, D-033, D-034): Town Map location names + nearby places (planner), people's appearance, `talk` skill, replan on resume. Plus D-035: remembered screens (routes + planner sketch), plan-progress feedback, GO-to-wall refusal, agent.py split. Untested live.
 - Live, after the free quota resets at 00:00 UTC (19:00 EST; 995/1000 used on 2026-11-15 UTC): first a new game (`uv run pokemon-agent run --max-actions 120 --record --verbose`) to compare perception with run 4, then `--resume checkpoints/20261115-080850-end` toward Viridian (Oak's parcel).
 - M08: catch, heal at a Center, nested interruptions. M09 Brock.
 

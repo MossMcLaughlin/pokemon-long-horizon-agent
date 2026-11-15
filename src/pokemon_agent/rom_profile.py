@@ -113,7 +113,7 @@ def read_exit_cells(runner: Runner) -> list[tuple[int, int]] | None:
     return [(raw[4 * i + 1], raw[4 * i]) for i in range(n)]
 
 
-# Sprite picture ids (pokered SPRITE_* constants) as a player would describe what is drawn (A12). Characters a
+# Sprite picture ids (pokered SPRITE_* constants) as a player would describe what is drawn (A13). Characters a
 # player recognises on sight get their name; everyone else is described by appearance.
 PICTURES = {
     0x02: "rival (spiky-haired boy)", 0x03: "PROF.OAK (old man in lab coat)", 0x04: "young boy in cap",
@@ -135,7 +135,7 @@ PICTURES = {
 
 
 def read_people(runner: Runner) -> list[tuple[int, int, str, str]] | None:
-    """(screen x, screen y, appearance, facing) of each drawn non-player sprite (A11 positions, A12 appearance).
+    """(screen x, screen y, appearance, facing) of each drawn non-player sprite (A11 positions, A13 appearance).
     Sprites the game is not drawing (hidden people, image 0xFF) are left out."""
     if not is_known(runner):
         return None
@@ -161,7 +161,7 @@ PLACE_CHARS = {0x54: "POKé", 0x4A: "PKMN"}
 
 
 def town_map(rom_path) -> tuple[list[Place], list[tuple[int, Place]]]:
-    """The Town Map's tables (A12): Place per outdoor map id, and (range end, Place) for indoor map ids."""
+    """The Town Map's tables (A13): Place per outdoor map id, and (range end, Place) for indoor map ids."""
     if rom_path not in _TOWN_MAP:
         from pokemon_agent.screen import CHARMAP
 

@@ -59,7 +59,7 @@ def navigate_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], ma
         if obs.mode != "overworld" or obs.nav.status != "current":
             return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
         here = (obs.nav.x, obs.nav.y)
-        memory.note_position(obs.nav)
+        memory.note_position(obs.nav, obs.screen_map)
         if here == goal:
             return _finish(out, "completed", "arrived")
         path = memory.path(obs.nav.map_id, here, goal)
@@ -95,7 +95,7 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
         obs = observe(runner)
         if obs.mode != "overworld" or obs.nav.status != "current":
             return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
-        memory.note_position(obs.nav)
+        memory.note_position(obs.nav, obs.screen_map)
         smap = obs.screen_map
         if smap is None:
             return _explore_memory(runner, memory, direction, max_steps, out)
@@ -154,7 +154,7 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
         obs = observe(runner)
         if obs.mode != "overworld" or obs.nav.status != "current":
             return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
-        memory.note_position(obs.nav)
+        memory.note_position(obs.nav, obs.screen_map)
         here = (obs.nav.x, obs.nav.y)
         if here == goal:
             smap = obs.screen_map
@@ -180,8 +180,9 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
         smap = obs.screen_map
         route = None
         if smap is not None:
-            route = (smap.path(goal) if goal in smap.cells else None) or smap.toward(goal)
-        if route:  # the visible walkable cells (A11) give a route: take its first step, then look again
+            route = ((smap.path(goal) if goal in smap.cells
+                      else memory.seen_path(obs.nav.map_id, here, goal, smap.cells)) or smap.toward(goal))
+        if route:  # visible (A11) or remembered walkable cells give a route: take its first step, then look again
             res = _move(runner, memory, route[0], out)
             if res.reason in ("position_changed", "no_progress"):
                 continue

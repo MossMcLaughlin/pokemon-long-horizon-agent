@@ -17,7 +17,7 @@ from pokemon_agent.environment import Observation, observe
 from pokemon_agent.milestones import note_milestone, verify_pending
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
 from pokemon_agent.options import REPEAT_LIMIT, Option, _pick_key, execute, legal_options, parse_milestone, resolve
-from pokemon_agent.prompt import build_messages, describe, grid_image, grid_marks
+from pokemon_agent.prompt import build_messages, describe, grid_image
 from pokemon_agent.rom_profile import location, place_text, read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
@@ -43,7 +43,7 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
         log.count("model_calls")
         log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
         log.event("model_call", reply=reply[:300], **usage.__dict__)
-        option, why = resolve(reply, options, obs, grid_marks(state, obs.nav.map_id, obs.screen_map))
+        option, why = resolve(reply, options, obs, state.memory)
         for ob in observers:
             ob.chose(step, reply, option.label if option is not None else None, usage)
         if option is not None:
@@ -59,8 +59,10 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
 def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, n: int, reason: str,
               observers=(), image=None, rom_path=None) -> None:
     """Ask the `plan` role for SITUATION / PLAN / NEXT; keep the previous plan if it fails.
-    With the ROM's path, the planner also gets the Town Map places near the current one (A12)."""
-    text = planner.user_message(describe(obs, state), state, reason, planner.nearby_places(rom_path, obs.place))
+    With the ROM's path, the planner also gets the Town Map places near the current one (A13)."""
+    here = (obs.nav.x, obs.nav.y) if obs.nav.status == "current" else None
+    text = planner.user_message(describe(obs, state), state, reason, planner.nearby_places(rom_path, obs.place),
+                                state.memory.sketch(obs.nav.map_id, here) if here else "")
     content = ([{"type": "text", "text": text}, image_part(image)]
                if image is not None and models.config["roles"]["plan"].get("vision") else text)
     messages = [{"role": "system", "content": planner.system_prompt(state.goal)}, {"role": "user", "content": content}]
@@ -75,7 +77,7 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
     log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
     log.event("model_call", reply=reply[:800], **usage.__dict__)
     if reply.strip():
-        state.plan, state.plan_at = planner.clean(reply), n
+        state.plan, state.plan_at, state.plan_mark = planner.clean(reply), n, planner.progress_mark(state)
         state.map_notes |= planner.map_notes(reply)
         state.events.append(f"#{n} new plan ({reason})")
         for ob in observers:
@@ -102,7 +104,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     first = state.decisions + 1
     for n in range(first, state.decisions + max_actions + 1):
         obs = observe(runner)
-        for mid in memory.maps:  # every map walked on, including those from a resumed checkpoint (A12)
+        for mid in memory.maps:  # every map walked on, including those from a resumed checkpoint (A13)
             if mid not in state.places and (text := place_text(location(runner.rom_path, mid), mid)):
                 state.places[mid] = text
         party = read_party_count(runner)

@@ -83,3 +83,31 @@ def test_arrivals_survive_round_trip():
     mem = SpatialMemory()
     mem.map(38).arrivals = 3
     assert SpatialMemory.from_dict(mem.to_dict()).map(38).arrivals == 3
+
+
+def test_seen_cells_route_sketch_and_round_trip():
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.screen_map import ScreenMap
+
+    m = SpatialMemory()
+    # a corridor seen earlier: (0,0)..(4,0) walkable, a wall below, a door at the far end
+    m.note_screen(1, ScreenMap(0, 0, {(x, 0): "." for x in range(5)} | {(x, 1): "#" for x in range(5)} | {(5, 0): "D"}))
+    m.note_screen(1, ScreenMap(0, 0, {(1, 0): "P"}))  # a person stood there: still walkable in memory
+    assert m.seen_path(1, (0, 0), (5, 0)) == ["right"] * 5
+    assert m.seen_path(1, (0, 0), (5, 0), live={(2, 0): "P"}) is None  # on screen, people block
+    assert m.sketch(1, (0, 0)).splitlines()[1:] == ["y   0 @....D", "y   1 #####?"]
+    assert SpatialMemory.from_dict(m.to_dict()).map(1).seen == m.map(1).seen
+
+
+def test_planner_is_told_when_its_plan_reached_nothing():
+    from pokemon_agent import planner
+    from pokemon_agent.state import AgentState
+
+    s = AgentState()
+    s.memory.map(0).visited |= {(0, 0), (0, 1)}
+    s.plan, s.plan_mark = "PLAN: go north", planner.progress_mark(s)
+    s.decisions = 8
+    assert "8 decisions ago" in planner.progress_since(s) and "not working" in planner.progress_since(s)
+    s.memory.map(12).visited.add((5, 5))
+    text = planner.progress_since(s)
+    assert "1 new cells walked" in text and "new maps entered: 12" in text and "not working" not in text

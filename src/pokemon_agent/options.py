@@ -53,7 +53,7 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
         opts = []
         if memory is not None and obs.nav.status == "current":
             here = (obs.nav.x, obs.nav.y)
-            memory.note_position(obs.nav)
+            memory.note_position(obs.nav, obs.screen_map)
             opts.append(Option("go"))
             if obs.screen_map is not None:
                 opts += [Option("talk", look.split(",")[0], c) for c, look in sorted(obs.screen_map.looks.items())]
@@ -169,7 +169,8 @@ def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> contr
                                    None, None)
 
 
-def resolve(reply: str, options: list[Option], obs: Observation, marks: dict | None = None) -> tuple[Option | None, str]:
+def resolve(reply: str, options: list[Option], obs: Observation,
+            memory: SpatialMemory | None = None) -> tuple[Option | None, str]:
     """The option a reply names: `ANSWER: GO x y` (visible cell, overworld) or `ANSWER: n`.
     Returns (option, "") or (None, why it was refused) so the retry can say what was wrong."""
     talk = parse_go(reply, "TALK")
@@ -191,6 +192,12 @@ def resolve(reply: str, options: list[Option], obs: Observation, marks: dict | N
                           "toward the edge (a step action), or pick another target.")
         if abs(go[0] - here[0]) + abs(go[1] - here[1]) > GO_MAX_DISTANCE:
             return None, f"x {go[0]}, y {go[1]} is too far; pick a cell within {GO_MAX_DISTANCE} steps."
+        seen = memory.map(obs.nav.map_id).seen if memory is not None else {}
+        cell = (obs.screen_map.cells if obs.screen_map is not None else {}).get(go) or seen.get(go)
+        if cell in ("#", "P"):
+            what = "a person" if cell == "P" else "blocked (a wall, sign, counter or object)"
+            return None, (f"x {go[0]}, y {go[1]} is {what}, so you cannot stand there. To talk to it or read it, "
+                          f"answer TALK {go[0]} {go[1]}; otherwise GO to a walkable cell.")
         return Option("go", target=go), ""
     idx = parse_choice(reply, len(options))
     if idx is None:  # some models name the action instead of its number

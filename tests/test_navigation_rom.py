@@ -113,3 +113,20 @@ def test_explore_and_go_leave_the_house_and_find_another_building(state):
             steps += explore(r, mem, d).steps
         assert observe(r).nav.map_id not in (BEDROOM, downstairs, outside)  # entered a different building
         assert steps <= 60
+
+
+def test_go_to_a_remembered_off_screen_cell_follows_what_was_seen(tmp_path):
+    from routes import MOM_TO_GRASS, TO_MOM, walk
+
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "n.state")
+        walk(r, TO_MOM + MOM_TO_GRASS[:10])  # outside the house, in town
+        mem = SpatialMemory()
+        assert go_to(r, mem, (10, 12)).reason == "arrived"  # look around the south of town
+        assert go_to(r, mem, (5, 7)).reason == "arrived"  # and come back
+        obs = observe(r)
+        goal = (15, 14)
+        assert goal not in obs.screen_map.cells and mem.map(0).seen[goal] == "."
+        route = mem.seen_path(0, (obs.nav.x, obs.nav.y), goal, obs.screen_map.cells)
+        res = go_to(r, mem, goal)
+        assert res.reason == "arrived" and res.steps <= len(route) + 4  # people may make it wait or step round

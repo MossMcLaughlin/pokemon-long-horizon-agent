@@ -76,7 +76,9 @@ def test_go_answers_resolve_only_to_visible_cells():
     assert resolve("ANSWER: 1", opts, obs) == (None, "Give the cell: ANSWER: GO x y.")  # template only
     assert resolve("ANSWER: 2", opts, obs) == (opts[1], "")  # explore up, with its reach note
     assert resolve("ANSWER: explore up", opts, obs)[0].key == Option("explore", "up").key
-    assert resolve("ANSWER: GO 5 5", opts, obs, {(5, 5): ">37"})[0] == Option("go", target=(5, 5))  # known exits allowed
+    mem = SpatialMemory()
+    mem.map(obs.nav.map_id).seen[(12, 6)] = "#"  # remembered wall off screen
+    assert "TALK 12 6" in resolve("ANSWER: GO 12 6", opts, obs, mem)[1]
 
 
 def test_describe_includes_arrival_maps_plan_and_events():

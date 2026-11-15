@@ -21,7 +21,7 @@ class Observation:
     screen: ScreenRead | None  # None on an unknown ROM
     screen_map: screen_map.ScreenMap | None = None  # overworld only (A11)
     party: tuple = ()  # own party (A2): rom_profile.PartyMon
-    place: rom_profile.Place | None = None  # where the Town Map puts the current map (A12)
+    place: rom_profile.Place | None = None  # where the Town Map puts the current map (A13)
 
     @property
     def place_text(self) -> str | None:

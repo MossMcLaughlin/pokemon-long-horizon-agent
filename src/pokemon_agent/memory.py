@@ -1,6 +1,7 @@
 """Spatial memory (A5): what the agent has learned about each map from its own moves.
 
-Facts come only from controller results. Map ids are opaque keys. A failed move is
+Facts come only from controller results and from screens seen (A11 cells, kept per map as
+`seen`, so routes and the planner's sketch can use what scrolled off screen). Map ids are opaque keys. A failed move is
 counted, never a permanent wall. A 1-tile move is assumed walkable both ways; a
 longer move (ledge) and any warp are one-way until the reverse is traversed.
 """
@@ -24,6 +25,7 @@ class MapMemory:
     blocked: Counter = field(default_factory=Counter)  # (x, y, dir) -> failed attempts
     warps: dict[tuple[int, int, str], tuple[int, int, int]] = field(default_factory=dict)  # -> (map, x, y)
     arrivals: int = 0  # times this map was entered through a warp
+    seen: dict[Cell, str] = field(default_factory=dict)  # every cell ever on screen: "." walkable, "#" blocked, "D" exit
 
     def neighbours(self, cell: Cell):
         """Moves BFS may use: confirmed edges, and reverses of confirmed 1-tile moves."""
@@ -70,6 +72,7 @@ class SpatialMemory:
         b, a = result.before.nav, result.after.nav
         if b.status != "current" or a.status != "current":
             return
+        self.note_screen(a.map_id, getattr(result.after, "screen_map", None))
         m = self.map(b.map_id)
         m.visited.add((b.x, b.y))
         key = (b.x, b.y, direction)
@@ -84,9 +87,52 @@ class SpatialMemory:
         elif result.reason == "no_progress":  # possible blockage, facing the same way
             m.blocked[key] += 1
 
-    def note_position(self, nav) -> None:
+    def note_position(self, nav, smap=None) -> None:
         if nav.status == "current":
             self.map(nav.map_id).visited.add((nav.x, nav.y))
+            self.note_screen(nav.map_id, smap)
+
+    def note_screen(self, map_id: int, smap) -> None:
+        """Remember what a screen map showed (A11 cells; people move, so their cell counts as walkable)."""
+        if smap is not None:
+            self.map(map_id).seen.update({c: "." if ch == "P" else ch for c, ch in smap.cells.items()})
+
+    def seen_path(self, map_id: int, start: Cell, goal: Cell, live: dict | None = None) -> list[str] | None:
+        """Directions over remembered walkable cells (exits only as the goal); `live` cells (the current
+        screen, where people block) override memory."""
+        cells = dict(self.map(map_id).seen) | (live or {})
+        prev = {start: None}
+        queue = deque([start])
+        while queue:
+            cell = queue.popleft()
+            if cell == goal:
+                out = []
+                while prev[cell] is not None:
+                    cell, d = prev[cell]
+                    out.append(d)
+                return out[::-1]
+            for d, (dx, dy) in DELTAS.items():
+                n = (cell[0] + dx, cell[1] + dy)
+                if n not in prev and (cells.get(n) == "." or n == goal and cells.get(n) == "D"):
+                    prev[n] = (cell, d)
+                    queue.append(n)
+        return None
+
+    def sketch(self, map_id: int, here: Cell | None = None, radius: int = 12) -> str:
+        """The remembered part of a map around `here` as text rows (? = never seen, @ = you)."""
+        seen = self.map(map_id).seen
+        if not seen:
+            return ""
+        xs = [c[0] for c in seen if here is None or abs(c[0] - here[0]) <= radius]
+        ys = [c[1] for c in seen if here is None or abs(c[1] - here[1]) <= radius]
+        if not xs or not ys:
+            return ""
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        rows = [f"x {x0}..{x1} left to right, one character per cell"]
+        for y in range(y0, y1 + 1):
+            row = "".join("@" if (x, y) == here else seen.get((x, y), "?") for x in range(x0, x1 + 1))
+            rows.append(f"y{y:>4} {row}")
+        return "\n".join(rows)
 
     def path(self, map_id: int, start: Cell, goal: Cell) -> list[str] | None:
         """Directions from start to goal over known moves, or None."""
@@ -184,7 +230,8 @@ class SpatialMemory:
                            "edges": [[*k, *v] for k, v in m.edges.items()],
                            "blocked": [[*k, n] for k, n in m.blocked.items() if n],
                            "warps": [[*k, *v] for k, v in m.warps.items()],
-                           "arrivals": m.arrivals}
+                           "arrivals": m.arrivals,
+                           "seen": [[*c, ch] for c, ch in m.seen.items()]}
                 for mid, m in self.maps.items()}
 
     @classmethod
@@ -197,4 +244,5 @@ class SpatialMemory:
             m.blocked = Counter({(x, y, dr): n for x, y, dr, n in d["blocked"]})
             m.warps = {(x, y, dr): (tm, tx, ty) for x, y, dr, tm, tx, ty in d["warps"]}
             m.arrivals = d.get("arrivals", 0)
+            m.seen = {(x, y): ch for x, y, ch in d.get("seen", [])}
         return mem
