@@ -1,8 +1,8 @@
 # Status
 
-**Current milestone:** M05 smoke test (M04 complete)
-**Next task:** M05
-**Last updated:** 2026-11-14 (M04b done)
+**Current milestone:** M06 broad goal (M05 complete)
+**Next task:** M06
+**Last updated:** 2026-11-14 (M05 done)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -27,9 +27,10 @@
 
 - M04b `memory.py` (A5 spatial memory) + `navigation.py` (navigate_to / explore / take_warp); agent offers skills so one model call drives many steps. Bedroom exploration finds the stairs on the ROM.
 
-## Next task: M05 Directed navigation smoke test (TARGETED-AUTONOMY-TEST) — IN PROGRESS
-Goal (GATE-NAV-SMOKE): from `newgame.state`, live free models, directed goal "Leave the house and enter a different building"; agent exits the house and enters another building. Attempts so far in `docs/RUN_LOG.md` (4 failed, causes fixed: D-016 reasoning off, D-017 explore slides along walls, D-018 progress monitor + screenshot + reason, D-019 full-disk robustness + exits counted per map). Next: attempt 5 (needs ≥ 1 GiB free disk for --record):
-`uv run pokemon-agent run --label TARGETED-AUTONOMY-TEST --goal "Leave the house and enter a different building" --max-calls 45 --max-actions 60 --record --verbose`
+- M05 GATE-NAV-SMOKE passed on attempt 5 (`runs/20261114-195720`, video 7.5 MB): live free model left the house and entered another building (map 39), 45 calls, $0. Attempts 1–4 and their fixes (D-016…D-019) in `docs/RUN_LOG.md`. Recorder deletes frames after a successful encode.
+
+## Next task: M06 Broad goal + starter + checkpoints (R10–R12)
+Main goal "Play and beat Pokémon Blue" from `newgame.state`; episode/checkpoint handling per spec A6. Watch-outs from M05: the model prefers known exits/stairs over exploring (the progress monitor did the work); a directed goal has no "goal reached" signal.
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
@@ -47,7 +48,7 @@ Owner asked (2026-11-14) that tasks chain automatically when nothing needs appro
 - D-009 decoder mode precedence; YES/NO + battle menus verified only synthetically so far.
 
 ## Then (planned tasks, adjust freely; order from A6)
-- M05 directed smoke test · M06 broad goal + starter + checkpoints (R10–R12) · M07 battle/NPC/resource readers · M08 capture/heal · M09 Brock.
+- M06 broad goal + starter + checkpoints (R10–R12) · M07 battle/NPC/resource readers · M08 capture/heal · M09 Brock.
 
 ## Verified facts
 | Item | Value | How verified |
