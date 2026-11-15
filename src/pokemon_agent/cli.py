@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+from collections import Counter
 from pathlib import Path
 
 DEFAULT_ROM = Path("roms/pokemon_blue.gb")
@@ -28,7 +29,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--state", type=Path, default=DEFAULT_NEWGAME)
     run.add_argument("--max-actions", type=int, default=50)
     run.add_argument("--max-calls", type=int, help="model call cap (also capped by the provider's free quota)")
-    run.add_argument("--label", default="AUTONOMOUS-NEW")
+    run.add_argument("--resume", type=Path, help="continue from a checkpoint folder (emulator + agent memory)")
+    run.add_argument("--checkpoints-dir", type=Path, default=Path("checkpoints"))
+    run.add_argument("--label", help="episode label (default AUTONOMOUS-NEW, or AUTONOMOUS-CHECKPOINT with --resume)")
     run.add_argument("--goal", help="directed goal; only with --label TARGETED-AUTONOMY-TEST (M05)")
     run.add_argument("--models", type=Path, default=Path("config/models.toml"))
     run.add_argument("--runs-dir", type=Path, default=Path("runs"))
@@ -64,14 +67,15 @@ MIN_FREE_DISK_RECORD = 1 << 30  # a 60-decision recording is ~200 MB of frames
 
 
 def _run(args, Runner) -> int:
-    from pokemon_agent.agent import DIRECTED_LABEL, GOAL, run_episode
+    from pokemon_agent import checkpoint
+    from pokemon_agent.agent import DIRECTED_LABEL, GOAL, AgentState, run_episode
     from pokemon_agent.models import Models
     from pokemon_agent.recording import ConsoleObserver, Recorder, TranscriptObserver, VideoObserver
     from pokemon_agent.runlog import RunLog
 
-    if args.goal and args.label != DIRECTED_LABEL:
+    label = args.label or ("AUTONOMOUS-CHECKPOINT" if args.resume else "AUTONOMOUS-NEW")
+    if args.goal and label != DIRECTED_LABEL:
         raise SystemExit(f"--goal is only allowed with --label {DIRECTED_LABEL}")
-    goal = args.goal or GOAL
     if args.record and shutil.disk_usage(args.runs_dir if Path(args.runs_dir).exists() else ".").free < MIN_FREE_DISK_RECORD:
         raise SystemExit("--record needs at least 1 GiB free disk space")
     models = Models.from_files(args.models)
@@ -83,14 +87,29 @@ def _run(args, Runner) -> int:
         if models.max_calls <= 0:
             raise SystemExit(f"free model quota nearly used up today: {quota}")
     with Runner.open(args.rom, watch=args.watch) as runner:
-        runner.load_state(args.state)
-        manifest = {"label": args.label, "goal": goal, "start_state": str(args.state),
+        base: dict = {}
+        if args.resume:
+            agent_d, metrics, _ = checkpoint.load(args.resume, runner)
+            state = AgentState.from_dict(agent_d)
+            base = metrics.get("cumulative", {})
+            if args.goal and args.goal != state.goal:
+                raise SystemExit("--goal differs from the checkpoint's goal")
+            start = {"resumed_from": str(args.resume)}
+        else:
+            runner.load_state(args.state)
+            state = AgentState(goal=args.goal or GOAL)
+            start = {"start_state": str(args.state)}
+        if state.goal != GOAL and label != DIRECTED_LABEL:
+            raise SystemExit(f"checkpoint has a directed goal; use --label {DIRECTED_LABEL}")
+        goal = state.goal
+        manifest = {"label": label, "goal": goal, **start, "counters_before": base,
                     "rom_sha1": runner.rom_sha1, "observation_policy": "O1-NAV v1.3",
-                    "text_speed": "FAST (newgame fixture)" if args.state == DEFAULT_NEWGAME else "from state",
+                    "text_speed": "from checkpoint" if args.resume else "FAST (newgame fixture)" if args.state == DEFAULT_NEWGAME
+                    else "from state",
                     "models": {role: cfg["model"] for role, cfg in models.config["roles"].items()},
                     "max_actions": args.max_actions, "max_calls": models.max_calls, "free_quota_at_start": quota}
         log = RunLog(args.runs_dir, manifest)
-        header = f"{args.label} | goal: {goal}"
+        header = f"{label} | goal: {goal}"
         transcript = TranscriptObserver(log.dir / "transcript.md", header)
         observers = [transcript]
         recorder = None
@@ -101,16 +120,22 @@ def _run(args, Runner) -> int:
         if args.verbose:
             observers.append(ConsoleObserver())
         try:
-            summary = run_episode(runner, models, log, args.max_actions, goal=goal, observers=observers)
+            summary = run_episode(runner, models, log, args.max_actions, state=state, observers=observers)
         except Exception as e:
             log.close("crashed", f"{type(e).__name__}: {e}")
             raise
         finally:
             transcript.close()
             if recorder:
+                runner.frame_sink = None
                 print("video:", recorder.close())
                 if recorder.error:
                     print("recording:", recorder.error)
+        # the episode returned between decisions: a safe boundary for the end-of-run checkpoint
+        cumulative = dict(Counter(base) + Counter(summary["counters"]))
+        ckpt = checkpoint.write(args.checkpoints_dir, f"{log.run_id}-end", runner, state.to_dict(),
+                                {"run_id": log.run_id, "run": summary["counters"], "cumulative": cumulative})
         print(json.dumps(summary))
         print(log.dir)
+        print("checkpoint:", ckpt)
     return 0

@@ -123,3 +123,35 @@ def test_progress_monitor_breaks_position_bias_ping_pong(tmp_path):
         longest = max(longest, run)
     assert summary["counters"].get("options_withheld", 0) > 0
     assert longest <= 4  # at most REPEAT_LIMIT picks from each of the two stair spots in a row
+
+
+def test_r12_checkpoint_restore_resumes_coherently(tmp_path):
+    """Run 3 decisions, checkpoint, run 3 more; a restore from the checkpoint into a fresh
+    emulator must reach the same position and the same memory with the same model."""
+    from pokemon_agent import checkpoint
+    from pokemon_agent.agent import AgentState
+    from pokemon_agent.environment import observe
+
+    def tail(r, state, run_id):
+        models = Models(CONFIG, transport=ExplorerModel(), sleep=lambda s: None)
+        run_episode(r, models, RunLog(tmp_path / "runs", {}, run_id=run_id), max_actions=3, state=state)
+        return observe(r).nav, state.to_dict()
+
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "ng.state")
+        state = AgentState()
+        models = Models(CONFIG, transport=ExplorerModel(), sleep=lambda s: None)
+        run_episode(r, models, RunLog(tmp_path / "runs", {}, run_id="a"), max_actions=3, state=state)
+        ckpt = checkpoint.write(tmp_path / "ck", "a-end", r, state.to_dict(), {"cumulative": {}})
+        stale_epoch = r.epoch
+        nav_direct, mem_direct = tail(r, state, "b")
+
+    with Runner.open(ROM) as r2:
+        agent_d, _, _ = checkpoint.load(ckpt, r2)
+        assert r2.press("a", epoch=stale_epoch).rejected  # pre-restore epoch is stale
+        restored = AgentState.from_dict(agent_d)
+        assert restored.decisions == 3
+        nav_resumed, mem_resumed = tail(r2, restored, "c")
+
+    assert nav_direct.status == "current" and nav_resumed == nav_direct
+    assert mem_resumed == mem_direct

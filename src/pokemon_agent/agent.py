@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pokemon_agent import controller, navigation
 from pokemon_agent.environment import Observation, observe
@@ -211,22 +211,52 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
     return None
 
 
+@dataclass
+class AgentState:
+    """Everything the agent carries between decisions; saved in checkpoints as agent.json."""
+
+    goal: str = GOAL
+    memory: SpatialMemory = field(default_factory=SpatialMemory)
+    history: list[str] = field(default_factory=list)
+    picks: Counter = field(default_factory=Counter)  # progress monitor: (spot, option key) -> times chosen
+    start_map: int | None = None
+    decisions: int = 0
+
+    def to_dict(self) -> dict:
+        return {"goal": self.goal, "memory": self.memory.to_dict(), "history": self.history,
+                "picks": [[list(k), n] for k, n in self.picks.items()], "start_map": self.start_map,
+                "decisions": self.decisions}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> AgentState:
+        return cls(d["goal"], SpatialMemory.from_dict(d["memory"]), list(d["history"]),
+                   Counter({_tuples(k): n for k, n in d["picks"]}), d["start_map"], d["decisions"])
+
+
+def _tuples(v):
+    return tuple(_tuples(x) for x in v) if isinstance(v, list) else v
+
+
 def _pick_key(spot: tuple, option: Option) -> tuple:
     """Exits count per map (a known exit is the same choice from any cell); others per exact spot."""
     return (spot[:2] if option.kind == "warp" else spot, option.key)
 
 
 def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
-                memory: SpatialMemory | None = None, goal: str = GOAL, observers=()) -> dict:
-    memory = memory if memory is not None else SpatialMemory()
-    history: list[str] = []
-    picks: Counter = Counter()  # progress monitor: (spot, option key) -> times chosen
-    start_map = observe(runner).nav.map_id
+                state: AgentState | None = None, goal: str | None = None, observers=()) -> dict:
+    """Run up to `max_actions` decisions. `state` (new if None) is updated in place, so the
+    caller can checkpoint it afterwards together with the emulator."""
+    state = state if state is not None else AgentState()
+    if goal is not None:
+        state.goal = goal
+    memory, history, picks = state.memory, state.history, state.picks
+    if state.start_map is None:
+        state.start_map = observe(runner).nav.map_id
     model_errors = 0
-    for n in range(1, max_actions + 1):
+    for n in range(state.decisions + 1, state.decisions + max_actions + 1):
         obs = observe(runner)
         spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
-        all_options = legal_options(obs, memory, start_map)
+        all_options = legal_options(obs, memory, state.start_map)
         options = all_options
         if obs.mode == "overworld":  # dialogue/menus legitimately repeat the same option in place
             options = [o for o in all_options if picks[_pick_key(spot, o)] < REPEAT_LIMIT] or all_options
@@ -234,7 +264,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         if withheld:
             log.count("options_withheld", len(withheld))
         try:
-            idx = (choose(models, log, obs, options, history, memory, goal, n, observers, withheld,
+            idx = (choose(models, log, obs, options, history, memory, state.goal, n, observers, withheld,
                           runner.capture().frame) if len(options) > 1 else 0)
             model_errors = 0
         except (SpendRefused, CallBudgetExhausted) as e:
@@ -254,6 +284,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             option = options[idx]
 
         picks[_pick_key(spot, option)] += 1
+        state.decisions = n
         res = execute(runner, option, obs.ref[0], memory)
         log.count("actions_attempted")
         log.count("frames", res.frames)

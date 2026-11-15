@@ -1,8 +1,8 @@
 # Status
 
 **Current milestone:** M06 broad goal (M05 complete)
-**Next task:** M06
-**Last updated:** 2026-11-14 (M05 done)
+**Next task:** M06b
+**Last updated:** 2026-11-14 (M06a done)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -29,8 +29,11 @@
 
 - M05 GATE-NAV-SMOKE passed on attempt 5 (`runs/20261114-195720`, video 7.5 MB): live free model left the house and entered another building (map 39), 45 calls, $0. Attempts 1–4 and their fixes (D-016…D-019) in `docs/RUN_LOG.md`. Recorder deletes frames after a successful encode.
 
-## Next task: M06 Broad goal + starter + checkpoints (R10–R12)
-Main goal "Play and beat Pokémon Blue" from `newgame.state`; episode/checkpoint handling per spec A6. Watch-outs from M05: the model prefers known exits/stairs over exploring (the progress monitor did the work); a directed goal has no "goal reached" signal.
+- M06a checkpoints (`checkpoint.py`, D-020): emulator + agent.json + runtime + metrics, manifest last, never overwrite; every run ends with `checkpoints/<run_id>-end`; `run --resume <ckpt>` continues (AUTONOMOUS-CHECKPOINT, cumulative counters). R12 passes on ROM; CLI resume verified live ($0, 3 calls).
+
+## Next task: M06b Milestone candidates → verification → checkpoint
+Model may add `MILESTONE: <what>` to its reply; coordinator records a candidate with evidence (observation ref, recent text pages), dedupes, verifies from allowed reads (starter: party count via a minimal A2 party reader pulled forward from M07) → `confirmed` or `pending_review`, writes `milestones.jsonl` and a milestone checkpoint at the next boundary. Then M06c: live AUTONOMOUS-NEW run toward GATE-STARTER (main goal only; may span days via `--resume`).
+Watch-outs from M05: the model prefers known exits/stairs over exploring (the progress monitor did the work); naming screen and the rival battle right after the starter are not handled yet (battle = M07).
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
@@ -38,6 +41,7 @@ Owner asked (2026-11-14) that tasks chain automatically when nothing needs appro
 - D-006 fixture input gating (text, then still screen) — same input-readiness gap will matter in M03.
 - D-008 closed by D-010: `observe` marks nav `transitional` on blank frames.
 - D-018 progress monitor, option notes, screenshot + one-sentence reason per decision (attempt 3 lesson).
+- D-020 checkpoint bundle, end-of-run checkpoints, `run --resume`, cumulative counters.
 - D-019 recording survives a full disk; monitor counts exits per map; exit notes show start map and entry count (attempt 4 lesson).
 - D-015/16/17 recording + quota cap; `choose` reasoning off; explore slides along walls. Live runs in docs/RUN_LOG.md.
 - D-014 spatial memory + skills; BFS avoids an edge after 2 failures, a success clears it.
