@@ -29,3 +29,9 @@ Summaries: `uv run python -m pokemon_agent.tools.summarize_run runs/<id>`.
 - Result: crashed after 32 decisions ($0, ~130 s): the disk filled up (131 MiB free) while saving video frame 2023, and no `summary.json` was written. Before the crash it had still not left the house. The replies are now sensible sentences ("I need to leave the house by walking through the open doorway…"), but it kept choosing the stairs, alternating between the two stair exits and "explore up", so the per-spot monitor let each one through twice.
 - Fix (D-019): recording stops on a write error and the run continues; `--record` refuses to start with < 1 GiB free; a crash still writes `summary.json` (status `crashed`). Exits are counted per map (not per cell) by the monitor; exit notes say "where this run started" and how many times that map was entered.
 - Next: attempt 5 once disk space is freed (about 16 free calls left today; or wait for the reset).
+
+## Decision-quality work (D-022/D-023), 2026-11-14 — M05 task re-run
+- Memory in prompts, planner role, GO x y with a coordinate-grid screenshot, exit marks, map notes. Comparison of `choose` models in docs/MODELS.md.
+- Best: ling-3.2-flash entered another building at decision 15 (unrecorded) and 21 (recorded, `runs/20261114-220753/video/video.mp4`), vs 43 in attempt 5. super-vl and nano-omni never left the bedroom with the new prompt.
+- Fixes from these runs: a refused GO answer now says why in the retry; stuck replanning at most every 3 decisions (was every decision); GO onto a known exit is refused with "known exit to map N"; config `choose` = ling.
+- Open: perception (rooms read as "outside", invented doors); directed goals have no "done" signal (agent idles after success).

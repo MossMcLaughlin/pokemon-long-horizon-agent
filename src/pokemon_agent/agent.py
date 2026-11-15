@@ -264,7 +264,7 @@ def grid_image(runner: Runner, obs: Observation, state: AgentState | None = None
     return np.asarray(with_grid(runner.capture().frame, obs.nav.x, obs.nav.y, grid_marks(state, obs.nav.map_id)))
 
 
-def resolve(reply: str, options: list[Option], obs: Observation) -> tuple[Option | None, str]:
+def resolve(reply: str, options: list[Option], obs: Observation, marks: dict | None = None) -> tuple[Option | None, str]:
     """The option a reply names: `ANSWER: GO x y` (visible cell, overworld) or `ANSWER: n`.
     Returns (option, "") or (None, why it was refused) so the retry can say what was wrong."""
     go = parse_go(reply)
@@ -277,6 +277,10 @@ def resolve(reply: str, options: list[Option], obs: Observation) -> tuple[Option
                           "toward the edge (a step action), or pick another target.")
         if not visible(obs.nav.x, obs.nav.y, go):
             return None, f"x {go[0]}, y {go[1]} is not on screen; pick a cell inside the grid."
+        if (marks or {}).get(go, "").startswith(">"):
+            return None, (f"x {go[0]}, y {go[1]} is a known exit to map {marks[go][1:]} (marked on the screenshot), "
+                          "where you have already been. Pick its 'take known exit' action if you really mean to go "
+                          "back, otherwise another target.")
         return Option("go", target=go), ""
     idx = parse_choice(reply, len(options))
     if idx is None:
@@ -302,7 +306,7 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
         log.count("model_calls")
         log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
         log.event("model_call", reply=reply[:300], **usage.__dict__)
-        option, why = resolve(reply, options, obs)
+        option, why = resolve(reply, options, obs, grid_marks(state, obs.nav.map_id))
         for ob in observers:
             ob.chose(step, reply, option.label if option is not None else None, usage)
         if option is not None:

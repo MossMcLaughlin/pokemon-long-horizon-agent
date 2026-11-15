@@ -72,6 +72,7 @@ def test_go_answers_resolve_only_to_visible_cells():
     assert "not on screen" in resolve("ANSWER: GO 20 6", opts, obs)[1]
     assert resolve("ANSWER: 1", opts, obs) == (None, "Give the cell: ANSWER: GO x y.")  # template only
     assert resolve("ANSWER: 2", opts, obs) == (opts[1], "")
+    assert "known exit to map 37" in resolve("ANSWER: GO 5 5", opts, obs, {(5, 5): ">37"})[1]
 
 
 def test_describe_includes_arrival_maps_plan_and_events():

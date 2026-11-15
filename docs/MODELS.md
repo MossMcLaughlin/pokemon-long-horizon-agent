@@ -57,3 +57,20 @@ What the replies show about **the prompt** (not just the models):
 
 Harness issue found: a single `step` right after a warp returns `input_ignored` (the game ignores input ~24 frames;
 the skills retry once, plain `step` does not), so every "step …" pick in the downstairs/outside situations wasted a decision.
+
+## Episode comparison 2026-11-14 (after D-022: memory, planner, GO x y)
+
+Same task as M05 ("Leave the house and enter a different building"), from `newgame.state`, 30 decisions,
+planner = `nemotron-3.5-super-vl` with vision, only the `choose` model differs. All $0.
+
+| `choose` model | Entered another building at | Notes | Run |
+|---|---|---|---|
+| `inclusionai/ling-3.2-flash:free` | decision **15** | 11 map changes, 502 steps; then said "goal already achieved" and idled | `runs/20261114-213704` |
+| same, recorded (with later fixes) | decision **21** | lost 5 decisions on `GO 5 5` (its own front door; now refused with an explanation) | `runs/20261114-220753` (video) |
+| `nvidia/nemotron-3.5-super-vl:free` (old choose) | never | never left the bedroom: saw a "door" at (1,6) that isn't there, repeated `GO 1 6` while standing on it (40 invalid replies) | `runs/20261114-213345` |
+| `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | never | never left the bedroom (0 map changes) | `runs/20261114-221733` |
+| baseline before D-022: super-vl, M05 attempt 5 | decision 43 | | `runs/20261114-195720` |
+
+`choose` is now ling (fallbacks super-vl, nano-omni). Biggest remaining weakness: **perception**. Even the vision
+planner calls the downstairs room "outside your house" and records a non-existent door in its map notes; free vision
+models misread Game Boy rooms. Probe v2 with prompts and replies: `docs/model_probe/2026-11-14-v2/report.md`.
