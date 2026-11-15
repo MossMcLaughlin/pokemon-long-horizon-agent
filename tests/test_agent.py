@@ -71,9 +71,8 @@ def test_go_answers_resolve_only_to_visible_cells():
     assert "already standing" in resolve("ANSWER: GO 5 6", opts, obs)[1]  # where you stand
     assert "not on screen" in resolve("ANSWER: GO 20 6", opts, obs)[1]
     assert resolve("ANSWER: 1", opts, obs) == (None, "Give the cell: ANSWER: GO x y.")  # template only
-    assert resolve("ANSWER: 2", opts, obs) == (opts[1], "")
-    assert resolve("ANSWER: explore up", opts, obs)[0] == Option("explore", "up") or not any(
-        o.kind == "explore" for o in opts)
+    assert resolve("ANSWER: 2", opts, obs) == (opts[1], "")  # explore up, with its reach note
+    assert resolve("ANSWER: explore up", opts, obs)[0].key == Option("explore", "up").key
     assert resolve("ANSWER: GO 5 5", opts, obs, {(5, 5): ">37"})[0] == Option("go", target=(5, 5))  # known exits allowed
 
 
@@ -145,3 +144,17 @@ def test_conversation_is_collected_shown_and_triggers_planner():
     st.plan, st.plan_at = "x", 1
     assert "conversation just ended" in planner.reason_to_plan(st, 6, False, True)
     assert AgentState.from_dict(st.to_dict()).last_talk == st.last_talk
+
+
+def test_repeated_conversation_and_reach_notes():
+    from pokemon_agent.agent import Outcome, _reach_note, describe, end_talk, journal
+    st = AgentState()
+    obs = _overworld()
+    for n in (3, 6):
+        journal(st, obs, obs.nav, n, Outcome("completed", "page_advanced", 10, ("a",), pages=("I'm raising / POKéMON too!",)))
+        end_talk(st, n, 0)
+    st.decisions = 6
+    assert "You have now heard exactly this 2 times." in describe(obs, st)
+    assert "heard 2 times now: nothing new" in st.events[-1]
+    assert _reach_note({(5, 6), (5, 5), (7, 9)}, "up") == "(never walked up past y 5 on this map)"
+    assert _reach_note({(5, 6), (7, 9)}, "right") == "(never walked right past x 7 on this map)"
