@@ -132,7 +132,9 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
         parts.append(f"Position: map {n.map_id}, x {n.x}, y {n.y}, facing {n.facing}")
     if n.in_battle in ("wild", "trainer"):
         names = [ln.text for ln in obs.screen.free_text] if obs.screen else []
-        parts.append(f"In a {n.in_battle} battle." + (f" On screen: {', '.join(names)}." if names else ""))
+        enemy = [pct for row, pct in (obs.screen.hp_bars if obs.screen else ()) if row < 9]  # enemy bar is the top one
+        parts.append(f"In a {n.in_battle} battle." + (f" On screen: {', '.join(names)}." if names else "")
+                     + (f" Enemy HP bar about {enemy[0]}% full." if enemy else ""))
     if obs.party:
         parts.append("Your party:\n" + "\n".join(m.line() for m in obs.party))
     if state and state.arrived and state.arrived[0] == n.map_id:

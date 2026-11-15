@@ -154,3 +154,9 @@ def test_empty_box_being_drawn_does_not_change_mode():
     assert classify_mode(decode(s.tiles())) == "dialogue"
     s.text(8, 15, ">YES").text(10, 15, " NO")
     assert classify_mode(decode(s.tiles())) == "choice"
+
+
+def test_hp_bars_read_from_tiles():
+    t = bytearray([0x7F] * 360)
+    t[2 * 20 + 3: 2 * 20 + 10] = bytes([0x62, 0x6B, 0x6B, 0x6B, 0x65, 0x63, 0x63])  # 8+8+8+2 px of 48
+    assert decode(bytes(t)).hp_bars == ((2, 54),)

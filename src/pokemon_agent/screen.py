@@ -127,6 +127,7 @@ class ScreenRead:
     boxes: tuple[Box, ...]
     free_text: tuple[Line, ...]  # text runs outside any box (e.g. "YOUR NAME?")
     issues: tuple[str, ...] = field(default=())
+    hp_bars: tuple[tuple[int, int], ...] = field(default=())  # (screen row, percent full) of battle HP bars
 
     @property
     def dialogue(self) -> Box | None:
@@ -275,7 +276,21 @@ def decode(tiles: bytes) -> ScreenRead:
             run = []
     if any(b.inline_cursor for b in boxes):
         issues.append("inline_cursor")
-    return ScreenRead(tuple(boxes), tuple(free), tuple(issues))
+    return ScreenRead(tuple(boxes), tuple(free), tuple(issues), _hp_bars(g))
+
+
+HP_BAR_START, HP_BAR_EMPTY, HP_BAR_FULL = 0x62, 0x63, 0x6B  # "HP:" cap, then 6 tiles of 0..8 pixels
+
+
+def _hp_bars(g: np.ndarray) -> tuple[tuple[int, int], ...]:
+    """Battle HP bars drawn on screen: (row, percent of the 48-pixel bar that is filled)."""
+    out = []
+    for r in range(HEIGHT):
+        for c in range(WIDTH - 7):
+            seg = g[r, c + 1 : c + 7]
+            if g[r, c] == HP_BAR_START and all(HP_BAR_EMPTY <= t <= HP_BAR_FULL for t in seg):
+                out.append((r, round(100 * sum(int(t) - HP_BAR_EMPTY for t in seg) / 48)))
+    return tuple(out)
 
 
 def cell_drawn(frame: np.ndarray, row: int, col: int) -> bool:
