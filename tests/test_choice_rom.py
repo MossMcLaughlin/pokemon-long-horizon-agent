@@ -7,11 +7,11 @@ import pytest
 from pokemon_agent.controller import advance_one_page, select_visible_option
 from pokemon_agent.environment import observe
 from pokemon_agent.fixtures.setup_newgame import setup_newgame
+from pokemon_agent.rom_profile import read_party_count
 from pokemon_agent.runner import Runner
 from routes import LAB_TO_CHARMANDER, MOM_TO_GRASS, TO_MOM, advance_until_not_dialogue, run_cutscene, walk, wait_mode
 
 ROM = Path(__file__).resolve().parent.parent / "roms" / "pokemon_blue.gb"
-PARTY_COUNT = 0xD163  # test-only check of the outcome
 pytestmark = [pytest.mark.rom, pytest.mark.skipif(not ROM.exists(), reason="ROM not present")]
 
 
@@ -53,7 +53,7 @@ def test_r07_no_is_confirmed_only_with_cursor_on_no(yes_no_state):
         res = select_visible_option(r, "NO", epoch=r.epoch)
         assert (res.termination, res.reason, res.inputs) == ("completed", "option_confirmed", ("down", "a"))
         advance_until_not_dialogue(r)
-        assert observe(r).mode == "overworld" and r.read_bytes(PARTY_COUNT)[0] == 0
+        assert observe(r).mode == "overworld" and read_party_count(r) == 0
 
 
 def test_r07_yes_takes_starter_then_stops_at_nickname_prompt(yes_no_state):
@@ -63,7 +63,7 @@ def test_r07_yes_takes_starter_then_stops_at_nickname_prompt(yes_no_state):
         assert (res.reason, res.inputs) == ("option_confirmed", ("a",))
         results = advance_until_not_dialogue(r)
         assert results[-1].reason == "choice_appeared" and results[-1].choice.options == ("YES", "NO")
-        assert r.read_bytes(PARTY_COUNT)[0] == 1
+        assert read_party_count(r) == 1
 
 
 def test_select_rejects_label_not_visible(yes_no_state):
@@ -86,3 +86,47 @@ def test_r08_naming_keyboard_is_naming_not_dialogue(yes_no_state):
         assert advance_one_page(r, epoch=r.epoch).reason == "precondition_mode_naming"
         assert select_visible_option(r, "A", epoch=r.epoch).reason == "precondition_mode_naming"
         assert r.frame_count == frames
+
+
+def test_starter_milestone_pending_then_confirmed_with_checkpoint(yes_no_state, tmp_path):
+    """Scripted model claims the milestone at Oak's question (party 0: pending), picks YES,
+    then claims again at the nickname prompt (party 1: confirmed) and declines a nickname.
+    Each recorded claim writes a checkpoint that restores with the matching party."""
+    import json
+    import re
+
+    from pokemon_agent import checkpoint
+    from pokemon_agent.agent import AgentState, run_episode
+    from pokemon_agent.models import Models
+    from pokemon_agent.runlog import RunLog
+
+    class Claimer:
+        def __init__(self):
+            self.yes_no = 0
+
+        def post(self, url, headers, body, timeout):
+            prompt = body["messages"][1]["content"]
+            want = "YES" if self.yes_no == 0 else "NO"
+            m = re.search(rf"(\d+)\. select {want}", prompt)
+            if m:
+                self.yes_no += 1
+            text = f"Taking it.\nANSWER: {m.group(1) if m else 1}\nMILESTONE: got my first Pokemon"
+            return 200, {}, {"choices": [{"message": {"content": text}}], "usage": {}}
+
+    cfg = {"budget": {"max_spend_usd": 0, "requests_per_minute": 0},
+           "providers": {"p": {"base_url": "http://fake/v1", "api_key_env": ""}},
+           "roles": {"choose": {"provider": "p", "model": "fake/m:free"}}}
+    with Runner.open(ROM) as r:
+        r.load_state(yes_no_state)
+        state = AgentState()
+        log = RunLog(tmp_path / "runs", {}, run_id="s")
+        run_episode(r, Models(cfg, transport=Claimer(), sleep=lambda s: None), log, max_actions=6, state=state,
+                    on_checkpoint=lambda tag: checkpoint.write(tmp_path / "ck", tag, r, state.to_dict(), {}))
+    recs = [json.loads(x) for x in (log.dir / "milestones.jsonl").read_text().splitlines()]
+    assert [x["status"] for x in recs] == ["pending_review", "confirmed"]
+    assert recs[1]["verified_by"] == "party count 0 -> 1"
+    with Runner.open(ROM) as r:
+        agent_d, _, _ = checkpoint.load(recs[1]["checkpoint"], r)
+        assert read_party_count(r) == 1 and agent_d["party_verified"] == 1
+    events = (log.dir / "events.jsonl").read_text()
+    assert '"party_count_changed"' in events

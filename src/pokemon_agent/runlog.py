@@ -1,4 +1,4 @@
-"""Run folder: manifest.json, events.jsonl, summary.json. Counters are kept by code."""
+"""Run folder: manifest.json, events.jsonl, summary.json, milestones.jsonl. Counters are kept by code."""
 
 from __future__ import annotations
 
@@ -24,6 +24,11 @@ class RunLog:
         self._events.write(json.dumps({"seq": self._seq, "t": round(time.time() - self.started, 3),
                                        "kind": kind, **data}, default=str) + "\n")
         self._events.flush()
+
+    def milestone(self, record: dict) -> None:
+        with open(self.dir / "milestones.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, default=str) + "\n")
+        self.event("milestone", **record)
 
     def count(self, name: str, n: int = 1) -> None:
         self.counters[name] += n

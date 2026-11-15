@@ -41,7 +41,7 @@ def test_choose_attaches_screenshot_when_role_has_vision(tmp_path):
            "roles": {"choose": {"provider": "p", "model": "m:free", "vision": True}}}
     obs = Observation((0, 0), 0, "overworld", Nav("current", 1, 2, 3, "up", "none"), decode(bytes([0x10] * 360)))
     opts = legal_options(obs)
-    idx = choose(Models(cfg, transport=T()), RunLog(tmp_path, {}, run_id="r"), obs, opts, [],
+    idx, _ = choose(Models(cfg, transport=T()), RunLog(tmp_path, {}, run_id="r"), obs, opts, [],
                  frame=np.zeros((144, 160, 4), np.uint8))
     content = sent[0]["messages"][1]["content"]
     assert idx == 1 and content[0]["type"] == "text" and content[1]["image_url"]["url"].startswith("data:image/png")

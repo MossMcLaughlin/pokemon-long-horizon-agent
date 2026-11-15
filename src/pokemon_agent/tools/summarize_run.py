@@ -34,6 +34,11 @@ def summarize(run_dir: str | Path, tail: int = 8) -> str:
     if problems:
         lines.append(f"problems ({len(problems)}):")
         lines += [f"  #{e['seq']} {e['kind']}: {str(e.get('detail', ''))[:120]}" for e in problems[-tail:]]
+    milestones = [e for e in events if e["kind"] == "milestone"]
+    if milestones:
+        lines.append(f"milestones ({len(milestones)}):")
+        lines += [f"  decision {e['decision']}: {e['text']!r} {e['status']}"
+                  + (f" ({e['verified_by']})" if e.get("verified_by") else "") for e in milestones]
     lines.append(f"last {min(tail, len(actions))} actions:")
     lines += [f"  #{e['seq']} {e.get('mode')} {e.get('action')} -> {e.get('termination')}:{e.get('reason')}"
               for e in actions[-tail:]]

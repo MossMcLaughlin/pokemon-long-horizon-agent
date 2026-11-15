@@ -17,6 +17,7 @@ from pokemon_agent import controller, navigation
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.memory import SpatialMemory
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
+from pokemon_agent.rom_profile import read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
 
@@ -36,7 +37,9 @@ def system_prompt(goal: str) -> str:
             "and a numbered list of legal actions. Map numbers are arbitrary ids: a new map number "
             "can be another room of the same building. First write one short sentence about what "
             "would make progress toward the goal, then on a new line write ANSWER: followed by the "
-            "number of the action you choose.")
+            "number of the action you choose. If the screen shows a lasting achievement toward the goal "
+            "(something obtained, won or completed), add a last line MILESTONE: followed by a few words "
+            "saying what it is.")
 
 
 @dataclass(frozen=True)
@@ -125,6 +128,11 @@ def parse_choice(reply: str, n: int) -> int | None:
     return k - 1 if 1 <= k <= n else None
 
 
+def parse_milestone(reply: str) -> str | None:
+    m = re.search(r"MILESTONE:\s*(.+)", reply or "", re.IGNORECASE)
+    return m.group(1).strip()[:80] or None if m else None
+
+
 @dataclass(frozen=True)
 class Outcome:
     """What one chosen option did (a controller action or a whole skill)."""
@@ -180,8 +188,8 @@ def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> contr
 
 def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], history: list[str],
            memory: SpatialMemory | None = None, goal: str = GOAL, step: int = 0, observers=(),
-           withheld: list[str] = (), frame=None) -> int | None:
-    """Ask the `choose` role; one retry on a malformed reply. Returns an index or None.
+           withheld: list[str] = (), frame=None) -> tuple[int | None, str]:
+    """Ask the `choose` role; one retry on a malformed reply. Returns (index or None, last reply).
 
     With `vision = true` on the role, the current screenshot is attached (allowed by A2).
     """
@@ -203,12 +211,12 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
         for ob in observers:
             ob.chose(step, reply, options[idx].label if idx is not None else None, usage)
         if idx is not None:
-            return idx
+            return idx, reply
         log.count("invalid_replies")
         log.event("invalid_reply", attempt=attempt, detail=reply[:200])
         messages += [{"role": "assistant", "content": reply},
                      {"role": "user", "content": f"End your reply with ANSWER: and a number from 1 to {len(options)}."}]
-    return None
+    return None, reply
 
 
 @dataclass
@@ -221,20 +229,55 @@ class AgentState:
     picks: Counter = field(default_factory=Counter)  # progress monitor: (spot, option key) -> times chosen
     start_map: int | None = None
     decisions: int = 0
+    milestones: list[dict] = field(default_factory=list)  # recorded candidates (deduplicated)
+    party_verified: int | None = None  # party count at the last confirmed milestone (or start)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": self.history,
                 "picks": [[list(k), n] for k, n in self.picks.items()], "start_map": self.start_map,
-                "decisions": self.decisions}
+                "decisions": self.decisions, "milestones": self.milestones, "party_verified": self.party_verified}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
         return cls(d["goal"], SpatialMemory.from_dict(d["memory"]), list(d["history"]),
-                   Counter({_tuples(k): n for k, n in d["picks"]}), d["start_map"], d["decisions"])
+                   Counter({_tuples(k): n for k, n in d["picks"]}), d["start_map"], d["decisions"],
+                   d.get("milestones", []), d.get("party_verified"))
 
 
 def _tuples(v):
     return tuple(_tuples(x) for x in v) if isinstance(v, list) else v
+
+
+def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observation, text: str, n: int,
+                   on_checkpoint=None) -> dict | None:
+    """Record a model-proposed milestone. `confirmed` only when an allowed read substantiates
+    it (party grew since the last confirmed milestone), otherwise `pending_review`. A repeat of
+    an earlier claim's wording is a duplicate unless it can now be confirmed. Called between actions, so `on_checkpoint(tag)` may save a checkpoint."""
+    log.count("milestone_candidates")
+    norm = " ".join(text.lower().split())
+    party = read_party_count(runner)
+    verifiable = party is not None and state.party_verified is not None and party > state.party_verified
+    if not verifiable and any(m["norm"] == norm for m in state.milestones):
+        log.count("milestone_duplicates")  # same claim, nothing new to verify
+        return None
+    status, verified_by = "pending_review", None
+    if verifiable:
+        status, verified_by = "confirmed", f"party count {state.party_verified} -> {party}"
+        state.party_verified = party
+    screen_text = [ln.text.strip() for ln in obs.screen.dialogue.lines] if obs.screen and obs.screen.dialogue else []
+    rec = {"decision": n, "text": text, "norm": norm, "status": status, "verified_by": verified_by,
+           "evidence": {"observation_ref": list(obs.ref), "mode": obs.mode, "map_id": obs.nav.map_id,
+                        "x": obs.nav.x, "y": obs.nav.y, "screen_text": screen_text,
+                        "recent_actions": state.history[-3:]}}
+    state.milestones.append(rec)
+    log.count("milestones_confirmed" if status == "confirmed" else "milestones_pending")
+    if on_checkpoint is not None:
+        try:
+            rec = rec | {"checkpoint": str(on_checkpoint(f"m{len(state.milestones):02d}"))}
+        except OSError as e:  # never claim a checkpoint that was not written
+            rec = rec | {"checkpoint": None, "checkpoint_error": str(e)}
+    log.milestone(rec)
+    return rec
 
 
 def _pick_key(spot: tuple, option: Option) -> tuple:
@@ -243,18 +286,26 @@ def _pick_key(spot: tuple, option: Option) -> tuple:
 
 
 def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
-                state: AgentState | None = None, goal: str | None = None, observers=()) -> dict:
+                state: AgentState | None = None, goal: str | None = None, observers=(), on_checkpoint=None) -> dict:
     """Run up to `max_actions` decisions. `state` (new if None) is updated in place, so the
-    caller can checkpoint it afterwards together with the emulator."""
+    caller can checkpoint it afterwards together with the emulator. `on_checkpoint(tag)` is
+    called at a safe boundary when a new milestone candidate is recorded."""
     state = state if state is not None else AgentState()
     if goal is not None:
         state.goal = goal
     memory, history, picks = state.memory, state.history, state.picks
     if state.start_map is None:
         state.start_map = observe(runner).nav.map_id
+    if state.party_verified is None:
+        state.party_verified = read_party_count(runner)
+    party_seen = read_party_count(runner)
     model_errors = 0
     for n in range(state.decisions + 1, state.decisions + max_actions + 1):
         obs = observe(runner)
+        party = read_party_count(runner)
+        if party != party_seen:  # for evaluation (did the agent notice?); not shown to the model
+            log.event("party_count_changed", before=party_seen, after=party, decision=n)
+            party_seen = party
         spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
         all_options = legal_options(obs, memory, state.start_map)
         options = all_options
@@ -264,8 +315,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         if withheld:
             log.count("options_withheld", len(withheld))
         try:
-            idx = (choose(models, log, obs, options, history, memory, state.goal, n, observers, withheld,
-                          runner.capture().frame) if len(options) > 1 else 0)
+            idx, reply = (choose(models, log, obs, options, history, memory, state.goal, n, observers, withheld,
+                                 runner.capture().frame) if len(options) > 1 else (0, ""))
             model_errors = 0
         except (SpendRefused, CallBudgetExhausted) as e:
             log.event("error", detail=str(e))
@@ -277,6 +328,9 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             if model_errors >= MAX_CONSECUTIVE_MODEL_ERRORS:
                 return log.close("stopped", "model_errors")
             continue  # no game input was sent for this decision
+        claim = parse_milestone(reply)
+        if claim:  # before any input: this is a safe boundary for the checkpoint
+            note_milestone(runner, log, state, obs, claim, n, on_checkpoint)
         if idx is None:
             log.count("recoveries")
             option = Option("wait")

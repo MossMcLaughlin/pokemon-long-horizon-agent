@@ -17,7 +17,7 @@ Addresses are pret/pokered symbol names. Code table: `src/pokemon_agent/rom_prof
 | Player X | wXCoord | 0xD362 | u8 | yes: walk right 3→5, left 3→2 |
 | In battle | wIsInBattle | 0xD057 | 0 none, 1 wild, 2 trainer, 0xFF lost | partial: 0 in overworld; battle values in M07 |
 | Player facing | wSpritePlayerStateData1FacingDirection | 0xC109 | 0 down, 4 up, 8 left, 0xC right | yes: all four by 2-frame taps |
-| Party count | wPartyCount | 0xD163 | u8 (M07) | partial: 0 at new game |
+| Party count | wPartyCount | 0xD163 | u8 (M06b: milestone verification) | yes: 0 at new game and after declining; 1 right after taking the starter (R07) |
 | Party mons | wPartyMons | 0xD16B | 6 × 44 bytes (M07, filtered) | no (M07) |
 | Party nicknames | wPartyMonNicks | 0xD2B5 | 6 × 11 (M07) | no (M07) |
 | Bag count / items | wNumBagItems / wBagItems | 0xD31D / 0xD31E | (id, qty) pairs (M07) | partial: count 0 at new game |

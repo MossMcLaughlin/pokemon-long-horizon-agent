@@ -20,6 +20,7 @@ Y_COORD = 0xD361  # wYCoord
 X_COORD = 0xD362  # wXCoord
 IN_BATTLE = 0xD057  # wIsInBattle
 FACING = 0xC109  # wSpritePlayerStateData1FacingDirection
+PARTY_COUNT = 0xD163  # wPartyCount (A2 party summary; the rest of the summary arrives in M07)
 
 FACING_NAMES = {0x0: "down", 0x4: "up", 0x8: "left", 0xC: "right"}
 BATTLE_NAMES = {0x00: "none", 0x01: "wild", 0x02: "trainer"}
@@ -64,3 +65,10 @@ def read_tile_map(runner: Runner) -> bytes | None:
     if not is_known(runner):
         return None
     return runner.read_bytes(TILE_MAP, TILE_MAP_SIZE)
+
+
+def read_party_count(runner: Runner) -> int | None:
+    """Number of Pokémon in the party (A2), or None on an unknown ROM."""
+    if not is_known(runner):
+        return None
+    return runner.read_bytes(PARTY_COUNT)[0]

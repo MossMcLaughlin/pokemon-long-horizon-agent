@@ -119,8 +119,16 @@ def _run(args, Runner) -> int:
             observers.append(VideoObserver(recorder))
         if args.verbose:
             observers.append(ConsoleObserver())
+        def metrics() -> dict:
+            return {"run_id": log.run_id, "run": dict(log.counters),
+                    "cumulative": dict(Counter(base) + Counter(log.counters))}
+
+        def milestone_checkpoint(tag: str):
+            return checkpoint.write(args.checkpoints_dir, f"{log.run_id}-{tag}", runner, state.to_dict(), metrics())
+
         try:
-            summary = run_episode(runner, models, log, args.max_actions, state=state, observers=observers)
+            summary = run_episode(runner, models, log, args.max_actions, state=state, observers=observers,
+                                  on_checkpoint=milestone_checkpoint)
         except Exception as e:
             log.close("crashed", f"{type(e).__name__}: {e}")
             raise
@@ -132,9 +140,7 @@ def _run(args, Runner) -> int:
                 if recorder.error:
                     print("recording:", recorder.error)
         # the episode returned between decisions: a safe boundary for the end-of-run checkpoint
-        cumulative = dict(Counter(base) + Counter(summary["counters"]))
-        ckpt = checkpoint.write(args.checkpoints_dir, f"{log.run_id}-end", runner, state.to_dict(),
-                                {"run_id": log.run_id, "run": summary["counters"], "cumulative": cumulative})
+        ckpt = checkpoint.write(args.checkpoints_dir, f"{log.run_id}-end", runner, state.to_dict(), metrics())
         print(json.dumps(summary))
         print(log.dir)
         print("checkpoint:", ckpt)
