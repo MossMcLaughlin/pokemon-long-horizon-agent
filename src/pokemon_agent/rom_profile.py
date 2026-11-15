@@ -26,7 +26,11 @@ PARTY_COUNT = 0xD163  # wPartyCount (A2 party summary; the rest of the summary a
 TILESET_COLLISION_PTR = 0xD530  # wTilesetCollisionPtr: 0xFF-terminated list of walkable tile ids (ROM bank 0)
 NUM_WARPS = 0xD3AE  # wNumberOfWarps
 WARP_ENTRIES = 0xD3AF  # wWarpEntries: 4 bytes each (y, x, dest warp, dest map); destinations are never read
-OAM = 0xFE00  # sprite attribute table: 40 x (y+16, x+8, tile, flags)
+SPRITE_STATE = 0xC100  # wSpriteStateData1: 16 x 16 bytes; 0 picture id, 2 image (0xFF = not drawn), 4 screen y, 6 x, 9 facing
+TOWN_MAP_EXTERNAL = 0x71313  # ROM ExternalMapEntries: per outdoor map id, (y << 4 | x, name pointer)
+TOWN_MAP_INTERNAL = 0x71382  # ROM InternalMapEntries: (first map id after the range, y << 4 | x, name pointer), 0xFF ends
+TOWN_MAP_OUTDOOR = 0x25  # outdoor map ids 0..0x24 have external entries
+TOWN_MAP_BANK = 0x1C
 MAX_COLLISION_IDS = 64
 # Own party (A2 party summary, M07)
 PARTY_MONS = 0xD16B  # wPartyMons: 6 x 44 bytes
@@ -109,12 +113,91 @@ def read_exit_cells(runner: Runner) -> list[tuple[int, int]] | None:
     return [(raw[4 * i + 1], raw[4 * i]) for i in range(n)]
 
 
-def read_sprite_pixels(runner: Runner) -> list[tuple[int, int]] | None:
-    """Screen pixel (x, y) of each visible 8x8 sprite (A11: what is drawn on screen)."""
+# Sprite picture ids (pokered SPRITE_* constants) as a player would describe what is drawn (A12). Characters a
+# player recognises on sight get their name; everyone else is described by appearance.
+PICTURES = {
+    0x02: "rival (spiky-haired boy)", 0x03: "PROF.OAK (old man in lab coat)", 0x04: "young boy in cap",
+    0x05: "Pokémon", 0x06: "trainer (woman)", 0x07: "trainer (man)", 0x08: "little girl", 0x09: "bird Pokémon",
+    0x0A: "middle-aged man", 0x0B: "man in hat", 0x0C: "boy with glasses", 0x0D: "girl", 0x0E: "hiker",
+    0x0F: "woman", 0x10: "gentleman", 0x11: "young woman", 0x12: "biker", 0x13: "sailor", 0x14: "cook",
+    0x15: "shop clerk", 0x16: "old man", 0x17: "man in suit", 0x18: "man in black with an R on his shirt",
+    0x19: "woman in robes", 0x1A: "waiter", 0x1B: "office woman", 0x1C: "middle-aged woman",
+    0x1D: "brown-haired girl", 0x1E: "man in cape", 0x1F: "scientist", 0x20: "scientist", 0x21: "rocker",
+    0x22: "swimmer", 0x23: "worker", 0x24: "man in cap", 0x25: "old man", 0x26: "shop clerk",
+    0x27: "old fisherman", 0x28: "old woman", 0x29: "nurse", 0x2A: "receptionist", 0x2B: "old man in suit",
+    0x2C: "office worker", 0x2D: "old man", 0x2E: "ship captain", 0x2F: "fisherman", 0x30: "ninja",
+    0x31: "guard", 0x32: "guard", 0x33: "MOM", 0x34: "balding man", 0x35: "little boy", 0x36: "kid with a Game Boy",
+    0x37: "kid with a Game Boy", 0x38: "fairy Pokémon", 0x39: "old woman", 0x3A: "muscle man", 0x3B: "woman",
+    0x3C: "seal Pokémon", 0x3D: "item ball (Poké Ball)", 0x3E: "fossil", 0x3F: "boulder", 0x40: "paper",
+    0x41: "red device on a table", 0x42: "clipboard", 0x43: "huge sleeping Pokémon", 0x44: "amber",
+    0x45: "amber", 0x46: "sleeping man", 0x47: "sleeping man", 0x48: "sleeping man",
+}
+
+
+def read_people(runner: Runner) -> list[tuple[int, int, str, str]] | None:
+    """(screen x, screen y, appearance, facing) of each drawn non-player sprite (A11 positions, A12 appearance).
+    Sprites the game is not drawing (hidden people, image 0xFF) are left out."""
     if not is_known(runner):
         return None
-    raw = runner.read_bytes(OAM, 160)
-    return [(raw[i + 1] - 8, raw[i] - 16) for i in range(0, 160, 4) if 0 < raw[i] < 160 and 0 < raw[i + 1] < 168]
+    raw = runner.read_bytes(SPRITE_STATE, 256)
+    out = []
+    for i in range(1, 16):
+        s = raw[16 * i:16 * i + 16]
+        y, x = s[4] - 256 * (s[4] >= 0xF0), s[6] - 256 * (s[6] >= 0xF0)  # the top row is drawn 4 px above the screen
+        if s[0] and s[2] != 0xFF and -16 < y < 144 and -16 < x < 160:
+            out.append((x, y, PICTURES.get(s[0], "person"), FACING_NAMES.get(s[9], "unknown")))
+    return out
+
+
+@dataclass(frozen=True)
+class Place:
+    name: str  # as the Town Map prints it
+    x: int  # Town Map grid position
+    y: int
+
+
+_TOWN_MAP: dict = {}
+PLACE_CHARS = {0x54: "POKé", 0x4A: "PKMN"}
+
+
+def town_map(rom_path) -> tuple[list[Place], list[tuple[int, Place]]]:
+    """The Town Map's tables (A12): Place per outdoor map id, and (range end, Place) for indoor map ids."""
+    if rom_path not in _TOWN_MAP:
+        from pokemon_agent.screen import CHARMAP
+
+        rom = Path(rom_path).read_bytes()
+
+        def place(coords: int, ptr: int) -> Place:
+            i = TOWN_MAP_BANK * 0x4000 + ptr - 0x4000
+            name = "".join(PLACE_CHARS.get(b) or CHARMAP.get(b, "?") for b in rom[i:rom.index(0x50, i)])
+            return Place(name, coords & 15, coords >> 4)
+
+        e = TOWN_MAP_EXTERNAL
+        outdoor = [place(rom[e + 3 * m], int.from_bytes(rom[e + 3 * m + 1:e + 3 * m + 3], "little"))
+                   for m in range(TOWN_MAP_OUTDOOR)]
+        indoor, i = [], TOWN_MAP_INTERNAL
+        while rom[i] != 0xFF:
+            indoor.append((rom[i], place(rom[i + 1], int.from_bytes(rom[i + 2:i + 4], "little"))))
+            i += 4
+        _TOWN_MAP[rom_path] = (outdoor, indoor)
+    return _TOWN_MAP[rom_path]
+
+
+def place_text(place: Place | None, map_id: int) -> str | None:
+    """'PALLET TOWN (outdoors)' / '... (indoors: ...)': outdoor maps are the ones with a Town Map entry of their own."""
+    if place is None:
+        return None
+    return f"{place.name} ({'outdoors' if map_id < TOWN_MAP_OUTDOOR else 'indoors: a building, cave or other inside area'})"
+
+
+def location(rom_path, map_id: int) -> Place | None:
+    """Where the Town Map says map `map_id` is (indoor maps count as their town or route)."""
+    if rom_path is None or map_id is None:
+        return None
+    outdoor, indoor = town_map(rom_path)
+    if map_id < len(outdoor):
+        return outdoor[map_id]
+    return next((p for end, p in indoor if map_id < end), None)
 
 
 @dataclass(frozen=True)

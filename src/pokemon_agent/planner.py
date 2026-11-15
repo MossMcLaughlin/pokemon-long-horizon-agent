@@ -28,16 +28,18 @@ def system_prompt(goal: str) -> str:
             "NEXT: the single immediate target for the picker, as concrete as possible (a direction, a known "
             "exit, or grid x y of something seen).\n"
             "MAP NOTES: one line per map you can describe from what was actually seen, as `<map number> = "
-            "<short description>` (e.g. `5 = upstairs room of my house`). Use a place name only if text "
-            "\"heard here\" on that map says it; otherwise describe it (room, town, path). Your earlier guesses "
-            "are not facts: rewrite any guess the facts contradict (an indoor room is not a route).\n"
+            "<short description>` (e.g. `5 = upstairs room of my house`). The Location line and Maps you know give "
+            "each map's Town Map name; indoor maps share the name of their town, so say which room or building it "
+            "is. Your earlier notes are not facts: rewrite any note the facts contradict.\n"
             "Trust the Screen grid and the screenshot over guesses. Stay under 150 words.")
 
 
-def reason_to_plan(state, n: int, map_changed: bool, talked: bool = False) -> str | None:
+def reason_to_plan(state, n: int, map_changed: bool, talked: bool = False, resumed: bool = False) -> str | None:
     """Why the planner should run before decision `n`, or None."""
     if not state.plan:
         return "start of run"
+    if resumed:
+        return "the run was resumed from a checkpoint (check the old plan against the facts)"
     if talked:
         return "a conversation just ended (read it: it may change the plan)"
     if map_changed:
@@ -49,8 +51,31 @@ def reason_to_plan(state, n: int, map_changed: bool, talked: bool = False) -> st
     return None
 
 
-def user_message(context: str, state, reason: str) -> str:
-    parts = [f"Why you are asked now: {reason}.", context]
+NEARBY_RADIUS = 4  # Town Map grid cells
+NEARBY_MAX = 8
+
+
+def nearby_places(rom_path, place) -> str:
+    """Outdoor places near `place` on the Town Map, nearest first: what a player sees on the map (A12).
+    Positions only; the map says nothing about which way is open or what must happen first."""
+    if rom_path is None or place is None:
+        return ""
+    from pokemon_agent.rom_profile import town_map
+
+    outdoor, _ = town_map(rom_path)
+    seen, rows = {place.name}, []
+    for p in sorted(outdoor, key=lambda p: abs(p.x - place.x) + abs(p.y - place.y)):
+        dx, dy = p.x - place.x, p.y - place.y
+        if p.name in seen or max(abs(dx), abs(dy)) > NEARBY_RADIUS:
+            continue
+        seen.add(p.name)
+        way = " ".join(f"{abs(v)} {w}" for v, w in ((-dy, "north"), (dy, "south"), (dx, "east"), (-dx, "west")) if v > 0)
+        rows.append(f"{p.name} ({way})")
+    return (f"Town Map around {place.name} (grid squares): " + "; ".join(rows[:NEARBY_MAX])) if rows else ""
+
+
+def user_message(context: str, state, reason: str, nearby: str = "") -> str:
+    parts = [f"Why you are asked now: {reason}.", context] + ([nearby] if nearby else [])
     if state.plan:
         parts.append(f"Your previous plan (decision {state.plan_at}):\n{state.plan}")
     if state.notes:

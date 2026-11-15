@@ -207,6 +207,75 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
     return _finish(out, "completed", "max_steps")
 
 
+TALK_TRIES = 4  # walk there, face + A; people wander, so look again and follow them
+FOLLOW_RADIUS = 2
+
+
+def _talk_spot(smap, target, here):
+    """(cell to stand on, direction to face) for talking to `target`, nearest by visible route.
+    Next to it first; across one blocked cell (a shop counter) only when no cell next to it is reachable."""
+    for gap in (1, 2):
+        best = None
+        for d, (dx, dy) in DELTAS.items():
+            cell = (target[0] - gap * dx, target[1] - gap * dy)
+            between = (target[0] - dx, target[1] - dy)
+            if smap.cells.get(cell) != "." or (gap == 2 and smap.cells.get(between) != "#"):
+                continue
+            route = [] if cell == here else smap.path(cell, avoid_doors=True)
+            if route is not None and (best is None or len(route) < best[0]):
+                best = (len(route), cell, d)
+        if best:
+            return best[1:]
+    return None
+
+
+def talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_steps: int = 40) -> SkillResult:
+    """Walk next to the person or thing on visible cell `target`, face it, press A. Completed when a text
+    box (or menu) opens. A person who walks off is followed if still within FOLLOW_RADIUS of where they were."""
+    out = SkillResult("failed", "")
+    person = None
+    for _ in range(TALK_TRIES):
+        obs = observe(runner)
+        if obs.mode != "overworld" or obs.nav.status != "current" or obs.screen_map is None:
+            return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
+        smap, here = obs.screen_map, (obs.nav.x, obs.nav.y)
+        if target not in smap.cells or target == here:
+            return _finish(out, "rejected", "target_not_on_screen" if target not in smap.cells else "target_is_you")
+        if person is None:
+            person = smap.cells[target] == "P"
+        elif person and smap.cells[target] != "P":
+            near = [c for c in smap.people() if abs(c[0] - target[0]) + abs(c[1] - target[1]) <= FOLLOW_RADIUS]
+            if not near:
+                return _finish(out, "blocked", "person_walked_away")
+            target = min(near, key=lambda c: abs(c[0] - target[0]) + abs(c[1] - target[1]))
+        spot = _talk_spot(smap, target, here)
+        if spot is None:
+            return _finish(out, "blocked", "no_reachable_cell_next_to_target")
+        cell, facing = spot
+        if cell != here:
+            sub = go_to(runner, memory, cell, max_steps - out.steps)
+            out.actions += sub.actions
+            out.steps += sub.steps
+            if sub.status == "interrupted":
+                return _finish(out, sub.status, sub.reason)
+            continue  # look again: the person may have moved meanwhile
+        if obs.nav.facing != facing:
+            res = controller.step(runner, facing, epoch=runner.epoch)  # turns in place: the target cell is blocked
+            out.actions.append(res)
+            if res.reason == "position_changed":  # it was free after all (the person had moved)
+                memory.record_step(facing, res)
+                out.steps += 1
+                continue
+            if res.termination not in ("completed", "no_progress"):
+                return _finish(out, "interrupted", res.reason)
+        res = controller.press_a_to_talk(runner, epoch=runner.epoch)
+        out.actions.append(res)
+        if res.termination == "completed":
+            return _finish(out, "completed", res.reason)
+        return _finish(out, "blocked", "nothing_to_talk_to_there")
+    return _finish(out, "blocked", "could_not_get_next_to_target")
+
+
 def _direction(res) -> str:
     """Direction of a confirmed 1-tile move, from its before/after positions."""
     b, a = res.before.nav, res.after.nav
@@ -227,4 +296,4 @@ def _finish(out: SkillResult, status: str, reason: str) -> SkillResult:
     return out
 
 
-__all__ = ["SkillResult", "navigate_to", "explore", "go_to", "take_warp", "Lead", "DELTAS"]
+__all__ = ["SkillResult", "navigate_to", "explore", "go_to", "take_warp", "talk_to", "Lead", "DELTAS"]

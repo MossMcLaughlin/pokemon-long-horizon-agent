@@ -19,7 +19,7 @@ from pokemon_agent import controller, navigation, planner
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.memory import DELTAS, SpatialMemory
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
-from pokemon_agent.rom_profile import read_party_count
+from pokemon_agent.rom_profile import location, place_text, read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
 from pokemon_agent.screenshot import with_grid
@@ -46,6 +46,8 @@ def system_prompt(goal: str) -> str:
             "person (trust it over your impression of the image), and a numbered list of legal actions. Prefer "
             "going straight to what you can see: if the door, stairs, person or path you want is on screen, "
             "answer GO x y with its cell (a remembered cell off screen is fine too). Going onto a door/exit (D) takes you to another map. "
+            "To talk to a person or read a sign, answer TALK x y with its cell: you walk next to it, face it and "
+            "press A in one action. "
             "Use explore only when nothing useful is visible. "
             "Map numbers are arbitrary ids: a new number can be another room of the same building. "
             "Write ONE short sentence (under 30 words) about what you see and what makes progress, then on a new line "
@@ -55,9 +57,9 @@ def system_prompt(goal: str) -> str:
 
 @dataclass(frozen=True)
 class Option:
-    kind: str  # go | explore | warp | step | advance | select | press | wait
+    kind: str  # go | talk | explore | warp | step | advance | select | press | wait
     arg: str = ""
-    target: tuple = ()  # warp: (x, y, direction, to_map); go: (x, y)
+    target: tuple = ()  # warp: (x, y, direction, to_map); go, talk: (x, y)
     note: str = ""  # facts shown to the model, e.g. counts; not part of the option's identity
 
     @property
@@ -66,6 +68,8 @@ class Option:
             text = "GO x y: walk straight to a cell you can see (answer ANSWER: GO x y)"
         elif self.kind == "go":
             text = f"go to x {self.target[0]}, y {self.target[1]}"
+        elif self.kind == "talk":
+            text = f"talk to the {self.arg} at x {self.target[0]}, y {self.target[1]} (walks next to it, faces it, presses A)"
         elif self.kind == "warp":
             x, y, d, to_map = self.target
             text = f"take known exit at x {x}, y {y} going {d} (leads to map {to_map})"
@@ -87,6 +91,8 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
             here = (obs.nav.x, obs.nav.y)
             memory.note_position(obs.nav)
             opts.append(Option("go"))
+            if obs.screen_map is not None:
+                opts += [Option("talk", look.split(",")[0], c) for c, look in sorted(obs.screen_map.looks.items())]
             visited = memory.map(obs.nav.map_id).visited
             for d in controller.DIRECTIONS:
                 if (obs.screen_map.furthest(d) if obs.screen_map is not None
@@ -124,15 +130,16 @@ def _unconfirmed(note: str, said: list[str]) -> str:
 
 
 def maps_summary(memory: SpatialMemory, start_map: int | None, notes: dict | None = None,
-                 heard_on: dict | None = None) -> str:
+                 heard_on: dict | None = None, places: dict | None = None) -> str:
     """One line per known map: walked cells, the exits found from it, text heard there, the planner's guess."""
     lines = []
     for mid, m in memory.maps.items():
         exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
-        tag = " (start)" if mid == start_map else ""
+        tag = (f" {places[mid]}" if places and mid in places else "") + (" (start)" if mid == start_map else "")
         said = (heard_on or {}).get(mid, [])
         if notes and mid in notes:
-            tag += f" [planner's guess: {notes[mid]}{_unconfirmed(notes[mid], said)}]"
+            known = said + ([places[mid]] if places and mid in places else [])
+            tag += f" [planner's guess: {notes[mid]}{_unconfirmed(notes[mid], known)}]"
         text = "; heard here: " + " | ".join(f'"{t}"' for t in said) if said else ""
         lines.append(f"map {mid}{tag}: {len(m.visited)} cells walked, entered {m.arrivals} times; "
                      f"exits: {exits or 'none found yet'}{text}")
@@ -155,6 +162,8 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
     parts = [f"Mode: {obs.mode}"]
     if n.status != "unavailable":
         parts.append(f"Position: map {n.map_id}, x {n.x}, y {n.y}, facing {n.facing}")
+    if obs.place_text:
+        parts.append(f"Location (as the Town Map names it): {obs.place_text}")
     if n.in_battle in ("wild", "trainer"):
         names = [ln.text for ln in obs.screen.free_text] if obs.screen else []
         enemy = [pct for row, pct in (obs.screen.hp_bars if obs.screen else ()) if row < 9]  # enemy bar is the top one
@@ -171,7 +180,8 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
     if state and state.plan:
         parts.append(f"Current plan (from the planner, decision {state.plan_at}):\n{state.plan}")
     if memory is not None and memory.maps:
-        parts.append("Maps you know:\n" + maps_summary(memory, state.start_map, state.map_notes, state.heard_on))
+        parts.append("Maps you know:\n" + maps_summary(memory, state.start_map, state.map_notes, state.heard_on,
+                                                       state.places))
     if state and state.last_talk and (state.decisions - state.last_talk["to"]) <= TALK_SHOWN_FOR:
         t = state.last_talk
         again = f" You have now heard exactly this {t['times']} times." if t.get("times", 1) > 1 else ""
@@ -184,6 +194,9 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
     if obs.screen_map is not None:
         parts.append("Screen (map cells you can see; @ you, . walkable, # blocked, D door/exit, P person):\n"
                      + obs.screen_map.text())
+        if obs.screen_map.looks:
+            parts.append("People and objects on screen: " + "; ".join(
+                f"({x},{y}) {look}" for (x, y), look in sorted(obs.screen_map.looks.items())))
         used = door_targets(state, n.map_id) if state else {}
         back = state.arrived[1] if state and state.arrived and state.arrived[0] == n.map_id else None
         doors = [f"({x},{y}) " + (f"leads to map {used[(x, y)]}" + (" (you came out of it)" if used[(x, y)] == back else "")
@@ -217,8 +230,8 @@ def parse_choice(reply: str, n: int) -> int | None:
     return k - 1 if 1 <= k <= n else None
 
 
-def parse_go(reply: str) -> tuple[int, int] | None:
-    m = re.search(r"ANSWER:\s*GO\b[^\d\n]*(\d+)[^\d\n]+(\d+)", reply or "", re.IGNORECASE)
+def parse_go(reply: str, verb: str = "GO") -> tuple[int, int] | None:
+    m = re.search(rf"ANSWER:\s*{verb}\b[^\d\n]*(\d+)[^\d\n]+(\d+)", reply or "", re.IGNORECASE)
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
@@ -249,9 +262,11 @@ def _from_action(res: controller.ActionResult) -> Outcome:
 def execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory | None = None) -> Outcome:
     if epoch != runner.epoch:
         return Outcome("rejected", "stale_epoch", 0, ())
-    if option.kind in ("explore", "warp", "go"):
+    if option.kind in ("explore", "warp", "go", "talk"):
         if option.kind == "go":
             sk = navigation.go_to(runner, memory, option.target)
+        elif option.kind == "talk":
+            sk = navigation.talk_to(runner, memory, option.target)
         elif option.kind == "explore":
             sk = navigation.explore(runner, memory, option.arg)
         else:
@@ -325,6 +340,15 @@ def grid_image(runner: Runner, obs: Observation, state: AgentState | None = None
 def resolve(reply: str, options: list[Option], obs: Observation, marks: dict | None = None) -> tuple[Option | None, str]:
     """The option a reply names: `ANSWER: GO x y` (visible cell, overworld) or `ANSWER: n`.
     Returns (option, "") or (None, why it was refused) so the retry can say what was wrong."""
+    talk = parse_go(reply, "TALK")
+    if talk is not None:
+        smap = obs.screen_map
+        if not any(o.kind == "go" for o in options) or smap is None:
+            return None, "TALK is not available here."
+        if talk not in smap.cells or talk == (obs.nav.x, obs.nav.y):
+            return None, f"x {talk[0]}, y {talk[1]} is not a cell you can see; TALK needs a visible cell with a person or sign."
+        named = next((o for o in options if o.kind == "talk" and o.target == talk), None)
+        return named or Option("talk", "thing" if smap.cells[talk] != "P" else "person", talk), ""
     go = parse_go(reply)
     if go is not None:
         here = (obs.nav.x, obs.nav.y)
@@ -378,9 +402,10 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
 
 
 def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, n: int, reason: str,
-              observers=(), image=None) -> None:
-    """Ask the `plan` role for SITUATION / PLAN / NEXT; keep the previous plan if it fails."""
-    text = planner.user_message(describe(obs, state), state, reason)
+              observers=(), image=None, rom_path=None) -> None:
+    """Ask the `plan` role for SITUATION / PLAN / NEXT; keep the previous plan if it fails.
+    With the ROM's path, the planner also gets the Town Map places near the current one (A12)."""
+    text = planner.user_message(describe(obs, state), state, reason, planner.nearby_places(rom_path, obs.place))
     content = ([{"type": "text", "text": text}, image_part(image)]
                if image is not None and models.config["roles"]["plan"].get("vision") else text)
     messages = [{"role": "system", "content": planner.system_prompt(state.goal)}, {"role": "user", "content": content}]
@@ -426,6 +451,7 @@ class AgentState:
     heard: dict = field(default_factory=dict)  # conversation text -> times heard
     last_talk: dict | None = None  # {"from": n, "to": n, "map": id, "text": all pages} of the last finished one
     heard_on: dict = field(default_factory=dict)  # map id -> first words of distinct conversations there
+    places: dict = field(default_factory=dict)  # map id -> Town Map location text (A12)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -435,7 +461,8 @@ class AgentState:
                 "plan_at": self.plan_at, "notes": list(self.notes), "arrived": self.arrived,
                 "no_progress": self.no_progress, "map_notes": {str(k): v for k, v in self.map_notes.items()},
                 "talk": list(self.talk), "talk_from": self.talk_from, "last_talk": copy.deepcopy(self.last_talk),
-                "heard": dict(self.heard), "heard_on": {str(k): list(v) for k, v in self.heard_on.items()}}
+                "heard": dict(self.heard), "heard_on": {str(k): list(v) for k, v in self.heard_on.items()},
+                "places": {str(k): v for k, v in self.places.items()}}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -447,7 +474,8 @@ class AgentState:
                    no_progress=d.get("no_progress", 0),
                    map_notes={int(k): v for k, v in d.get("map_notes", {}).items()}, talk=d.get("talk", []),
                    talk_from=d.get("talk_from", 0), heard=d.get("heard", {}), last_talk=d.get("last_talk"),
-                   heard_on={int(k): v for k, v in d.get("heard_on", {}).items()})
+                   heard_on={int(k): v for k, v in d.get("heard_on", {}).items()},
+                   places={int(k): v for k, v in d.get("places", {}).items()})
 
 
 def _tuples(v):
@@ -570,8 +598,12 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     verify_pending(runner, log, state, state.decisions + 1, on_checkpoint)  # e.g. resumed right after a claim
     model_errors = 0
     map_changed = talked = False
-    for n in range(state.decisions + 1, state.decisions + max_actions + 1):
+    first = state.decisions + 1
+    for n in range(first, state.decisions + max_actions + 1):
         obs = observe(runner)
+        for mid in memory.maps:  # every map walked on, including those from a resumed checkpoint (A12)
+            if mid not in state.places and (text := place_text(location(runner.rom_path, mid), mid)):
+                state.places[mid] = text
         party = read_party_count(runner)
         if party != party_seen:  # for evaluation (did the agent notice?); not shown to the model
             log.event("party_count_changed", before=party_seen, after=party, decision=n)
@@ -589,10 +621,10 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             log.count("options_withheld", len(withheld))
         try:
             image = grid_image(runner, obs, state)
-            why = (planner.reason_to_plan(state, n, map_changed, talked)
+            why = (planner.reason_to_plan(state, n, map_changed, talked, resumed=n == first and state.plan != "")
                    if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
             if why:
-                make_plan(models, log, obs, state, n, why, observers, image)
+                make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path)
                 map_changed = talked = False
             option, reply = (choose(models, log, obs, options, state, n, observers, withheld, image)
                              if len(options) > 1 else (options[0], ""))

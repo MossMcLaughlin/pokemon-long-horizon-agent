@@ -319,3 +319,26 @@ def _inspect_confirm(runner: Runner, at, box, result) -> ActionResult:
         if runner.frame_count - start >= CONFIRM_MAX_FRAMES:
             return result("no_progress", "a_ignored", (), now, issues=("a_ignored",))
         runner.wait(1)
+
+
+TALK_MAX_FRAMES = 60  # A -> text box drawn (a person first turns to face you)
+
+
+def press_a_to_talk(runner: Runner, *, epoch: int) -> ActionResult:
+    """Press A once in the overworld and report whether a text box (or menu) opened."""
+    if epoch != runner.epoch:
+        return _rejected("stale_epoch")
+    before = observe(runner)
+    if before.mode != "overworld":
+        return _rejected(f"precondition_mode_{before.mode}", before)
+    start = runner.frame_count
+    press = runner.press("a", hold_frames=A_TAP_FRAMES, release_frames=1, epoch=epoch)
+    while True:
+        now = observe(runner)
+        if now.mode not in ("overworld", "transition"):
+            return ActionResult("completed", f"{now.mode}_appeared", (f"{now.mode}_appeared",),
+                                runner.frame_count - start, press.inputs, before, now)
+        if runner.frame_count - start >= TALK_MAX_FRAMES:
+            return ActionResult("no_progress", "nothing_happened", (), runner.frame_count - start, press.inputs,
+                                before, now)
+        runner.wait(1)

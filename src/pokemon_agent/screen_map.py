@@ -10,7 +10,7 @@ cells are ever described.
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 DX = range(-4, 6)
 DY = range(-4, 5)
@@ -22,6 +22,7 @@ class ScreenMap:
     x: int
     y: int
     cells: dict  # (cx, cy) -> "." walkable | "#" blocked | "D" exit/door | "P" person
+    looks: dict = field(default_factory=dict)  # person cell -> "appearance, facing direction"
 
     def walkable(self, cell) -> bool:
         return self.cells.get(cell) in (".", "D")
@@ -93,7 +94,8 @@ class ScreenMap:
         return "\n".join(lines)
 
 
-def build(tiles: bytes, walkable_ids, exits, sprite_pixels, x: int, y: int) -> ScreenMap:
+def build(tiles: bytes, walkable_ids, exits, people, x: int, y: int) -> ScreenMap:
+    """`people`: (screen x, screen y, appearance, facing) per drawn sprite (rom_profile.read_people)."""
     cells = {}
     for dy in DY:
         for dx in DX:
@@ -102,8 +104,10 @@ def build(tiles: bytes, walkable_ids, exits, sprite_pixels, x: int, y: int) -> S
     for c in exits:
         if c in cells:
             cells[c] = "D"
-    for px, py in sprite_pixels:  # sprites are drawn 4 px above their cell
+    looks = {}
+    for px, py, look, facing in people:  # sprites are drawn 4 px above their cell
         c = (x + (px - 64) // 16, y + (py + 4 - 64) // 16)
         if c in cells and c != (x, y):
             cells[c] = "P"
-    return ScreenMap(x, y, cells)
+            looks[c] = f"{look}, facing {facing}"
+    return ScreenMap(x, y, cells, looks)

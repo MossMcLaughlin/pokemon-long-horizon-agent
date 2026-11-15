@@ -77,3 +77,10 @@ Added to the A2 allowed list, **for cells currently visible on screen only**:
 - Door/exit **positions** from the current map's warp table (`wNumberOfWarps`, `wWarpEntries`); destinations are never read (the agent learns them by using the exit).
 - People on screen: positions from the sprite table (OAM `0xFE00`), i.e. what is drawn.
 Still denied: warp destinations, map names, NPC lists or anything off screen, event flags, enemy hidden data, RNG. Read through `rom_profile.py` only (A8; no game wrapper in gameplay code — tests may use it to cross-check).
+
+## A13 Location names, Town Map layout, people's appearance (owner-approved 15 Nov 2026)
+What a human player has, added to the allowed list:
+- **Location name** of the current map, always: the name the Town Map gives it, from the ROM's Town Map tables (`ExternalMapEntries` 0x71313 per outdoor map, `InternalMapEntries` 0x71382 for indoor ranges; names in bank 0x1C). Indoor maps get their town's name, marked "indoors". Maps already walked are listed by name.
+- **Town Map layout for the planner only**: outdoor places within 4 Town Map squares of the current one, with direction and distance ("ROUTE 1 (1 north)"). Positions only: nothing about connections, what is open, or story order.
+- **People's appearance**: the picture id of each sprite the game is drawing (`wSpriteStateData1` 0xC100: picture id, image index 0xFF = not drawn, screen y/x, facing), shown as appearance words; characters a player recognises on sight get their name (PROF.OAK, MOM, rival, nurse). Visible sprites only; hidden ones (image 0xFF) stay hidden. Person positions now come from this table (screen pixels, same geometry as A11) instead of OAM.
+Still denied: warp destinations, off-screen collision/NPCs, event flags, enemy hidden data, RNG, item/bag contents beyond what the menus show.

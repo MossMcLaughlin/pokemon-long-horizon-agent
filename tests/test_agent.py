@@ -176,3 +176,27 @@ def test_maps_summary_shows_text_heard_and_flags_unsupported_place_guess():
     assert 'heard here: "PALLET TOWN / Shades' in line0 and "unconfirmed" not in line0
     assert "planner's guess: Route 1 path (place name not seen" in line37
     assert AgentState.from_dict(s.to_dict()).heard_on == s.heard_on
+
+
+def test_people_are_described_offered_as_talk_and_talk_x_y_parses():
+    from pokemon_agent.agent import describe, legal_options, resolve
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.rom_profile import Nav, Place
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+
+    cells = {(x, y): "." for x in range(-2, 8) for y in range(-2, 7)} | {(3, 1): "P", (0, 0): "#"}
+    smap = ScreenMap(2, 2, cells, {(3, 1): "MOM, facing left"})
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 37, 2, 2, "up", "none"), decode(bytes([0x10] * 360)),
+                      smap, (), Place("PALLET TOWN", 2, 11))
+    text = describe(obs)
+    assert "Location (as the Town Map names it): PALLET TOWN (indoors" in text
+    assert "People and objects on screen: (3,1) MOM, facing left" in text
+    opts = legal_options(obs, SpatialMemory())
+    talk = [o for o in opts if o.kind == "talk"]
+    assert [o.label.split(" (")[0] for o in talk] == ["talk to the MOM at x 3, y 1"]
+    assert resolve("ANSWER: TALK 3 1", opts, obs)[0] == talk[0]
+    sign, _ = resolve("ANSWER: TALK 0, 0", opts, obs)
+    assert (sign.kind, sign.arg, sign.target) == ("talk", "thing", (0, 0))
+    assert resolve("ANSWER: TALK 40 40", opts, obs)[0] is None
