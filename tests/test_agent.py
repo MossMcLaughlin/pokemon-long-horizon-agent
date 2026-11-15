@@ -127,3 +127,21 @@ def test_screen_map_routes_toward_offscreen_goal():
     assert sm.path((20, 2)) is None
     route = sm.toward((20, 2))
     assert route and set(route) == {"right"} and len(route) == 7  # to x 9, the nearest visible cell
+
+
+def test_conversation_is_collected_shown_and_triggers_planner():
+    from pokemon_agent import planner
+    from pokemon_agent.agent import Outcome, describe, end_talk, journal
+    st = AgentState()
+    obs = _overworld()
+    for n, page in enumerate(["OAK: Hey! Wait! / Don't go out!", "It's unsafe! / Wild POKéMON live in tall grass!"], 3):
+        journal(st, obs, obs.nav, n, Outcome("completed", "page_advanced", 10, ("a",), pages=(page,)))
+    assert "Conversation so far: OAK: Hey! Wait!" in describe(obs, st)
+    assert end_talk(st, 4, 0) and not end_talk(st, 5, 0)
+    st.decisions = 5
+    text = describe(obs, st)
+    assert "Last conversation (decisions 3-4, map 0), every page in order:\nOAK: Hey! Wait! / Don't go out! / It's unsafe!" in text
+    assert "#3-4 conversation (2 pages)" in text
+    st.plan, st.plan_at = "x", 1
+    assert "conversation just ended" in planner.reason_to_plan(st, 6, False, True)
+    assert AgentState.from_dict(st.to_dict()).last_talk == st.last_talk

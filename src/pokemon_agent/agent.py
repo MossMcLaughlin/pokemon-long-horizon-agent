@@ -31,6 +31,8 @@ MAX_CONSECUTIVE_MODEL_ERRORS = 3
 HISTORY = 6
 EVENTS_SHOWN = 8
 NOTES_KEPT = 10
+MAX_TALK_CHARS = 900
+TALK_SHOWN_FOR = 12  # decisions the last conversation stays in the prompt
 REPEAT_LIMIT = 2  # progress monitor: withhold an option after this many picks from the same spot
 
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
@@ -135,6 +137,11 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
         parts.append(f"Current plan (from the planner, decision {state.plan_at}):\n{state.plan}")
     if memory is not None and memory.maps:
         parts.append("Maps you know:\n" + maps_summary(memory, state.start_map, state.map_notes))
+    if state and state.last_talk and (state.decisions - state.last_talk["to"]) <= TALK_SHOWN_FOR:
+        t = state.last_talk
+        parts.append(f"Last conversation (decisions {t['from']}-{t['to']}, map {t['map']}), every page in order:\n{t['text']}")
+    if state and state.talk:
+        parts.append("Conversation so far: " + " / ".join(state.talk))
     if state and state.events:
         parts.append("Recent events:\n" + "\n".join(state.events[-EVENTS_SHOWN:]))
     if obs.screen_map is not None:
@@ -381,6 +388,9 @@ class AgentState:
     arrived: list | None = None  # [map, from_map, decision, x, y] of the last map change
     no_progress: int = 0  # decisions in a row without a step or map change
     map_notes: dict = field(default_factory=dict)  # map id -> planner's description (inferred, not a fact)
+    talk: list[str] = field(default_factory=list)  # pages of the conversation in progress
+    talk_from: int = 0  # decision its first page was read at
+    last_talk: dict | None = None  # {"from": n, "to": n, "map": id, "text": all pages} of the last finished one
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -388,7 +398,8 @@ class AgentState:
                 "decisions": self.decisions, "milestones": copy.deepcopy(self.milestones),
                 "party_verified": self.party_verified, "events": list(self.events), "plan": self.plan,
                 "plan_at": self.plan_at, "notes": list(self.notes), "arrived": self.arrived,
-                "no_progress": self.no_progress, "map_notes": {str(k): v for k, v in self.map_notes.items()}}
+                "no_progress": self.no_progress, "map_notes": {str(k): v for k, v in self.map_notes.items()},
+                "talk": list(self.talk), "talk_from": self.talk_from, "last_talk": copy.deepcopy(self.last_talk)}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -396,7 +407,8 @@ class AgentState:
                    Counter({_tuples(k): n for k, n in d["picks"]}), d["start_map"], d["decisions"],
                    d.get("milestones", []), d.get("party_verified"), d.get("events", []), d.get("plan", ""),
                    d.get("plan_at", 0), d.get("notes", []), d.get("arrived"), d.get("no_progress", 0),
-                   {int(k): v for k, v in d.get("map_notes", {}).items()})
+                   {int(k): v for k, v in d.get("map_notes", {}).items()}, d.get("talk", []), d.get("talk_from", 0),
+                   d.get("last_talk"))
 
 
 def _tuples(v):
@@ -436,6 +448,18 @@ def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observat
     return rec
 
 
+def end_talk(state: AgentState, n: int, map_id) -> bool:
+    """Close the conversation in progress (the dialogue box is gone). True if there was one."""
+    if not state.talk:
+        return False
+    text = " / ".join(state.talk)
+    start = state.talk_from
+    state.last_talk = {"from": start, "to": n, "map": map_id, "text": text[:MAX_TALK_CHARS]}
+    state.events.append(f"#{start}-{n} conversation ({len(state.talk)} pages): \"{text[:90]}...\"")
+    state.talk = []
+    return True
+
+
 def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) -> bool:
     """Code-written memory after an action: map changes, text read, progress. True if the map changed."""
     changed = after.status == "current" and obs.nav.status == "current" and after.map_id != obs.nav.map_id
@@ -444,8 +468,10 @@ def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) ->
         visits = state.memory.map(after.map_id).arrivals
         state.events.append(f"#{n} map {obs.nav.map_id} -> map {after.map_id} at x {after.x}, y {after.y} "
                             f"({'first visit' if visits <= 1 else f'entered {visits} times'})")
-    for page in res.pages[:1]:
-        state.events.append(f"#{n} read: \"{page[:100]}\"")
+    if res.pages:
+        if not state.talk:
+            state.talk_from = n
+        state.talk += list(res.pages)
     state.no_progress = 0 if res.steps or res.map_changes or obs.mode != "overworld" else state.no_progress + 1
     return changed
 
@@ -470,13 +496,15 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         state.party_verified = read_party_count(runner)
     party_seen = read_party_count(runner)
     model_errors = 0
-    map_changed = False
+    map_changed = talked = False
     for n in range(state.decisions + 1, state.decisions + max_actions + 1):
         obs = observe(runner)
         party = read_party_count(runner)
         if party != party_seen:  # for evaluation (did the agent notice?); not shown to the model
             log.event("party_count_changed", before=party_seen, after=party, decision=n)
             party_seen = party
+        if obs.mode not in ("dialogue", "choice", "transition") and end_talk(state, n - 1, obs.nav.map_id):
+            talked = True
         spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
         all_options = legal_options(obs, memory, state.start_map)
         options = all_options
@@ -487,11 +515,11 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             log.count("options_withheld", len(withheld))
         try:
             image = grid_image(runner, obs, state)
-            why = (planner.reason_to_plan(state, n, map_changed)
+            why = (planner.reason_to_plan(state, n, map_changed, talked)
                    if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
             if why:
                 make_plan(models, log, obs, state, n, why, observers, image)
-                map_changed = False
+                map_changed = talked = False
             option, reply = (choose(models, log, obs, options, state, n, observers, withheld, image)
                              if len(options) > 1 else (options[0], ""))
             model_errors = 0
