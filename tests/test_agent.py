@@ -160,3 +160,19 @@ def test_repeated_conversation_and_reach_notes():
     assert "heard 2 times now: nothing new" in st.events[-1]
     assert _reach_note({(5, 6), (5, 5), (7, 9)}, "up") == "(never walked up past y 5 on this map)"
     assert _reach_note({(5, 6), (7, 9)}, "right") == "(never walked right past x 7 on this map)"
+
+
+def test_maps_summary_shows_text_heard_and_flags_unsupported_place_guess():
+    from pokemon_agent.agent import AgentState, end_talk, maps_summary
+
+    s = AgentState(goal="g")
+    s.memory.map(0).arrivals = 1
+    s.memory.map(37).arrivals = 1
+    s.talk = ["PALLET TOWN", "Shades of your journey await!"]
+    end_talk(s, 5, 0)
+    s.map_notes = {0: "Pallet Town outside", 37: "Route 1 path"}
+    out = maps_summary(s.memory, None, s.map_notes, s.heard_on)
+    line0, line37 = out.splitlines()
+    assert 'heard here: "PALLET TOWN / Shades' in line0 and "unconfirmed" not in line0
+    assert "planner's guess: Route 1 path (place name not seen" in line37
+    assert AgentState.from_dict(s.to_dict()).heard_on == s.heard_on

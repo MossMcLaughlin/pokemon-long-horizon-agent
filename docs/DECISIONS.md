@@ -158,3 +158,7 @@ Why: resumed live run `runs/20261115-000213` won the rival battle, then waited 3
 ## D-032 2026-11-15 GO to remembered off-screen cells; explore ignores wandering people
 What: (1) `GO x y` accepts any cell on the current map within 20 steps (was: visible only); `go_to` already walks toward off-screen goals and gives up when it cannot get closer. Parsing tolerates "GO x y 12 y 14". (2) `explore` stops for a newly visible door or when more people are visible than before, not when a wandering person changes position.
 Why: continuation run `runs/20261115-000650`: 4/7 invalid replies were GO to a door the planner remembered just off screen; explore stopped after 1–2 steps in town because NPCs moved.
+
+## D-033 2026-11-15 Map notes rest on text heard on that map
+What: the code keeps the first words of up to 3 distinct conversations per map (`heard_on`) and shows them in "Maps you know" as `heard here: "..."`. Planner map notes are shown as `planner's guess`, and a guess with a place word (route/city/town/center/mart/gym/lab/forest/cave/house) that no text heard on that map contains is marked unconfirmed. The planner prompt says earlier guesses are not facts and must be rewritten when contradicted.
+Why: run `runs/20261115-080850` resumed with notes "0 = Prof. Oak's Lab", "37 = Route 1" (really town and house); the picker then said it was "on Route 1" while indoors. Wrong notes were fed back to the planner as "your note" and compounded across runs.

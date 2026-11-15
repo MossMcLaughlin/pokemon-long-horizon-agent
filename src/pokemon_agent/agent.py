@@ -111,16 +111,31 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
     return [Option("press", "a"), Option("press", "b"), Option("wait")]
 
 
-def maps_summary(memory: SpatialMemory, start_map: int | None, notes: dict | None = None) -> str:
-    """One line per known map: walked cells and the exits found from it."""
+PLACE_WORDS = ("route", "city", "town", "center", "mart", "gym", "lab", "forest", "cave", "house")
+HEARD_PER_MAP = 3
+HEARD_CHARS = 70
+
+
+def _unconfirmed(note: str, said: list[str]) -> str:
+    """Flag a guessed place name that no text heard on that map supports."""
+    heard = " ".join(said).lower()
+    bad = [w for w in PLACE_WORDS if re.search(rf"\b{w}\b", note, re.IGNORECASE) and w not in heard]
+    return " (place name not seen in any text on this map: unconfirmed)" if bad else ""
+
+
+def maps_summary(memory: SpatialMemory, start_map: int | None, notes: dict | None = None,
+                 heard_on: dict | None = None) -> str:
+    """One line per known map: walked cells, the exits found from it, text heard there, the planner's guess."""
     lines = []
     for mid, m in memory.maps.items():
         exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
         tag = " (start)" if mid == start_map else ""
+        said = (heard_on or {}).get(mid, [])
         if notes and mid in notes:
-            tag += f" [your note: {notes[mid]}]"
+            tag += f" [planner's guess: {notes[mid]}{_unconfirmed(notes[mid], said)}]"
+        text = "; heard here: " + " | ".join(f'"{t}"' for t in said) if said else ""
         lines.append(f"map {mid}{tag}: {len(m.visited)} cells walked, entered {m.arrivals} times; "
-                     f"exits: {exits or 'none found yet'}")
+                     f"exits: {exits or 'none found yet'}{text}")
     return "\n".join(lines)
 
 
@@ -156,7 +171,7 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
     if state and state.plan:
         parts.append(f"Current plan (from the planner, decision {state.plan_at}):\n{state.plan}")
     if memory is not None and memory.maps:
-        parts.append("Maps you know:\n" + maps_summary(memory, state.start_map, state.map_notes))
+        parts.append("Maps you know:\n" + maps_summary(memory, state.start_map, state.map_notes, state.heard_on))
     if state and state.last_talk and (state.decisions - state.last_talk["to"]) <= TALK_SHOWN_FOR:
         t = state.last_talk
         again = f" You have now heard exactly this {t['times']} times." if t.get("times", 1) > 1 else ""
@@ -410,6 +425,7 @@ class AgentState:
     talk_from: int = 0  # decision its first page was read at
     heard: dict = field(default_factory=dict)  # conversation text -> times heard
     last_talk: dict | None = None  # {"from": n, "to": n, "map": id, "text": all pages} of the last finished one
+    heard_on: dict = field(default_factory=dict)  # map id -> first words of distinct conversations there
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -419,7 +435,7 @@ class AgentState:
                 "plan_at": self.plan_at, "notes": list(self.notes), "arrived": self.arrived,
                 "no_progress": self.no_progress, "map_notes": {str(k): v for k, v in self.map_notes.items()},
                 "talk": list(self.talk), "talk_from": self.talk_from, "last_talk": copy.deepcopy(self.last_talk),
-                "heard": dict(self.heard)}
+                "heard": dict(self.heard), "heard_on": {str(k): list(v) for k, v in self.heard_on.items()}}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -430,7 +446,8 @@ class AgentState:
                    plan_at=d.get("plan_at", 0), notes=d.get("notes", []), arrived=d.get("arrived"),
                    no_progress=d.get("no_progress", 0),
                    map_notes={int(k): v for k, v in d.get("map_notes", {}).items()}, talk=d.get("talk", []),
-                   talk_from=d.get("talk_from", 0), heard=d.get("heard", {}), last_talk=d.get("last_talk"))
+                   talk_from=d.get("talk_from", 0), heard=d.get("heard", {}), last_talk=d.get("last_talk"),
+                   heard_on={int(k): v for k, v in d.get("heard_on", {}).items()})
 
 
 def _tuples(v):
@@ -477,6 +494,9 @@ def end_talk(state: AgentState, n: int, map_id) -> bool:
     text = " / ".join(state.talk)
     start = state.talk_from
     times = state.heard[text] = state.heard.get(text, 0) + 1
+    said = state.heard_on.setdefault(map_id, []) if map_id is not None else []
+    if times == 1 and len(said) < HEARD_PER_MAP:
+        said.append(text[:HEARD_CHARS])
     state.last_talk = {"from": start, "to": n, "map": map_id, "text": text[:MAX_TALK_CHARS], "times": times}
     again = f", heard {times} times now: nothing new" if times > 1 else ""
     state.events.append(f"#{start}-{n} conversation ({len(state.talk)} pages{again}): \"{text[:90]}...\"")

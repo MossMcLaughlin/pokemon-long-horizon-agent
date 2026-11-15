@@ -41,7 +41,7 @@
 - M07 so far: party reader, battle text/menus/move list, enemy HP bar, level-up page (D-028, D-031); **R11 passes** (wild battle interrupts go_to on Route 1, RUN, route resumes).
 
 ## Next task: M07 rest → M08
-- Live: continue from `checkpoints/20261115-000650-end` (`--resume`) once the free quota resets; watch Route 1 → Viridian (Oak's parcel).
+- Live: continue from `checkpoints/20261115-080850-end` (`--resume`) after the free quota resets at 00:00 UTC (OpenRouter daily window; 995/1000 used on 2026-11-15 UTC); watch Route 1 → Viridian (Oak's parcel). D-033 map-note fix untested live.
 - M08: catch, heal at a Center, nested interruptions. M09 Brock.
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
