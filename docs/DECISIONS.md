@@ -174,3 +174,7 @@ Why: review of the decision loop. In run `20261114-233917` the planner rewrote t
 ## D-036 2026-11-15 Signs on the screen grid
 What: visible sign/readable-object cells are `S` on the screen grid, the planner sketch and remembered `seen` cells; each visible sign is offered as "read the sign at x, y" (the `talk` skill), `TALK x y` on one resolves to it, and `GO` onto one is refused with a pointer to TALK. Positions only (A13).
 Why: the owner approved sign positions; before, a sign looked like any wall, so the agent could not know where reading was possible.
+
+## D-037 2026-11-15 Door facts, edge cells, fewer replans, explore stops only for never-seen doors
+What: (1) "Doors/exits on screen" adds what code knows about the map a used door leads to: its Town Map name and the first conversation heard there. (2) Reachable open cells numbered below 0 (past this map's top/left edge) are called out as a way to the next area. (3) The planner runs on a map's first visit only (not on every re-entry), and after a conversation only if it was new. (4) `explore` stops for a door never seen before on this map (from remembered screens), not for one that scrolled off and back.
+Why: run `20261115-101414`: 15 of 48 calls were plans (re-entries, repeated talks); the planner decided the rival's house door was "Oak's Lab" although the sister there had said "RED is out at Grandpa's lab"; explore went right/left/left/right/left/left in town because the same door kept re-entering view; at (5,2) the open path north at x 10 (y ≤ 0, the next area) was read as "a wall at y 1".

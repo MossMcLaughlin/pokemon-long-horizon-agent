@@ -113,7 +113,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             party_seen = party
             verify_pending(runner, log, state, n, on_checkpoint)  # between actions: a safe boundary
         if obs.mode not in ("dialogue", "choice", "transition") and end_talk(state, n - 1, obs.nav.map_id):
-            talked = True
+            talked = talked or state.last_talk["times"] == 1  # a repeat says nothing new: no replan
         spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
         all_options = legal_options(obs, memory, state.start_map)
         options = all_options
@@ -166,7 +166,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                   frames=res.frames, inputs=len(res.inputs), steps=res.steps, pages=list(res.pages))
         history.append(f"#{n} {option.label} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else "")
                        + (f" [{res.pages[0]}]" if res.pages else ""))
-        map_changed = journal(state, obs, observe(runner).nav, n, res) or map_changed
+        if journal(state, obs, observe(runner).nav, n, res) and memory.map(state.arrived[0]).arrivals <= 1:
+            map_changed = True  # first visit: plan for it; revisits wait for the regular triggers
         for ob in observers:
             ob.outcome(n, option.label, history[-1].split(" -> ", 1)[1], dict(log.counters))
         del state.events[:-50]  # the journal keeps the last 50 entries

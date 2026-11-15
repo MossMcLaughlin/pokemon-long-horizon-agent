@@ -85,27 +85,27 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
 
     Uses the screen map (A11): heads for the reachable walkable cell furthest that way, never
     steps on a door by accident, never bumps a known-blocked cell. Stops when nothing lies
-    further that way, when a door or person not seen at the start comes into view (the model
-    should decide what to do with it), on any interruption, or after `max_steps` steps.
+    further that way, when a door never seen before on this map or more people than at the start come into
+    view (the model should decide what to do with them), on any interruption, or after `max_steps` steps.
     Without a screen map it falls back to memory leads (`_explore_memory`).
     """
     out = SkillResult("failed", "")
-    seen = None
+    people = None
     while out.steps < max_steps:
         obs = observe(runner)
         if obs.mode != "overworld" or obs.nav.status != "current":
             return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
+        known = {c for c, ch in memory.map(obs.nav.map_id).seen.items() if ch == "D"}  # before this screen
         memory.note_position(obs.nav, obs.screen_map)
         smap = obs.screen_map
         if smap is None:
             return _explore_memory(runner, memory, direction, max_steps, out)
-        doors, people = set(smap.doors()), len(smap.people())
-        if seen is None:
-            seen = (doors, people)
-        elif doors - seen[0] or people > seen[1]:  # people wander: count them, don't track positions
+        if people is None:
+            people = len(smap.people())
+        elif set(smap.doors()) - known or len(smap.people()) > people:  # people wander: count them only
             return _finish(out, "completed", "new_door_or_person_in_view")
         else:
-            seen = (seen[0] | doors, max(seen[1], people))
+            people = max(people, len(smap.people()))
         route = smap.furthest(direction)
         if not route:
             return _finish(out, "completed" if out.steps else ("blocked" if out.actions else "failed"),

@@ -50,6 +50,25 @@ def _unconfirmed(note: str, said: list[str]) -> str:
     return " (place name not seen in any text on this map: unconfirmed)" if bad else ""
 
 
+def _edges(smap) -> str:
+    """Cells numbered below 0 lie past this map's top/left edge: reachable open ones are a way to the next area."""
+    ways = []
+    for axis, side in ((1, "north (y below 0)"), (0, "west (x below 0)")):
+        cells = sorted(c for c, ch in smap.cells.items()
+                       if c[axis] == -1 and ch == "." and smap.path(c, avoid_doors=True) is not None)
+        if cells:
+            ways.append(f"{side} at " + ", ".join(f"({x},{y})" for x, y in cells))
+    return ("Past this map's edge, the next area is open to the " + "; ".join(ways)
+            + ". Walking onto those cells leaves this map.") if ways else ""
+
+
+def _about(state: AgentState, map_id: int) -> str:
+    """What code knows about a map a door leads to: its Town Map name and the first thing heard there."""
+    facts = ([state.places[map_id]] if map_id in state.places else []) + \
+        [f'heard there: "{state.heard_on[map_id][0]}"'] * bool(state.heard_on.get(map_id))
+    return f" ({'; '.join(facts)})" if facts else ""
+
+
 def maps_summary(memory: SpatialMemory, start_map: int | None, notes: dict | None = None,
                  heard_on: dict | None = None, places: dict | None = None) -> str:
     """One line per known map: walked cells, the exits found from it, text heard there, the planner's guess."""
@@ -106,13 +125,15 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
     if obs.screen_map is not None:
         parts.append("Screen (map cells you can see; @ you, . walkable, # blocked, D door/exit, S sign or thing to read, P person):\n"
                      + obs.screen_map.text())
+        if edge := _edges(obs.screen_map):
+            parts.append(edge)
         if obs.screen_map.looks:
             parts.append("People and objects on screen: " + "; ".join(
                 f"({x},{y}) {look}" for (x, y), look in sorted(obs.screen_map.looks.items())))
         used = door_targets(state, n.map_id) if state else {}
         back = state.arrived[1] if state and state.arrived and state.arrived[0] == n.map_id else None
         doors = [f"({x},{y}) " + (f"leads to map {used[(x, y)]}" + (" (you came out of it)" if used[(x, y)] == back else "")
-                                  if (x, y) in used else "not used yet")
+                                  + _about(state, used[(x, y)]) if (x, y) in used else "not used yet")
                  for x, y in obs.screen_map.doors() if (x, y) != (n.x, n.y)]
         if doors:
             parts.append("Doors/exits on screen: " + "; ".join(doors))

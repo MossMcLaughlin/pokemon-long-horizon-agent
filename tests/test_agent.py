@@ -102,7 +102,7 @@ def test_planner_triggers():
     assert planner.reason_to_plan(st, 1, False) == "start of run"
     st.plan, st.plan_at = "x", 1
     assert planner.reason_to_plan(st, 2, False) is None
-    assert planner.reason_to_plan(st, 2, True) == "arrived on a different map"
+    assert planner.reason_to_plan(st, 2, True) == "arrived on a map for the first time"
     assert planner.reason_to_plan(st, 1 + planner.PLAN_EVERY, False)
     st.no_progress = planner.STUCK_AFTER
     assert planner.reason_to_plan(st, 3, False) is None  # planned 2 decisions ago
@@ -227,3 +227,30 @@ def test_signs_are_offered_to_read_and_not_as_go_targets():
     assert [o.label.split(" (")[0] for o in read] == ["read the sign at x 4, y 1"]
     assert "is a sign" in resolve("ANSWER: GO 4 1", opts, obs)[1]
     assert resolve("ANSWER: TALK 4 1", opts, obs)[0] == read[0]
+
+
+def test_door_line_says_what_is_known_about_where_it_leads():
+    from pokemon_agent.prompt import describe
+    from pokemon_agent.screen_map import ScreenMap
+
+    st = AgentState()
+    st.places[39] = "PALLET TOWN (indoors: a building, cave or other inside area)"
+    st.heard_on[39] = ["Hi BLUE! / RED is out at / Grandpa's lab."]
+    cells = {(x, y): "." for x in range(9, 19) for y in range(2, 11)} | {(13, 4): "D"}
+    obs = _overworld()
+    obs = obs.__class__(obs.ref, obs.frame_count, "overworld", obs.nav.__class__("current", 0, 13, 6, "up", "none"),
+                        obs.screen, ScreenMap(13, 6, cells))
+    st.memory.map(0).warps = {(13, 5, "up"): (39, 3, 7)}  # the door cell is (13, 4)
+    assert ('(13,4) leads to map 39 (PALLET TOWN (indoors: a building, cave or other inside area); '
+            'heard there: "Hi BLUE! / RED is out at / Grandpa\'s lab.")') in describe(obs, st)
+
+
+def test_open_cells_past_the_top_edge_are_called_out():
+    from pokemon_agent.prompt import _edges
+    from pokemon_agent.screen_map import ScreenMap
+
+    cells = {(x, y): "#" for x in range(1, 11) for y in range(-2, 7)} | {(10, y): "." for y in range(-2, 3)}
+    cells |= {(x, 2): "." for x in range(5, 11)} | {(4, -1): "."}  # (4,-1) is open but behind trees
+    assert _edges(ScreenMap(5, 2, cells)) == ("Past this map's edge, the next area is open to the north (y below 0) "
+                                              "at (10,-1). Walking onto those cells leaves this map.")
+    assert _edges(ScreenMap(5, 8, {(5, 8): "."})) == ""

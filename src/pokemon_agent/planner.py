@@ -1,6 +1,7 @@
 """Planner (`plan` role): keeps the agent's chain of thought across decisions.
 
-Called only when something changed (run start, a finished conversation, a new map, every PLAN_EVERY decisions, or
+Called only when something changed (run start, a new conversation, a map entered for the first time, every
+PLAN_EVERY decisions, or
 after STUCK_AFTER decisions without progress), never per step. It reads the same facts as
 the action picker plus a longer event journal and the picker's own recent observations,
 and writes a short SITUATION / PLAN / NEXT text that the picker sees every turn.
@@ -41,9 +42,9 @@ def reason_to_plan(state, n: int, map_changed: bool, talked: bool = False, resum
     if resumed:
         return "the run was resumed from a checkpoint (check the old plan against the facts)"
     if talked:
-        return "a conversation just ended (read it: it may change the plan)"
+        return "a new conversation just ended (read it: it may change the plan)"
     if map_changed:
-        return "arrived on a different map"
+        return "arrived on a map for the first time"
     if n - state.plan_at >= PLAN_EVERY:
         return f"{PLAN_EVERY} decisions since the last plan"
     if state.no_progress >= STUCK_AFTER and n - state.plan_at >= STUCK_AFTER:  # at most once per STUCK_AFTER
