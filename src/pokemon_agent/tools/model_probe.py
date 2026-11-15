@@ -62,7 +62,7 @@ def build_situations(runner: Runner, newgame: Path, out: Path, models: Models, l
         obs = observe(runner)
         Image.fromarray(grid_image(runner, obs, state)).save(out / f"{name}.png")
         reason = planner.reason_to_plan(state, state.decisions + 1, how is not None) or "probe"
-        plan_input = planner.user_message(describe(obs, state), state, reason)
+        plan_input = planner.user_message(describe(obs, state, role="plan"), state, reason)
         make_plan(models, log, obs, state, state.decisions + 1, reason, image=grid_image(runner, obs, state),
                   rom_path=runner.rom_path)
         situations.append({"name": name, "desc": desc, "state": path, "agent": state.to_dict(),

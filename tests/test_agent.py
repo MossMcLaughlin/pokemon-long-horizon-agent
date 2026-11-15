@@ -49,11 +49,11 @@ def test_choose_attaches_screenshot_when_role_has_vision(tmp_path):
 
 
 def test_exits_are_counted_per_map_not_per_cell():
-    from pokemon_agent.options import Option, _pick_key
+    from pokemon_agent.options import Option, pick_key
     warp = Option("warp", target=(6, 1, "right", 38))
-    assert _pick_key(("overworld", 37, 7, 1), warp) == _pick_key(("overworld", 37, 5, 3), warp)
+    assert pick_key(("overworld", 37, 7, 1), warp) == pick_key(("overworld", 37, 5, 3), warp)
     step = Option("step", "up")
-    assert _pick_key(("overworld", 37, 7, 1), step) != _pick_key(("overworld", 37, 5, 3), step)
+    assert pick_key(("overworld", 37, 7, 1), step) != pick_key(("overworld", 37, 5, 3), step)
 
 
 def _overworld(x=5, y=6, map_id=0):
@@ -89,11 +89,17 @@ def test_describe_includes_arrival_maps_plan_and_events():
     st.arrived = [0, 37, 4, 5, 6]
     st.plan, st.plan_at = "NEXT: the house to the right", 4
     st.events = ["#4 map 37 -> map 0 at x 5, y 6 (first visit)"]
-    text = describe(_overworld(), st)
-    assert "You came onto map 0 from map 37 at decision 4" in text and "first visit" in text
-    assert "map 37: 0 cells walked, entered 0 times; exits: (3,7) down -> map 0" in text
-    assert "Current plan (from the planner, decision 4):\nNEXT: the house to the right" in text
-    assert "Recent events:\n#4 map 37 -> map 0" in text
+    st.decisions = 6
+    plan_view = describe(_overworld(), st, role="plan")
+    assert "You came onto map 0 from map 37 at decision 4" in plan_view and "first visit" in plan_view
+    assert "map 37: 0 cells walked, entered 0 times; exits: (3,7) down -> map 0" in plan_view
+    assert "Current plan (from the planner, decision 4, 2 decisions ago):\nNEXT: the house to the right" in plan_view
+    assert "Recent events:\n#4 map 37 -> map 0" in plan_view
+    pick_view = describe(_overworld(), st)  # the picker: no journal, and only the maps here / behind visible doors
+    assert "Recent events" not in pick_view and "\nmap 37:" not in pick_view and "\nmap 0:" in pick_view
+    st.events = [f"#{i} event" for i in range(30)]
+    plan_view = describe(_overworld(), st, role="plan")
+    assert "#9 event" not in plan_view and all(f"#{i} event" in plan_view for i in range(10, 30))  # the last 20
 
 
 def test_planner_triggers():
@@ -141,7 +147,7 @@ def test_conversation_is_collected_shown_and_triggers_planner():
     assert "Conversation so far: OAK: Hey! Wait!" in describe(obs, st)
     assert end_talk(st, 4, 0) and not end_talk(st, 5, 0)
     st.decisions = 5
-    text = describe(obs, st)
+    text = describe(obs, st, role="plan")
     assert "Last conversation (decisions 3-4, map 0), every page in order:\nOAK: Hey! Wait! / Don't go out! / It's unsafe!" in text
     assert "#3-4 conversation (2 pages)" in text
     st.plan, st.plan_at = "x", 1
@@ -319,3 +325,12 @@ def test_scrolled_page_lines_are_kept_once():
         journal(st, obs, obs.nav, 1, Outcome("completed", "page_advanced", 0, (), pages=(page,)))
     end_talk(st, 2, 1)
     assert st.last_talk["text"] == "MOM: Right. / All boys leave / home some day. / It said so on TV."
+
+
+def test_short_labels_and_section_sizes():
+    from pokemon_agent.prompt import sections, sizes
+
+    explore = Option("explore", "up", note="(never walked up past y 2 on this map)")
+    assert explore.short == "explore up" and Option("go", target=(3, 4)).short == "go to x 3, y 4"
+    parts = sections(_overworld(), AgentState(), "choose")
+    assert sizes(parts) == {name: len(text) for name, text in parts} and "where" in sizes(parts)

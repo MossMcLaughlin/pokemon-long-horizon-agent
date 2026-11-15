@@ -15,8 +15,8 @@ from pokemon_agent import planner
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.milestones import note_milestone, verify_pending
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
-from pokemon_agent.options import REPEAT_LIMIT, Option, _pick_key, execute, legal_options, parse_milestone, resolve
-from pokemon_agent.prompt import build_messages, describe, grid_image
+from pokemon_agent.options import REPEAT_LIMIT, Option, pick_key, execute, legal_options, parse_milestone, resolve
+from pokemon_agent.prompt import build_messages, grid_image, sections, sizes
 from pokemon_agent.rom_profile import location, place_text, read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
@@ -32,16 +32,17 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
 
     With `vision = true` on the role, the screenshot with grid is attached (allowed by A2).
     """
-    context = describe(obs, state, withheld)
+    parts = sections(obs, state, "choose", withheld)
+    context = "\n".join(text for _, text in parts)
     messages = build_messages(context, options, state.goal,
                               image if models.config["roles"]["choose"].get("vision") else None)
     for ob in observers:
         ob.thinking(step, obs.mode, context, [o.label for o in options], models.model_for("choose")[1])
     for attempt in (1, 2):
-        reply, usage = models.call("choose", messages, max_tokens=20)
+        reply, usage = models.call("choose", messages)
         log.count("model_calls")
         log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
-        log.event("model_call", reply=reply[:300], **usage.__dict__)
+        log.event("model_call", reply=reply[:300], sections=sizes(parts), **usage.__dict__)
         option, why = resolve(reply, options, obs, state.memory)
         for ob in observers:
             ob.chose(step, reply, option.label if option is not None else None, usage)
@@ -60,8 +61,10 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
     """Ask the `plan` role for SITUATION / PLAN / NEXT; keep the previous plan if it fails.
     With the ROM's path, the planner also gets the Town Map places near the current one (A13)."""
     here = (obs.nav.x, obs.nav.y) if obs.nav.status == "current" else None
-    text = planner.user_message(describe(obs, state), state, reason, planner.nearby_places(rom_path, obs.place),
-                                state.memory.sketch(obs.nav.map_id, here) if here else "")
+    parts = planner.extra_sections(state, reason, planner.nearby_places(rom_path, obs.place),
+                                   state.memory.sketch(obs.nav.map_id, here) if here else "")
+    parts = parts[:1] + sections(obs, state, "plan") + parts[1:]  # why first, the planner's extras last
+    text = "\n\n".join(t for _, t in parts)
     content = ([{"type": "text", "text": text}, image_part(image)]
                if image is not None and models.config["roles"]["plan"].get("vision") else text)
     messages = [{"role": "system", "content": planner.system_prompt(state.goal)}, {"role": "user", "content": content}]
@@ -77,10 +80,9 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
     log.count("model_calls")
     log.count("plan_calls")
     log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
-    log.event("model_call", reply=reply[:800], **usage.__dict__)
+    log.event("model_call", reply=reply[:800], trigger=reason, sections=sizes(parts), **usage.__dict__)
     if reply.strip():
         state.plan, state.plan_at, state.plan_mark = planner.clean(reply), n, planner.progress_mark(state)
-        state.events.append(f"#{n} new plan ({reason})")
         for ob in observers:
             ob.planned(n, reason, state.plan)
     return True
@@ -121,7 +123,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         all_options = legal_options(obs, memory, state.start_map)
         options = all_options
         if obs.mode == "overworld":  # dialogue/menus legitimately repeat the same option in place
-            options = [o for o in all_options if picks[_pick_key(spot, o)] < REPEAT_LIMIT] or all_options
+            options = [o for o in all_options if picks[pick_key(spot, o)] < REPEAT_LIMIT] or all_options
         withheld = [o.label for o in all_options if o not in options]
         if withheld:
             log.count("options_withheld", len(withheld))
@@ -152,7 +154,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             log.count("recoveries")
             option = Option("wait")
 
-        picks[_pick_key(spot, option)] += 1
+        picks[pick_key(spot, option)] += 1
         state.decisions = n
         res = execute(runner, option, obs.ref[0], memory)
         if option.kind == "talk" and option.arg == "sign" and res.reason == "dialogue_appeared":
@@ -165,13 +167,14 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             log.count("rejected")
         log.event("action", mode=obs.mode, action=option.label, termination=res.termination, reason=res.reason,
                   frames=res.frames, inputs=len(res.inputs), steps=res.steps, pages=list(res.pages))
-        history.append(f"#{n} {option.label} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else "")
+        history.append(f"#{n} {option.short} -> {res.reason}" + (f" ({res.steps} steps)" if res.steps else "")
                        + (f" [{res.pages[0]}]" if res.pages else ""))
         if journal(state, obs, observe(runner).nav, n, res) and memory.map(state.arrived[0]).arrivals <= 1:
             map_changed = True  # first visit: plan for it; revisits wait for the regular triggers
         for ob in observers:
             ob.outcome(n, option.label, history[-1].split(" -> ", 1)[1], dict(log.counters))
-        del state.events[:-50]  # the journal keeps the last 50 entries
+        del state.events[:-50]  # the journal and the action history keep their last 50 entries
+        del history[:-50]
         if res.termination == "emulator_stopped":
             return log.close("stopped", "emulator_stopped")
     return log.close("budget_exhausted", "max_actions")

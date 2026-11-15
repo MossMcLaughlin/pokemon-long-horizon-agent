@@ -4,7 +4,7 @@ import pytest
 
 from fakes import FakeEmulator
 from pokemon_agent import checkpoint
-from pokemon_agent.options import Option, _pick_key
+from pokemon_agent.options import Option, pick_key
 from pokemon_agent.state import AgentState
 from pokemon_agent.runner import Runner
 
@@ -18,7 +18,7 @@ def _state():
     st.memory.map(38).visited.add((3, 6))
     st.memory.map(38).warps[(7, 1, "right")] = (37, 7, 1)
     st.history.append("explore up -> scene_transition")
-    st.picks[_pick_key(("overworld", 38, 3, 6), Option("warp", target=(7, 1, "right", 37)))] = 2
+    st.picks[pick_key(("overworld", 38, 3, 6), Option("warp", target=(7, 1, "right", 37)))] = 2
     st.start_map, st.decisions = 38, 5
     return st
 

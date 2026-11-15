@@ -1,11 +1,8 @@
 """Planner (`plan` role): keeps the agent's chain of thought across decisions.
 
-Called only when something changed (run start, a new conversation, a map entered for the first time, every
-PLAN_EVERY decisions, or
-after STUCK_AFTER decisions without progress), never per step. It reads the same facts as
-the action picker plus a longer event journal and the picker's own recent observations,
-and writes a short SITUATION / PLAN / NEXT text that the picker sees every turn.
-The plan is advice: it sends no input and is not validated as a fact.
+Called only when something changed (see `reason_to_plan`), never per step. It reads the planner view of the
+context (prompt.PLAN_SECTIONS: all maps, a longer event journal, the map sketch, nearby places, progress) and
+writes the plan the picker sees every turn. The plan is advice: it sends no input.
 """
 
 from __future__ import annotations
@@ -96,14 +93,23 @@ def progress_since(state) -> str:
             + (" Nothing new was reached: that plan is not working, so change it." if stalled else ""))
 
 
-def user_message(context: str, state, reason: str, nearby: str = "", sketch: str = "") -> str:
-    parts = [f"Why you are asked now: {reason}.", context] + ([nearby] if nearby else [])
+def extra_sections(state, reason: str, nearby: str = "", sketch: str = "") -> list[tuple[str, str]]:
+    """The planner's own sections: why it is asked (first), then the map sketch, nearby places, plan progress."""
+    parts = [("why", f"Why you are asked now: {reason}.")]
     if sketch:
-        parts.append("Everything you have seen of this map (@ you, . walkable, # blocked, D door/exit, "
-                     "S sign, ? never seen):\n" + sketch)
+        parts.append(("sketch", "Everything you have seen of this map (@ you, . walkable, # blocked, D door/exit, "
+                                "S sign, ? never seen):\n" + sketch))
+    if nearby:
+        parts.append(("nearby", nearby))
     if progress := progress_since(state):  # the previous plan itself is in the context ("Current plan")
-        parts.append(progress)
-    return "\n\n".join(parts)
+        parts.append(("progress", progress))
+    return parts
+
+
+def user_message(context: str, state, reason: str, nearby: str = "", sketch: str = "") -> str:
+    """The planner's request text around an already built context (used by tools/model_probe)."""
+    parts = extra_sections(state, reason, nearby, sketch)
+    return "\n\n".join([parts[0][1], context] + [t for _, t in parts[1:]])
 
 
 def clean(reply: str) -> str:

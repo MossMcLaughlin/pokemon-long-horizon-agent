@@ -46,6 +46,11 @@ class Option:
         return f"{text} {self.note}".rstrip()
 
     @property
+    def short(self) -> str:
+        """The label without its note and help text, for history lines."""
+        return self.label[:len(self.label) - len(self.note)].rstrip().split(" (")[0]
+
+    @property
     def key(self) -> tuple:
         return (self.kind, self.arg, self.target)
 
@@ -223,6 +228,6 @@ def resolve(reply: str, options: list[Option], obs: Observation,
 GO_MAX_DISTANCE = 20  # GO may name a cell off screen (e.g. a door remembered by the planner); go_to walks toward it
 
 
-def _pick_key(spot: tuple, option: Option) -> tuple:
+def pick_key(spot: tuple, option: Option) -> tuple:
     """Exits count per map (a known exit is the same choice from any cell); others per exact spot."""
     return (spot[:2] if option.kind == "warp" else spot, option.key)

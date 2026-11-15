@@ -44,6 +44,7 @@ class AgentState:
     sign_texts: dict = field(default_factory=dict)  # map id -> {"x,y": first words the sign showed}
     reading: list | None = None  # [map id, x, y] of the sign whose text is being read now
     plan_failed_at: int = 0  # decision of the last failed planner call (planner.RETRY_AFTER)
+    entered_at: dict = field(default_factory=dict)  # map id -> decision it was last entered (planner view order)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -57,7 +58,7 @@ class AgentState:
                 "places": {str(k): v for k, v in self.places.items()}, "plan_mark": copy.deepcopy(self.plan_mark),
                 "people_seen": {str(k): list(v) for k, v in self.people_seen.items()},
                 "sign_texts": {str(k): dict(v) for k, v in self.sign_texts.items()}, "reading": self.reading,
-                "plan_failed_at": self.plan_failed_at}
+                "plan_failed_at": self.plan_failed_at, "entered_at": {str(k): v for k, v in self.entered_at.items()}}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -73,7 +74,8 @@ class AgentState:
                    places={int(k): v for k, v in d.get("places", {}).items()}, plan_mark=d.get("plan_mark", {}),
                    people_seen={int(k): v for k, v in d.get("people_seen", {}).items()},
                    sign_texts={int(k): v for k, v in d.get("sign_texts", {}).items()}, reading=d.get("reading"),
-                   plan_failed_at=d.get("plan_failed_at", 0))
+                   plan_failed_at=d.get("plan_failed_at", 0),
+                   entered_at={int(k): v for k, v in d.get("entered_at", {}).items()})
 
 
 def _tuples(v):
@@ -120,6 +122,7 @@ def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) ->
     changed = after.status == "current" and obs.nav.status == "current" and after.map_id != obs.nav.map_id
     if changed:
         state.arrived = [after.map_id, obs.nav.map_id, n, after.x, after.y]
+        state.entered_at[after.map_id] = n
         visits = state.memory.map(after.map_id).arrivals
         state.events.append(f"#{n} map {obs.nav.map_id} -> map {after.map_id} at x {after.x}, y {after.y} "
                             f"({'first visit' if visits <= 1 else f'entered {visits} times'})")

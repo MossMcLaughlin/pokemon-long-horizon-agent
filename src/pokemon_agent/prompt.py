@@ -18,8 +18,10 @@ if TYPE_CHECKING:
     from pokemon_agent.state import AgentState
 
 HISTORY = 6
-EVENTS_SHOWN = 8
+EVENTS_SHOWN = 20  # planner view
 TALK_SHOWN_FOR = 12  # decisions the last conversation stays in the prompt
+MAPS_FULL = 8  # planner view: maps shown in full besides the current one (most recently entered); the rest by name
+SHORT_TEXT = 70  # characters of each remembered conversation shown in map lines
 
 
 def system_prompt(goal: str) -> str:
@@ -63,80 +65,138 @@ def _signs(state: AgentState, map_id: int) -> dict:
     return {tuple(map(int, k.split(","))): v for k, v in state.sign_texts.get(map_id, {}).items()}
 
 
-def maps_summary(state: AgentState) -> str:
-    """One line per known map: name, walked cells, exits, who was seen, signs read, text heard, the planner's guess."""
-    lines = []
-    for mid, m in state.memory.maps.items():
-        exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
-        tag = (f" {state.places[mid]}" if mid in state.places else "") + (" (start)" if mid == state.start_map else "")
-        said = state.heard_on.get(mid, [])
-        facts = []
-        if state.people_seen.get(mid):
-            facts.append(f"seen here: {', '.join(state.people_seen[mid])}")
-        if state.sign_texts.get(mid):
-            facts.append("signs: " + "; ".join(f'({x},{y}) "{t}"' for (x, y), t in sorted(_signs(state, mid).items())))
-        if said:
-            facts.append("heard here: " + " | ".join(f'"{t}"' for t in said))
-        lines.append(f"map {mid}{tag}: {len(m.visited)} cells walked, entered {m.arrivals} times; "
-                     f"exits: {exits or 'none found yet'}" + "".join(f"; {f}" for f in facts))
+def _map_line(state: AgentState, mid: int, full: bool = True) -> str:
+    """One known map: name, visits, exits, and (full) who was seen/talked to, signs read, text heard."""
+    m = state.memory.map(mid)
+    tag = (f" {state.places[mid]}" if mid in state.places else "") + (" (start)" if mid == state.start_map else "")
+    if not full:
+        return f"map {mid}{tag}: entered {m.arrivals} times"
+    exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
+    facts = []
+    if state.people_seen.get(mid):
+        facts.append("seen here: " + ", ".join(state.people_seen[mid]))
+    if state.sign_texts.get(mid):
+        facts.append("signs: " + "; ".join(f'({x},{y}) "{t}"' for (x, y), t in sorted(_signs(state, mid).items())))
+    if said := state.heard_on.get(mid, []):
+        facts.append("heard here: " + " | ".join(f'"{t[:SHORT_TEXT]}"' for t in said))
+    return (f"map {mid}{tag}: {len(m.visited)} cells walked, entered {m.arrivals} times; "
+            f"exits: {exits or 'none found yet'}" + "".join(f"; {f}" for f in facts))
+
+
+def maps_summary(state: AgentState, maps=None) -> str:
+    """Lines for `maps` (default: every known map) in full; with `maps` given, the rest by name only."""
+    known = list(state.memory.maps)
+    if maps is None:
+        return "\n".join(_map_line(state, mid) for mid in known)
+    return "\n".join(_map_line(state, mid, mid in maps) for mid in known)
+
+
+# Sections: each takes (obs, state, withheld) and returns text or "". The two views below choose and order them:
+# slow-changing facts first, then the plan, then the current screen, then the latest results.
+
+def _where(obs, state, withheld) -> str:
+    n = obs.nav
+    lines = [f"Mode: {obs.mode}"]
+    if n.status != "unavailable":
+        lines.append(f"Position: map {n.map_id}, x {n.x}, y {n.y}, facing {n.facing}")
+    if obs.place_text:
+        lines.append(f"Location (as the Town Map names it): {obs.place_text}")
     return "\n".join(lines)
 
 
-def describe(obs: Observation, state: AgentState | None = None, withheld: list[str] = ()) -> str:
-    """The text the models see: position, plan, memory (maps, events), screen text, recent actions."""
+def _battle(obs, state, withheld) -> str:
     n = obs.nav
-    memory = state.memory if state else None
-    parts = [f"Mode: {obs.mode}"]
-    if n.status != "unavailable":
-        parts.append(f"Position: map {n.map_id}, x {n.x}, y {n.y}, facing {n.facing}")
-    if obs.place_text:
-        parts.append(f"Location (as the Town Map names it): {obs.place_text}")
-    if n.in_battle in ("wild", "trainer"):
-        names = [ln.text for ln in obs.screen.free_text] if obs.screen else []
-        enemy = [pct for row, pct in (obs.screen.hp_bars if obs.screen else ()) if row < 9]  # enemy bar is the top one
-        parts.append(f"In a {n.in_battle} battle." + (f" On screen: {', '.join(names)}." if names else "")
-                     + (f" Enemy HP bar about {enemy[0]}% full." if enemy else ""))
-    if obs.party:
-        parts.append("Your party:\n" + "\n".join(m.line() for m in obs.party))
-    if state and state.arrived and state.arrived[0] == n.map_id:
-        _, frm, at, x, y = state.arrived
-        first = memory.map(n.map_id).arrivals <= 1
-        parts.append(f"You came onto map {n.map_id} from map {frm} at decision {at}, arriving at x {x}, y {y}"
-                     f" ({'first visit' if first else 'visited before'}). The exit you came through is right next to "
-                     f"that cell and only leads back to map {frm}: going through it is not progress.")
-    if state and state.plan:
-        parts.append(f"Current plan (from the planner, decision {state.plan_at}):\n{state.plan}")
-    if memory is not None and memory.maps:
-        parts.append("Maps you know:\n" + maps_summary(state))
-    if state and state.last_talk and (state.decisions - state.last_talk["to"]) <= TALK_SHOWN_FOR:
-        t = state.last_talk
-        again = f" You have now heard exactly this {t['times']} times." if t.get("times", 1) > 1 else ""
-        parts.append(f"Last conversation (decisions {t['from']}-{t['to']}, map {t['map']}), every page in order:"
-                     f"\n{t['text']}{again}")
-    if state and state.talk:
-        parts.append("Conversation so far: " + " / ".join(state.talk))
-    if state and state.events:
-        parts.append("Recent events:\n" + "\n".join(state.events[-EVENTS_SHOWN:]))
-    if obs.screen_map is not None:
-        parts.append("Screen (map cells you can see; @ you, . walkable, # blocked, D door/exit, S sign or thing to read, P person):\n"
-                     + obs.screen_map.text())
-        if edge := _edges(obs.screen_map):
-            parts.append(edge)
-        if signs := obs.screen_map.signs():
-            read = _signs(state, n.map_id) if state else {}
-            parts.append("Signs on screen: " + "; ".join(
-                f'({x},{y}) says "{read[(x, y)]}"' if (x, y) in read else f"({x},{y}) not read yet" for x, y in signs))
-        if obs.screen_map.looks:
-            parts.append("People and objects on screen: " + "; ".join(
-                f"({x},{y}) {look}" for (x, y), look in sorted(obs.screen_map.looks.items())))
-        used = door_targets(state, n.map_id) if state else {}
-        back = state.arrived[1] if state and state.arrived and state.arrived[0] == n.map_id else None
-        doors = [f"({x},{y}) " + (f"leads to map {used[(x, y)]}" + (" (you came out of it)" if used[(x, y)] == back else "")
-                                  + _about(state, used[(x, y)]) if (x, y) in used else "not used yet")
-                 for x, y in obs.screen_map.doors() if (x, y) != (n.x, n.y)]
-        if doors:
-            parts.append("Doors/exits on screen: " + "; ".join(doors))
-    s = obs.screen
+    if n.in_battle not in ("wild", "trainer"):
+        return ""
+    names = [ln.text for ln in obs.screen.free_text] if obs.screen else []
+    enemy = [pct for row, pct in (obs.screen.hp_bars if obs.screen else ()) if row < 9]  # enemy bar is the top one
+    return (f"In a {n.in_battle} battle." + (f" On screen: {', '.join(names)}." if names else "")
+            + (f" Enemy HP bar about {enemy[0]}% full." if enemy else ""))
+
+
+def _party(obs, state, withheld) -> str:
+    return ("Your party:\n" + "\n".join(m.line() for m in obs.party)) if obs.party else ""
+
+
+def _arrival(obs, state, withheld) -> str:
+    n = obs.nav
+    if not (state and state.arrived and state.arrived[0] == n.map_id):
+        return ""
+    _, frm, at, x, y = state.arrived
+    first = state.memory.map(n.map_id).arrivals <= 1
+    return (f"You came onto map {n.map_id} from map {frm} at decision {at}, arriving at x {x}, y {y}"
+            f" ({'first visit' if first else 'visited before'}). The exit you came through is right next to "
+            f"that cell and only leads back to map {frm}: going through it is not progress.")
+
+
+def _plan(obs, state, withheld) -> str:
+    if not (state and state.plan):
+        return ""
+    return f"Current plan (from the planner, decision {state.plan_at}, {state.decisions - state.plan_at} decisions ago):\n{state.plan}"
+
+
+def _maps_nearby(obs, state, withheld) -> str:
+    """Picker: the current map and the maps its visible doors lead to."""
+    if not (state and state.memory.maps):
+        return ""
+    here = obs.nav.map_id
+    doors = set(door_targets(state, here).values()) if obs.screen_map is not None else set()
+    shown = [mid for mid in state.memory.maps if mid == here or mid in doors]
+    return ("Maps here and behind the doors you see:\n" + "\n".join(_map_line(state, mid) for mid in shown)) if shown else ""
+
+
+def _maps_all(obs, state, withheld) -> str:
+    """Planner: the current map and the MAPS_FULL most recently entered in full, the rest by name."""
+    if not (state and state.memory.maps):
+        return ""
+    recent = sorted(state.memory.maps, key=lambda mid: state.entered_at.get(mid, 0))[-MAPS_FULL:]
+    return "Maps you know:\n" + maps_summary(state, set(recent) | {obs.nav.map_id})
+
+
+def _last_talk(obs, state, withheld) -> str:
+    if not (state and state.last_talk and (state.decisions - state.last_talk["to"]) <= TALK_SHOWN_FOR):
+        return ""
+    t = state.last_talk
+    again = f" You have now heard exactly this {t['times']} times." if t.get("times", 1) > 1 else ""
+    return (f"Last conversation (decisions {t['from']}-{t['to']}, map {t['map']}), every page in order:"
+            f"\n{t['text']}{again}")
+
+
+def _talk_now(obs, state, withheld) -> str:
+    return ("Conversation so far: " + " / ".join(state.talk)) if state and state.talk else ""
+
+
+def _events(obs, state, withheld) -> str:
+    return ("Recent events:\n" + "\n".join(state.events[-EVENTS_SHOWN:])) if state and state.events else ""
+
+
+def _screen(obs, state, withheld) -> str:
+    smap, n = obs.screen_map, obs.nav
+    if smap is None:
+        return ""
+    parts = ["Screen (map cells you can see; @ you, . walkable, # blocked, D door/exit, S sign or thing to read, "
+             "P person):\n" + smap.text()]
+    if edge := _edges(smap):
+        parts.append(edge)
+    read = _signs(state, n.map_id) if state else {}
+    if signs := smap.signs():
+        parts.append("Signs on screen: " + "; ".join(
+            f'({x},{y}) says "{read[(x, y)]}"' if (x, y) in read else f"({x},{y}) not read yet" for x, y in signs))
+    if smap.looks:
+        parts.append("People and objects on screen: " + "; ".join(
+            f"({x},{y}) {look}" for (x, y), look in sorted(smap.looks.items())))
+    used = door_targets(state, n.map_id) if state else {}
+    back = state.arrived[1] if state and state.arrived and state.arrived[0] == n.map_id else None
+    doors = [f"({x},{y}) " + (f"leads to map {used[(x, y)]}" + (" (you came out of it)" if used[(x, y)] == back else "")
+                              + _about(state, used[(x, y)]) if (x, y) in used else "not used yet")
+             for x, y in smap.doors() if (x, y) != (n.x, n.y)]
+    if doors:
+        parts.append("Doors/exits on screen: " + "; ".join(doors))
+    return "\n".join(parts)
+
+
+def _screen_text(obs, state, withheld) -> str:
+    s, parts = obs.screen, []
     if s and s.dialogue:
         parts.append("Text box: " + " / ".join(ln.text.strip() for ln in s.dialogue.lines))
     if s:
@@ -145,12 +205,42 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
             parts.append(f"Menu: {', '.join(m.options)} (cursor on: {sel})")
         if s.free_text:
             parts.append("Other text: " + " / ".join(ln.text for ln in s.free_text))
-    if state and state.history:
-        parts.append("Recent actions:\n" + "\n".join(state.history[-HISTORY:]))
-    if withheld:
-        parts.append(f"Not offered (already chosen {REPEAT_LIMIT} times here, exits per map, without "
-                     "getting anywhere new): " + "; ".join(withheld))
     return "\n".join(parts)
+
+
+def _history(obs, state, withheld) -> str:
+    return ("Recent actions:\n" + "\n".join(state.history[-HISTORY:])) if state and state.history else ""
+
+
+def _withheld(obs, state, withheld) -> str:
+    return (f"Not offered (already chosen {REPEAT_LIMIT} times here, exits per map, without getting anywhere new): "
+            + "; ".join(withheld)) if withheld else ""
+
+
+CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("arrival", _arrival),
+                   ("plan", _plan), ("maps", _maps_nearby), ("last_talk", _last_talk), ("talk_now", _talk_now),
+                   ("screen", _screen), ("screen_text", _screen_text), ("history", _history),
+                   ("withheld", _withheld))
+PLAN_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("maps", _maps_all),
+                 ("arrival", _arrival), ("plan", _plan), ("events", _events), ("last_talk", _last_talk),
+                 ("talk_now", _talk_now), ("screen", _screen), ("screen_text", _screen_text), ("history", _history))
+
+
+def sections(obs: Observation, state: AgentState | None = None, role: str = "choose",
+             withheld: list[str] = ()) -> list[tuple[str, str]]:
+    """The non-empty (name, text) sections a role reads, in order."""
+    chosen = PLAN_SECTIONS if role == "plan" else CHOOSE_SECTIONS
+    return [(name, text) for name, fn in chosen if (text := fn(obs, state, withheld))]
+
+
+def describe(obs: Observation, state: AgentState | None = None, withheld: list[str] = (), role: str = "choose") -> str:
+    """The text a role reads about the current situation (see CHOOSE_SECTIONS / PLAN_SECTIONS)."""
+    return "\n".join(text for _, text in sections(obs, state, role, withheld))
+
+
+def sizes(parts: list[tuple[str, str]]) -> dict:
+    """Characters per section, for the run log (where the prompt goes)."""
+    return {name: len(text) for name, text in parts}
 
 
 def build_messages(context: str, options: list[Option], goal: str, image=None) -> list[dict]:
