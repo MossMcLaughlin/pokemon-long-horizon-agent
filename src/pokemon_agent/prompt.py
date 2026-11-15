@@ -5,7 +5,6 @@ Everything here is written by code from allowed reads and memory; nothing here d
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING
 
 from pokemon_agent.environment import Observation
@@ -40,16 +39,6 @@ def system_prompt(goal: str) -> str:
             "achievement (something obtained, won or completed), add a last line MILESTONE: and a few words.")
 
 
-PLACE_WORDS = ("route", "city", "town", "center", "mart", "gym", "lab", "forest", "cave", "house")
-
-
-def _unconfirmed(note: str, said: list[str]) -> str:
-    """Flag a guessed place name that no text heard on that map supports."""
-    heard = " ".join(said).lower()
-    bad = [w for w in PLACE_WORDS if re.search(rf"\b{w}\b", note, re.IGNORECASE) and w not in heard]
-    return " (place name not seen in any text on this map: unconfirmed)" if bad else ""
-
-
 def _edges(smap) -> str:
     """Cells numbered below 0 lie past this map's top/left edge: reachable open ones are a way to the next area."""
     ways = []
@@ -81,9 +70,6 @@ def maps_summary(state: AgentState) -> str:
         exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
         tag = (f" {state.places[mid]}" if mid in state.places else "") + (" (start)" if mid == state.start_map else "")
         said = state.heard_on.get(mid, [])
-        if mid in state.map_notes:
-            known = said + ([state.places[mid]] if mid in state.places else [])
-            tag += f" [planner's guess: {state.map_notes[mid]}{_unconfirmed(state.map_notes[mid], known)}]"
         facts = []
         if state.people_seen.get(mid):
             facts.append(f"seen here: {', '.join(state.people_seen[mid])}")

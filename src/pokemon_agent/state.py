@@ -11,7 +11,6 @@ from pokemon_agent.memory import SpatialMemory
 from pokemon_agent.options import Outcome
 
 GOAL = "Play and beat Pokémon Blue"
-NOTES_KEPT = 10
 MAX_TALK_CHARS = 900
 HEARD_PER_MAP = 3
 HEARD_CHARS = 70
@@ -32,10 +31,8 @@ class AgentState:
     events: list[str] = field(default_factory=list)  # journal written by code: map changes, texts, plans, claims
     plan: str = ""  # latest planner output
     plan_at: int = 0  # decision it was made at
-    notes: list[str] = field(default_factory=list)  # the picker's recent one-sentence observations
     arrived: list | None = None  # [map, from_map, decision, x, y] of the last map change
     no_progress: int = 0  # decisions in a row without a step or map change
-    map_notes: dict = field(default_factory=dict)  # map id -> planner's description (inferred, not a fact)
     talk: list[str] = field(default_factory=list)  # pages of the conversation in progress
     talk_from: int = 0  # decision its first page was read at
     heard: dict = field(default_factory=dict)  # conversation text -> times heard
@@ -46,19 +43,21 @@ class AgentState:
     people_seen: dict = field(default_factory=dict)  # map id -> appearances of people/objects ever seen there
     sign_texts: dict = field(default_factory=dict)  # map id -> {"x,y": first words the sign showed}
     reading: list | None = None  # [map id, x, y] of the sign whose text is being read now
+    plan_failed_at: int = 0  # decision of the last failed planner call (planner.RETRY_AFTER)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
                 "picks": [[list(k), n] for k, n in self.picks.items()], "start_map": self.start_map,
                 "decisions": self.decisions, "milestones": copy.deepcopy(self.milestones),
                 "party_verified": self.party_verified, "events": list(self.events), "plan": self.plan,
-                "plan_at": self.plan_at, "notes": list(self.notes), "arrived": self.arrived,
-                "no_progress": self.no_progress, "map_notes": {str(k): v for k, v in self.map_notes.items()},
+                "plan_at": self.plan_at, "arrived": self.arrived,
+                "no_progress": self.no_progress,
                 "talk": list(self.talk), "talk_from": self.talk_from, "last_talk": copy.deepcopy(self.last_talk),
                 "heard": dict(self.heard), "heard_on": {str(k): list(v) for k, v in self.heard_on.items()},
                 "places": {str(k): v for k, v in self.places.items()}, "plan_mark": copy.deepcopy(self.plan_mark),
                 "people_seen": {str(k): list(v) for k, v in self.people_seen.items()},
-                "sign_texts": {str(k): dict(v) for k, v in self.sign_texts.items()}, "reading": self.reading}
+                "sign_texts": {str(k): dict(v) for k, v in self.sign_texts.items()}, "reading": self.reading,
+                "plan_failed_at": self.plan_failed_at}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -66,14 +65,15 @@ class AgentState:
                    picks=Counter({_tuples(k): n for k, n in d["picks"]}), start_map=d["start_map"],
                    decisions=d["decisions"], milestones=d.get("milestones", []),
                    party_verified=d.get("party_verified"), events=d.get("events", []), plan=d.get("plan", ""),
-                   plan_at=d.get("plan_at", 0), notes=d.get("notes", []), arrived=d.get("arrived"),
+                   plan_at=d.get("plan_at", 0), arrived=d.get("arrived"),
                    no_progress=d.get("no_progress", 0),
-                   map_notes={int(k): v for k, v in d.get("map_notes", {}).items()}, talk=d.get("talk", []),
+                   talk=d.get("talk", []),
                    talk_from=d.get("talk_from", 0), heard=d.get("heard", {}), last_talk=d.get("last_talk"),
                    heard_on={int(k): v for k, v in d.get("heard_on", {}).items()},
                    places={int(k): v for k, v in d.get("places", {}).items()}, plan_mark=d.get("plan_mark", {}),
                    people_seen={int(k): v for k, v in d.get("people_seen", {}).items()},
-                   sign_texts={int(k): v for k, v in d.get("sign_texts", {}).items()}, reading=d.get("reading"))
+                   sign_texts={int(k): v for k, v in d.get("sign_texts", {}).items()}, reading=d.get("reading"),
+                   plan_failed_at=d.get("plan_failed_at", 0))
 
 
 def _tuples(v):
@@ -126,6 +126,11 @@ def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) ->
     if res.pages:
         if not state.talk:
             state.talk_from = n
-        state.talk += list(res.pages)
+        for page in res.pages:  # a new page scrolls up the previous page's last line: keep it once
+            lines = page.split(" / ")
+            if state.talk and lines and state.talk[-1].split(" / ")[-1] == lines[0]:
+                lines = lines[1:]
+            if lines:
+                state.talk.append(" / ".join(lines))
     state.no_progress = 0 if res.steps or res.map_changes or obs.mode != "overworld" else state.no_progress + 1
     return changed

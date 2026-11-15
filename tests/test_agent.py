@@ -109,13 +109,9 @@ def test_planner_triggers():
     assert "without moving" in planner.reason_to_plan(st, 1 + planner.STUCK_AFTER, False)
 
 
-def test_planner_map_notes_and_door_labels():
-    from pokemon_agent import planner
+def test_door_labels():
     from pokemon_agent.prompt import door_targets, grid_marks
     from pokemon_agent.screen_map import ScreenMap
-    reply = "SITUATION: x\nPLAN: 1. y\nNEXT: z\nMAP NOTES:\n38 = my bedroom upstairs\nmap 37: downstairs room\n"
-    assert planner.map_notes(reply) == {38: "my bedroom upstairs", 37: "downstairs room"}
-    assert planner.map_notes("no notes here") == {}
     st = AgentState()
     st.memory.map(0).warps[(5, 6, "up")] = (37, 2, 7)  # walked back in through the door at (5,5)
     st.arrived = [0, 37, 2, 5, 6]
@@ -169,7 +165,7 @@ def test_repeated_conversation_and_reach_notes():
     assert _reach_note({(5, 6), (7, 9)}, "right") == "(never walked right past x 7 on this map)"
 
 
-def test_maps_summary_shows_text_heard_and_flags_unsupported_place_guess():
+def test_maps_summary_shows_text_heard():
     from pokemon_agent.prompt import maps_summary
     from pokemon_agent.state import AgentState, end_talk
 
@@ -178,11 +174,8 @@ def test_maps_summary_shows_text_heard_and_flags_unsupported_place_guess():
     s.memory.map(37).arrivals = 1
     s.talk = ["PALLET TOWN", "Shades of your journey await!"]
     end_talk(s, 5, 0)
-    s.map_notes = {0: "Pallet Town outside", 37: "Route 1 path"}
-    out = maps_summary(s)
-    line0, line37 = out.splitlines()
-    assert 'heard here: "PALLET TOWN / Shades' in line0 and "unconfirmed" not in line0
-    assert "planner's guess: Route 1 path (place name not seen" in line37
+    line0, line37 = maps_summary(s).splitlines()
+    assert 'heard here: "PALLET TOWN / Shades' in line0 and "heard" not in line37
     assert AgentState.from_dict(s.to_dict()).heard_on == s.heard_on
 
 
@@ -306,3 +299,23 @@ def test_explore_is_offered_only_toward_unseen_open_edges_and_says_when_it_leave
     assert "leads to the next area" in got["up"] and "next area" not in got["right"]
     mem.map(0).seen |= {(11, y): "#" for y in range(-2, 7)}  # east beyond the edge already seen: a wall
     assert "right" not in explores(ScreenMap(5, 2, town), mem)
+
+
+def test_failed_plan_waits_before_retrying():
+    from pokemon_agent import planner
+    st = AgentState()
+    st.plan, st.plan_at, st.plan_failed_at = "x", 1, 10
+    assert planner.reason_to_plan(st, 11, True) is None  # just failed: wait
+    assert planner.reason_to_plan(st, 10 + planner.RETRY_AFTER, True) == "arrived on a map for the first time"
+
+
+def test_scrolled_page_lines_are_kept_once():
+    from pokemon_agent.options import Outcome
+    from pokemon_agent.state import end_talk, journal
+
+    st = AgentState()
+    obs = _overworld()
+    for page in ("MOM: Right. / All boys leave", "All boys leave / home some day.", "home some day. / It said so on TV."):
+        journal(st, obs, obs.nav, 1, Outcome("completed", "page_advanced", 0, (), pages=(page,)))
+    end_talk(st, 2, 1)
+    assert st.last_talk["text"] == "MOM: Right. / All boys leave / home some day. / It said so on TV."

@@ -76,7 +76,7 @@ planner calls the downstairs room "outside your house" and records a non-existen
 models misread Game Boy rooms. Probe v2 with prompts and replies: `docs/model_probe/2026-11-14-v2/report.md`.
 
 ## Model rotation for situational awareness (from 2026-11-15)
-One new-game run per variant, same start, `--max-actions 100 --max-calls 48 --record --verbose`, only the `--set` lines differ (recorded in the run manifest as `config_overrides`). The planner stays `nemotron-3-ultra` (text only) in all of them so the picker is what varies. `summarize_run` shows which model answered each role and every fallback with its reason (ultra was silently replaced by super-vl for 10 of 11 plans in `runs/20261115-111128`).
+One new-game run per variant, same start, `--max-actions 100 --max-calls 48 --record --verbose`, only the `--set` lines differ (recorded in the run manifest as `config_overrides`). The planner stays `nemotron-3-ultra` (text only, no fallback since D-041) in all of them so the picker is what varies; a run where `summarize_run` shows many `plan_error`s (ultra overloaded) should be repeated, not compared. `summarize_run` shows which model answered each role and every fallback with its reason (ultra was silently replaced by super-vl for 10 of 11 plans in `runs/20261115-111128`).
 
 | Run | choose model | screenshot | extra `--set` |
 |---|---|---|---|

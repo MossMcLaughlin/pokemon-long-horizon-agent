@@ -10,7 +10,6 @@ rejects anything from a stale epoch.
 
 from __future__ import annotations
 
-import re
 
 from pokemon_agent import planner
 from pokemon_agent.environment import Observation, observe
@@ -21,7 +20,7 @@ from pokemon_agent.prompt import build_messages, describe, grid_image
 from pokemon_agent.rom_profile import location, place_text, read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
-from pokemon_agent.state import NOTES_KEPT, AgentState, end_talk, journal, note_screen
+from pokemon_agent.state import AgentState, end_talk, journal, note_screen
 
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
@@ -57,7 +56,7 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
 
 
 def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, n: int, reason: str,
-              observers=(), image=None, rom_path=None) -> None:
+              observers=(), image=None, rom_path=None) -> bool:
     """Ask the `plan` role for SITUATION / PLAN / NEXT; keep the previous plan if it fails.
     With the ROM's path, the planner also gets the Town Map places near the current one (A13)."""
     here = (obs.nav.x, obs.nav.y) if obs.nav.status == "current" else None
@@ -68,20 +67,23 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
     messages = [{"role": "system", "content": planner.system_prompt(state.goal)}, {"role": "user", "content": content}]
     try:
         reply, usage = models.call("plan", messages)
-    except ModelError as e:
+    except (SpendRefused, CallBudgetExhausted):
+        raise
+    except ModelError as e:  # keep the previous plan; retry after planner.RETRY_AFTER decisions
         log.count("plan_errors")
         log.event("plan_error", detail=str(e)[:300])
-        return
+        state.plan_failed_at = n
+        return False
     log.count("model_calls")
     log.count("plan_calls")
     log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
     log.event("model_call", reply=reply[:800], **usage.__dict__)
     if reply.strip():
         state.plan, state.plan_at, state.plan_mark = planner.clean(reply), n, planner.progress_mark(state)
-        state.map_notes |= planner.map_notes(reply)
         state.events.append(f"#{n} new plan ({reason})")
         for ob in observers:
             ob.planned(n, reason, state.plan)
+    return True
 
 
 def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
@@ -128,8 +130,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             why = (planner.reason_to_plan(state, n, map_changed, talked, resumed=n == first and state.plan != "")
                    if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
             if why:
-                make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path)
-                map_changed = talked = False
+                if make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path):
+                    map_changed = talked = False  # on failure the reason stays, for the retry
             option, reply = (choose(models, log, obs, options, state, n, observers, withheld, image)
                              if len(options) > 1 else (options[0], ""))
             model_errors = 0
@@ -149,10 +151,6 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         if option is None:
             log.count("recoveries")
             option = Option("wait")
-        reason_text = " ".join(ln.strip() for ln in reply.splitlines()
-                               if ln.strip() and not re.match(r"(ANSWER|MILESTONE):", ln.strip(), re.I))
-        if reason_text:
-            state.notes = (state.notes + [f"#{n} at map {obs.nav.map_id} ({obs.nav.x},{obs.nav.y}): {reason_text[:200]}"])[-NOTES_KEPT:]
 
         picks[_pick_key(spot, option)] += 1
         state.decisions = n
