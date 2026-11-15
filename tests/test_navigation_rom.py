@@ -7,7 +7,7 @@ import pytest
 from pokemon_agent.environment import observe
 from pokemon_agent.fixtures.setup_newgame import setup_newgame
 from pokemon_agent.memory import SpatialMemory
-from pokemon_agent.navigation import explore, navigate_to, take_warp
+from pokemon_agent.navigation import explore, go_to, navigate_to, take_warp
 from pokemon_agent.runner import Runner
 
 ROM = Path(__file__).resolve().parent.parent / "roms" / "pokemon_blue.gb"
@@ -24,11 +24,14 @@ def state(tmp_path_factory):
 
 
 def explore_until_exit(r, mem, max_skills=12):
-    for i in range(max_skills):
+    """Explore until an exit is in view, then GO to it (explore itself never steps on doors)."""
+    for _ in range(max_skills):
         for d in ("right", "up", "left", "down"):
-            res = explore(r, mem, d)
-            if observe(r).nav.map_id != BEDROOM:
-                return res
+            smap = observe(r).screen_map
+            doors = [c for c in smap.doors() if c != (smap.x, smap.y)]
+            if doors:
+                return go_to(r, mem, doors[0])
+            explore(r, mem, d)
     return None
 
 
@@ -42,7 +45,17 @@ def test_exploration_finds_stairs_and_records_warp(state):
         assert len(warps) == 1
         (x, y, d), (to_map, tx, ty) = next(iter(warps.items()))
         assert to_map == observe(r).nav.map_id and (tx, ty) == (observe(r).nav.x, observe(r).nav.y)
-        assert len(mem.map(BEDROOM).visited) >= 8
+
+
+def test_explore_stops_without_stepping_on_doors(state):
+    with Runner.open(ROM) as r:
+        r.load_state(state)
+        mem = SpatialMemory()
+        for d in ("up", "right", "up", "right"):
+            res = explore(r, mem, d)
+            assert observe(r).nav.map_id == BEDROOM  # never stumbles through the stairs
+            assert res.steps <= 24 and res.reason != "no_progress"
+        assert any(observe(r).screen_map.doors())  # the stairs came into view
 
 
 def test_navigate_to_known_cell_and_take_warp(state):
@@ -70,9 +83,9 @@ def test_navigate_without_known_path_fails_honestly(state):
         assert (res.status, res.reason, res.actions) == ("failed", "no_known_path", [])
 
 
-def test_explore_slides_along_walls_to_exit_and_find_another_building(state):
-    """Regression for the first live M05 runs: exploring down must sweep along the
-    bottom wall to the door instead of stopping at the first bump."""
+def test_explore_and_go_leave_the_house_and_find_another_building(state):
+    """Regression for the M05 runs: downstairs, exploring down brings the front door into view;
+    GO takes it; outside, exploring finds another door and GO enters a different building."""
     import sys
 
     sys.path.insert(0, str(Path(__file__).parent))
@@ -83,13 +96,20 @@ def test_explore_slides_along_walls_to_exit_and_find_another_building(state):
         walk(r, ["right"] * 3 + ["up"] * 6 + ["right"] * 3)  # stairs -> downstairs
         downstairs = observe(r).nav.map_id
         mem = SpatialMemory()
-        mem.note_position(observe(r).nav)
-        res = explore(r, mem, "down")
+        explore(r, mem, "down")
+        doors = [c for c in observe(r).screen_map.doors() if c[1] == 7]
+        assert doors  # the front door mats
+        go_to(r, mem, doors[0])
         outside = observe(r).nav.map_id
-        assert res.reason == "scene_transition" and outside not in (BEDROOM, downstairs)
-        seen = {BEDROOM, downstairs, outside}
+        assert outside not in (BEDROOM, downstairs)
+        own_door = (observe(r).nav.x, observe(r).nav.y - 1)
+        steps = 0
         for d in ["right", "down", "left", "up"] * 2:
-            explore(r, mem, d)
-            if observe(r).nav.map_id not in seen:
+            smap = observe(r).screen_map
+            others = [c for c in smap.doors() if c != own_door]
+            if others:
+                go_to(r, mem, others[0])
                 break
-        assert observe(r).nav.map_id not in seen  # entered a different building
+            steps += explore(r, mem, d).steps
+        assert observe(r).nav.map_id not in (BEDROOM, downstairs, outside)  # entered a different building
+        assert steps <= 60

@@ -26,8 +26,9 @@ class ScreenMap:
     def walkable(self, cell) -> bool:
         return self.cells.get(cell) in (".", "D")
 
-    def path(self, goal) -> list[str] | None:
-        """Directions over visible walkable cells (people block) from the player to `goal`."""
+    def path(self, goal, avoid_doors: bool = False) -> list[str] | None:
+        """Directions over visible walkable cells (people block) from the player to `goal`.
+        With `avoid_doors`, the route never steps on an exit (except the goal)."""
         start = (self.x, self.y)
         prev = {start: None}
         queue = deque([start])
@@ -41,7 +42,8 @@ class ScreenMap:
                 return out[::-1]
             for d, (dx, dy) in STEPS.items():
                 n = (cell[0] + dx, cell[1] + dy)
-                if n not in prev and (self.walkable(n) or n == goal and n in self.cells and self.cells[n] != "#"):
+                ok = self.walkable(n) and not (avoid_doors and self.cells[n] == "D")
+                if n not in prev and (ok or n == goal and n in self.cells and self.cells[n] != "#"):
                     prev[n] = (cell, d)
                     queue.append(n)
         return None
@@ -58,6 +60,21 @@ class ScreenMap:
                     route = self.path(c)
                     if route:
                         best = (d, route)
+        return best[1] if best else None
+
+    def furthest(self, direction: str) -> list[str] | None:
+        """Route (avoiding doors) to the reachable visible cell furthest `direction` from here,
+        nearest first among equals; None if no reachable cell lies further that way."""
+        dx, dy = STEPS[direction]
+        here = self.x * dx + self.y * dy
+        best = None
+        for c, ch in self.cells.items():
+            if ch == "." and c[0] * dx + c[1] * dy > here:
+                route = self.path(c, avoid_doors=True)
+                if route:
+                    key = (c[0] * dx + c[1] * dy, -len(route))
+                    if best is None or key > best[0]:
+                        best = (key, route)
         return best[1] if best else None
 
     def people(self) -> list[tuple[int, int]]:

@@ -15,6 +15,7 @@ from pokemon_agent.runner import Runner
 
 MAX_REPLANS = 3
 MAX_ATTEMPTS_PER_MOVE = 3  # turn + move, plus one retry after input_ignored
+EXPLORE_STEPS = 24  # per explore call: about one and a half screens, then the model decides again
 MAX_DETOUR = 12  # go_to: loop iterations without getting closer before giving up
 
 
@@ -79,18 +80,47 @@ def navigate_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], ma
             return _finish(out, "blocked", res.reason)
 
 
-def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: int = 200) -> SkillResult:
-    """Go to the open lead furthest toward `direction`, then try its unknown edge, repeatedly.
+def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: int = EXPLORE_STEPS) -> SkillResult:
+    """Walk `direction` as far as the visible ground allows, looking again after every step.
 
-    Keeps pushing the frontier that way until a move fails, something interrupts, or no
-    lead remains. Returns after the first new information that is not a plain step.
+    Uses the screen map (A11): heads for the reachable walkable cell furthest that way, never
+    steps on a door by accident, never bumps a known-blocked cell. Stops when nothing lies
+    further that way, when a door or person not seen at the start comes into view (the model
+    should decide what to do with it), on any interruption, or after `max_steps` steps.
+    Without a screen map it falls back to memory leads (`_explore_memory`).
     """
     out = SkillResult("failed", "")
+    seen = None
     while out.steps < max_steps:
         obs = observe(runner)
         if obs.mode != "overworld" or obs.nav.status != "current":
             return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
         memory.note_position(obs.nav)
+        smap = obs.screen_map
+        if smap is None:
+            return _explore_memory(runner, memory, direction, max_steps, out)
+        sights = set(smap.doors()) | set(smap.people())
+        if seen is None:
+            seen = sights
+        elif sights - seen:
+            return _finish(out, "completed", "new_door_or_person_in_view")
+        route = smap.furthest(direction)
+        if not route:
+            return _finish(out, "completed" if out.steps else ("blocked" if out.actions else "failed"),
+                           "no_more_ground_that_way")
+        res = _move(runner, memory, route[0], out)
+        if res.reason in ("position_changed", "no_progress"):
+            continue
+        return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
+    return _finish(out, "completed", "max_steps")
+
+
+def _explore_memory(runner: Runner, memory: SpatialMemory, direction: str, max_steps: int, out: SkillResult) -> SkillResult:
+    """Memory-only exploring: go to the open lead furthest toward `direction` and try its edge."""
+    while out.steps < max_steps:
+        obs = observe(runner)
+        if obs.mode != "overworld" or obs.nav.status != "current":
+            return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
         here = (obs.nav.x, obs.nav.y)
         lead = memory.frontier(obs.nav.map_id, here, direction)
         if lead is None:
@@ -104,10 +134,8 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
             if sub.status != "completed":
                 return _finish(out, sub.status, sub.reason)
         res = _move(runner, memory, lead.direction, out)
-        if res.reason == "position_changed":
+        if res.reason in ("position_changed", "no_progress"):
             continue
-        if res.reason in ("no_progress",):
-            continue  # recorded as a (non-permanent) blockage; try the next lead
         return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
     return _finish(out, "completed", "max_steps")
 
@@ -127,13 +155,18 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
         memory.note_position(obs.nav)
         here = (obs.nav.x, obs.nav.y)
         if here == goal:
-            if obs.screen_map is not None and obs.screen_map.cells.get(goal) == "D" and out.actions and not pushed:
-                pushed = True  # an exit mat at a map edge triggers when you keep walking off it
+            smap = obs.screen_map
+            if smap is not None and smap.cells.get(goal) == "D" and not pushed:
+                pushed = True  # an exit mat triggers when you walk off it, into the blocked side (the map edge)
                 last = next((a for a in reversed(out.actions) if a.reason == "position_changed"), None)
-                direction = _direction(last) if last else "down"
-                res = _move(runner, memory, direction, out)
-                if "map_changed" in res.outcomes or res.termination != "completed":
-                    return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
+                order = dict.fromkeys(["down", _direction(last) if last else "down", "up", "left", "right"])
+                for direction in order:
+                    dx, dy = DELTAS[direction]
+                    if smap.cells.get((goal[0] + dx, goal[1] + dy)) != "#":
+                        continue
+                    res = _move(runner, memory, direction, out)
+                    if "map_changed" in res.outcomes or res.termination != "completed":
+                        return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
             return _finish(out, "completed", "arrived")
         d = abs(here[0] - goal[0]) + abs(here[1] - goal[1])
         if best is None or d < best:

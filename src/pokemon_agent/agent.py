@@ -70,7 +70,7 @@ class Option:
             x, y, d, to_map = self.target
             text = f"take known exit at x {x}, y {y} going {d} (leads to map {to_map})"
         elif self.kind == "explore":
-            text = f"explore {self.arg} (walk into unexplored area that way)"
+            text = f"explore {self.arg} (walk that way, stops when a new door or person comes into view)"
         else:
             text = f"{self.kind} {self.arg}".strip()
         return f"{text} {self.note}".rstrip()
@@ -88,7 +88,8 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
             memory.note_position(obs.nav)
             opts.append(Option("go"))
             for d in controller.DIRECTIONS:
-                if memory.frontier(obs.nav.map_id, here, d) is not None:
+                if (obs.screen_map.furthest(d) if obs.screen_map is not None
+                        else memory.frontier(obs.nav.map_id, here, d)) is not None:
                     opts.append(Option("explore", d))
             reach = memory.reachable(obs.nav.map_id, here)
             for (x, y, d), (to_map, _, _) in sorted(memory.map(obs.nav.map_id).warps.items()):

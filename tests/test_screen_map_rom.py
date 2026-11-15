@@ -33,7 +33,7 @@ def test_screen_map_bedroom_downstairs_outside(tmp_path):
         assert (7, 1) not in smap.cells  # stairs are off screen from the start (rows 2-10 visible)
         assert smap.walkable((3, 7)) and smap.path((6, 3)) is not None
         _matches_pyboy(r, smap)
-        execute(r, Option("explore", "up"), r.epoch, st.memory)
+        execute(r, Option("go", target=(7, 1)), r.epoch, st.memory)  # the stairs
         r.wait(30)
         smap = observe(r).screen_map
         assert (5, 4) in smap.people()  # Mom
@@ -41,7 +41,7 @@ def test_screen_map_bedroom_downstairs_outside(tmp_path):
         assert {(2, 7), (3, 7), (7, 1)} == set(read_exit_cells(r))  # front door mats + stairs
         assert smap.doors() == [(7, 1)]  # the stairs under the player; the mats are off screen
         _matches_pyboy(r, smap)
-        execute(r, Option("explore", "down"), r.epoch, st.memory)
+        execute(r, Option("go", target=(3, 7)), r.epoch, st.memory)  # the front door mat
         r.wait(30)
         smap = observe(r).screen_map
         assert (5, 5) in smap.doors()  # own front door, seen from outside
