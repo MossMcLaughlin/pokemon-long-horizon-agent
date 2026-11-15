@@ -299,10 +299,6 @@ def resolve(reply: str, options: list[Option], obs: Observation, marks: dict | N
                           "toward the edge (a step action), or pick another target.")
         if not visible(obs.nav.x, obs.nav.y, go):
             return None, f"x {go[0]}, y {go[1]} is not on screen; pick a cell inside the grid."
-        if (marks or {}).get(go, "").startswith(">"):
-            return None, (f"x {go[0]}, y {go[1]} is a known exit to map {marks[go][1:]} (marked on the screenshot), "
-                          "where you have already been. Pick its 'take known exit' action if you really mean to go "
-                          "back, otherwise another target.")
         return Option("go", target=go), ""
     idx = parse_choice(reply, len(options))
     if idx is None:  # some models name the action instead of its number

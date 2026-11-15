@@ -74,7 +74,7 @@ def test_go_answers_resolve_only_to_visible_cells():
     assert resolve("ANSWER: 2", opts, obs) == (opts[1], "")
     assert resolve("ANSWER: explore up", opts, obs)[0] == Option("explore", "up") or not any(
         o.kind == "explore" for o in opts)
-    assert "known exit to map 37" in resolve("ANSWER: GO 5 5", opts, obs, {(5, 5): ">37"})[1]
+    assert resolve("ANSWER: GO 5 5", opts, obs, {(5, 5): ">37"})[0] == Option("go", target=(5, 5))  # known exits allowed
 
 
 def test_describe_includes_arrival_maps_plan_and_events():
