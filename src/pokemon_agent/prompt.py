@@ -9,7 +9,7 @@ import re
 from typing import TYPE_CHECKING
 
 from pokemon_agent.environment import Observation
-from pokemon_agent.memory import DELTAS, SpatialMemory
+from pokemon_agent.memory import DELTAS
 from pokemon_agent.models import image_part
 from pokemon_agent.options import REPEAT_LIMIT, Option
 from pokemon_agent.runner import Runner
@@ -63,26 +63,38 @@ def _edges(smap) -> str:
 
 
 def _about(state: AgentState, map_id: int) -> str:
-    """What code knows about a map a door leads to: its Town Map name and the first thing heard there."""
-    facts = ([state.places[map_id]] if map_id in state.places else []) + \
-        [f'heard there: "{state.heard_on[map_id][0]}"'] * bool(state.heard_on.get(map_id))
+    """What code knows about a map a door leads to: its Town Map name, who was seen and what was heard there."""
+    facts = [state.places[map_id]] if map_id in state.places else []
+    if state.people_seen.get(map_id):
+        facts.append(f"seen there: {', '.join(state.people_seen[map_id])}")
+    if state.heard_on.get(map_id):
+        facts.append(f'heard there: "{state.heard_on[map_id][0]}"')
     return f" ({'; '.join(facts)})" if facts else ""
 
 
-def maps_summary(memory: SpatialMemory, start_map: int | None, notes: dict | None = None,
-                 heard_on: dict | None = None, places: dict | None = None) -> str:
-    """One line per known map: walked cells, the exits found from it, text heard there, the planner's guess."""
+def _signs(state: AgentState, map_id: int) -> dict:
+    return {tuple(map(int, k.split(","))): v for k, v in state.sign_texts.get(map_id, {}).items()}
+
+
+def maps_summary(state: AgentState) -> str:
+    """One line per known map: name, walked cells, exits, who was seen, signs read, text heard, the planner's guess."""
     lines = []
-    for mid, m in memory.maps.items():
+    for mid, m in state.memory.maps.items():
         exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
-        tag = (f" {places[mid]}" if places and mid in places else "") + (" (start)" if mid == start_map else "")
-        said = (heard_on or {}).get(mid, [])
-        if notes and mid in notes:
-            known = said + ([places[mid]] if places and mid in places else [])
-            tag += f" [planner's guess: {notes[mid]}{_unconfirmed(notes[mid], known)}]"
-        text = "; heard here: " + " | ".join(f'"{t}"' for t in said) if said else ""
+        tag = (f" {state.places[mid]}" if mid in state.places else "") + (" (start)" if mid == state.start_map else "")
+        said = state.heard_on.get(mid, [])
+        if mid in state.map_notes:
+            known = said + ([state.places[mid]] if mid in state.places else [])
+            tag += f" [planner's guess: {state.map_notes[mid]}{_unconfirmed(state.map_notes[mid], known)}]"
+        facts = []
+        if state.people_seen.get(mid):
+            facts.append(f"seen here: {', '.join(state.people_seen[mid])}")
+        if state.sign_texts.get(mid):
+            facts.append("signs: " + "; ".join(f'({x},{y}) "{t}"' for (x, y), t in sorted(_signs(state, mid).items())))
+        if said:
+            facts.append("heard here: " + " | ".join(f'"{t}"' for t in said))
         lines.append(f"map {mid}{tag}: {len(m.visited)} cells walked, entered {m.arrivals} times; "
-                     f"exits: {exits or 'none found yet'}{text}")
+                     f"exits: {exits or 'none found yet'}" + "".join(f"; {f}" for f in facts))
     return "\n".join(lines)
 
 
@@ -111,8 +123,7 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
     if state and state.plan:
         parts.append(f"Current plan (from the planner, decision {state.plan_at}):\n{state.plan}")
     if memory is not None and memory.maps:
-        parts.append("Maps you know:\n" + maps_summary(memory, state.start_map, state.map_notes, state.heard_on,
-                                                       state.places))
+        parts.append("Maps you know:\n" + maps_summary(state))
     if state and state.last_talk and (state.decisions - state.last_talk["to"]) <= TALK_SHOWN_FOR:
         t = state.last_talk
         again = f" You have now heard exactly this {t['times']} times." if t.get("times", 1) > 1 else ""
@@ -127,6 +138,10 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
                      + obs.screen_map.text())
         if edge := _edges(obs.screen_map):
             parts.append(edge)
+        if signs := obs.screen_map.signs():
+            read = _signs(state, n.map_id) if state else {}
+            parts.append("Signs on screen: " + "; ".join(
+                f'({x},{y}) says "{read[(x, y)]}"' if (x, y) in read else f"({x},{y}) not read yet" for x, y in signs))
         if obs.screen_map.looks:
             parts.append("People and objects on screen: " + "; ".join(
                 f"({x},{y}) {look}" for (x, y), look in sorted(obs.screen_map.looks.items())))

@@ -43,6 +43,9 @@ class AgentState:
     heard_on: dict = field(default_factory=dict)  # map id -> first words of distinct conversations there
     places: dict = field(default_factory=dict)  # map id -> Town Map location text (A13)
     plan_mark: dict = field(default_factory=dict)  # planner.progress_mark when the current plan was made
+    people_seen: dict = field(default_factory=dict)  # map id -> appearances of people/objects ever seen there
+    sign_texts: dict = field(default_factory=dict)  # map id -> {"x,y": first words the sign showed}
+    reading: list | None = None  # [map id, x, y] of the sign whose text is being read now
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -53,7 +56,9 @@ class AgentState:
                 "no_progress": self.no_progress, "map_notes": {str(k): v for k, v in self.map_notes.items()},
                 "talk": list(self.talk), "talk_from": self.talk_from, "last_talk": copy.deepcopy(self.last_talk),
                 "heard": dict(self.heard), "heard_on": {str(k): list(v) for k, v in self.heard_on.items()},
-                "places": {str(k): v for k, v in self.places.items()}, "plan_mark": copy.deepcopy(self.plan_mark)}
+                "places": {str(k): v for k, v in self.places.items()}, "plan_mark": copy.deepcopy(self.plan_mark),
+                "people_seen": {str(k): list(v) for k, v in self.people_seen.items()},
+                "sign_texts": {str(k): dict(v) for k, v in self.sign_texts.items()}, "reading": self.reading}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -66,11 +71,28 @@ class AgentState:
                    map_notes={int(k): v for k, v in d.get("map_notes", {}).items()}, talk=d.get("talk", []),
                    talk_from=d.get("talk_from", 0), heard=d.get("heard", {}), last_talk=d.get("last_talk"),
                    heard_on={int(k): v for k, v in d.get("heard_on", {}).items()},
-                   places={int(k): v for k, v in d.get("places", {}).items()}, plan_mark=d.get("plan_mark", {}))
+                   places={int(k): v for k, v in d.get("places", {}).items()}, plan_mark=d.get("plan_mark", {}),
+                   people_seen={int(k): v for k, v in d.get("people_seen", {}).items()},
+                   sign_texts={int(k): v for k, v in d.get("sign_texts", {}).items()}, reading=d.get("reading"))
 
 
 def _tuples(v):
     return tuple(_tuples(x) for x in v) if isinstance(v, list) else v
+
+
+PEOPLE_PER_MAP = 6
+SIGN_CHARS = 60
+
+
+def note_screen(state: AgentState, obs: Observation) -> None:
+    """Remember who and what was seen on this map (appearance only; people move, so no positions)."""
+    if obs.screen_map is None or obs.nav.status != "current":
+        return
+    seen = state.people_seen.setdefault(obs.nav.map_id, [])
+    for look in obs.screen_map.looks.values():
+        what = look.split(",")[0]
+        if what not in seen and len(seen) < PEOPLE_PER_MAP:
+            seen.append(what)
 
 
 def end_talk(state: AgentState, n: int, map_id) -> bool:
@@ -83,6 +105,9 @@ def end_talk(state: AgentState, n: int, map_id) -> bool:
     said = state.heard_on.setdefault(map_id, []) if map_id is not None else []
     if times == 1 and len(said) < HEARD_PER_MAP:
         said.append(text[:HEARD_CHARS])
+    if state.reading and state.reading[0] == map_id:  # the conversation was a sign: remember what it says there
+        state.sign_texts.setdefault(map_id, {})[f"{state.reading[1]},{state.reading[2]}"] = text[:SIGN_CHARS]
+    state.reading = None
     state.last_talk = {"from": start, "to": n, "map": map_id, "text": text[:MAX_TALK_CHARS], "times": times}
     again = f", heard {times} times now: nothing new" if times > 1 else ""
     state.events.append(f"#{start}-{n} conversation ({len(state.talk)} pages{again}): \"{text[:90]}...\"")

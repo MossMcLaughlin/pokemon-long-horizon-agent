@@ -21,7 +21,7 @@ from pokemon_agent.prompt import build_messages, describe, grid_image
 from pokemon_agent.rom_profile import location, place_text, read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
-from pokemon_agent.state import NOTES_KEPT, AgentState, end_talk, journal
+from pokemon_agent.state import NOTES_KEPT, AgentState, end_talk, journal, note_screen
 
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
@@ -104,6 +104,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     first = state.decisions + 1
     for n in range(first, state.decisions + max_actions + 1):
         obs = observe(runner)
+        note_screen(state, obs)
         for mid in memory.maps:  # every map walked on, including those from a resumed checkpoint (A13)
             if mid not in state.places and (text := place_text(location(runner.rom_path, mid), mid)):
                 state.places[mid] = text
@@ -156,6 +157,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         picks[_pick_key(spot, option)] += 1
         state.decisions = n
         res = execute(runner, option, obs.ref[0], memory)
+        if option.kind == "talk" and option.arg == "sign" and res.reason == "dialogue_appeared":
+            state.reading = [obs.nav.map_id, *option.target]
         log.count("actions_attempted")
         log.count("frames", res.frames)
         log.count("steps_confirmed", res.steps)

@@ -179,7 +179,7 @@ def test_maps_summary_shows_text_heard_and_flags_unsupported_place_guess():
     s.talk = ["PALLET TOWN", "Shades of your journey await!"]
     end_talk(s, 5, 0)
     s.map_notes = {0: "Pallet Town outside", 37: "Route 1 path"}
-    out = maps_summary(s.memory, None, s.map_notes, s.heard_on)
+    out = maps_summary(s)
     line0, line37 = out.splitlines()
     assert 'heard here: "PALLET TOWN / Shades' in line0 and "unconfirmed" not in line0
     assert "planner's guess: Route 1 path (place name not seen" in line37
@@ -254,3 +254,29 @@ def test_open_cells_past_the_top_edge_are_called_out():
     assert _edges(ScreenMap(5, 2, cells)) == ("Past this map's edge, the next area is open to the north (y below 0) "
                                               "at (10,-1). Walking onto those cells leaves this map.")
     assert _edges(ScreenMap(5, 8, {(5, 8): "."})) == ""
+
+
+def test_signs_read_and_people_seen_are_remembered_per_map():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.prompt import _about, describe, maps_summary
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+    from pokemon_agent.state import end_talk, note_screen
+
+    st = AgentState()
+    inside = ScreenMap(2, 2, {(2, 2): "."}, {(3, 3): "young woman, facing down", (4, 3): "red device on a table, facing up"})
+    note_screen(st, Observation((0, 0), 0, "overworld", Nav("current", 39, 2, 2, "up", "none"), None, inside))
+    st.memory.map(39).arrivals = 1
+    assert _about(st, 39) == " (seen there: young woman, red device on a table)"
+
+    st.reading, st.talk = [0, 11, 5], ["RED's house"]  # the talk skill opened the sign at (11,5) on map 0
+    end_talk(st, 5, 0)
+    assert st.sign_texts == {0: {"11,5": "RED's house"}} and st.reading is None
+    st.memory.map(0).arrivals = 1
+    assert '; signs: (11,5) "RED\'s house"' in maps_summary(st)
+    cells = {(x, y): "." for x in range(6, 16) for y in range(2, 11)} | {(11, 5): "S", (13, 9): "S"}
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 0, 10, 6, "up", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(10, 6, cells))
+    assert 'Signs on screen: (11,5) says "RED\'s house"; (13,9) not read yet' in describe(obs, st)
+    assert AgentState.from_dict(st.to_dict()).sign_texts == st.sign_texts
