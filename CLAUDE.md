@@ -10,7 +10,7 @@ An autonomous agent that plays Pokémon Blue in PyBoy using Game Boy buttons onl
 ## Invariants (never break)
 - `runner.py` is the only code that touches PyBoy: presses, ticks, reads, saves. Everything else goes through it.
 - Gameplay changes the game only through button presses. No RAM writes, no wrapper setters, except in clearly labelled test fixtures.
-- The agent may read only what `docs/DESIGN_AMENDMENTS.md` §Observation policy allows. Never map names, collision, warps, flags, enemy hidden data, RNG.
+- The agent may read only what `docs/DESIGN_AMENDMENTS.md` §Observation policy (A2 + A11) allows. Never map names, warp destinations, off-screen collision/NPCs, flags, enemy hidden data, RNG.
 - Every action is bounded (frame/press budgets) and returns what actually happened. Unknown stays unknown. Never fix timing bugs by adding A presses or bigger timeouts; find the cause.
 - Main runs get one goal: "Play and beat Pokémon Blue". No hard-coded routes or story steps.
 - Models are swappable by config only (`config/models.toml`). No model-specific code outside `models.py`.

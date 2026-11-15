@@ -18,6 +18,9 @@ Addresses are pret/pokered symbol names. Code table: `src/pokemon_agent/rom_prof
 | In battle | wIsInBattle | 0xD057 | 0 none, 1 wild, 2 trainer, 0xFF lost | partial: 0 in overworld; battle values in M07 |
 | Player facing | wSpritePlayerStateData1FacingDirection | 0xC109 | 0 down, 4 up, 8 left, 0xC right | yes: all four by 2-frame taps |
 | Party count | wPartyCount | 0xD163 | u8 (M06b: milestone verification) | yes: 0 at new game and after declining; 1 right after taking the starter (R07) |
+| Walkable tiles (A11) | wTilesetCollisionPtr | 0xD530 (ptr, list in ROM bank 0, 0xFF-terminated) | screen-cell walkability = bottom-left tile in list | yes: equals PyBoy `game_area_collision` in bedroom, downstairs, outside (`test_screen_map_rom.py`) |
+| Exit positions (A11) | wNumberOfWarps / wWarpEntries | 0xD3AE / 0xD3AF (4 B: y, x, dest warp, dest map) | positions only; destinations never read | yes: bedroom stairs (7,1); downstairs (2,7), (3,7), (7,1); outside door (5,5) |
+| Sprites (A11) | OAM | 0xFE00 (40 × y+16, x+8, tile, flags) | person cell = sprite pixel → (x−64)//16, (y+4−64)//16 | yes: Mom at (5,4) downstairs |
 | Party mons | wPartyMons | 0xD16B | 6 × 44 bytes (M07, filtered) | no (M07) |
 | Party nicknames | wPartyMonNicks | 0xD2B5 | 6 × 11 (M07) | no (M07) |
 | Bag count / items | wNumBagItems / wBagItems | 0xD31D / 0xD31E | (id, qty) pairs (M07) | partial: count 0 at new game |

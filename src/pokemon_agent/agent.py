@@ -40,10 +40,11 @@ def system_prompt(goal: str) -> str:
     return (f"You are playing Pokémon Blue on a Game Boy. Your goal: {goal}. "
             "Each turn you get a screenshot with a red coordinate grid (numbers on top are x, numbers on the "
             "left are y; you stand in the cell given by your Position), a text summary with your plan and "
-            "memory, and a numbered list of legal actions. Prefer going straight to what you can see: if the "
-            "door, stairs, person or path you want is on screen, answer GO x y with its grid cell. Doors and "
-            "stairs take you to another map when you walk onto or through them; to leave through a doorway at "
-            "the edge of a room, GO to the cell just past it. Use explore only when nothing useful is visible. "
+            "memory, including a Screen grid that marks every visible cell as walkable, blocked, door/exit or "
+            "person (trust it over your impression of the image), and a numbered list of legal actions. Prefer "
+            "going straight to what you can see: if the door, stairs, person or path you want is on screen, "
+            "answer GO x y with its cell. Going onto a door/exit (D) takes you to another map. "
+            "Use explore only when nothing useful is visible. "
             "Map numbers are arbitrary ids: a new number can be another room of the same building. "
             "Write one short sentence about what you see and what makes progress, then on a new line "
             "ANSWER: followed by an action number, or ANSWER: GO x y. Only if the screen text confirms a lasting "
@@ -136,9 +137,16 @@ def describe(obs: Observation, state: AgentState | None = None, withheld: list[s
         parts.append("Maps you know:\n" + maps_summary(memory, state.start_map, state.map_notes))
     if state and state.events:
         parts.append("Recent events:\n" + "\n".join(state.events[-EVENTS_SHOWN:]))
-    if memory is not None and obs.mode == "overworld" and n.status == "current":
-        parts.append("Known part of this map (@ you, . walked, ? unexplored edge, W exit, # failed move):\n"
-                     + memory.ascii(n.map_id, (n.x, n.y)))
+    if obs.screen_map is not None:
+        parts.append("Screen (map cells you can see; @ you, . walkable, # blocked, D door/exit, P person):\n"
+                     + obs.screen_map.text())
+        used = door_targets(state, n.map_id) if state else {}
+        back = state.arrived[1] if state and state.arrived and state.arrived[0] == n.map_id else None
+        doors = [f"({x},{y}) " + (f"leads to map {used[(x, y)]}" + (" (you came out of it)" if used[(x, y)] == back else "")
+                                  if (x, y) in used else "not used yet")
+                 for x, y in obs.screen_map.doors() if (x, y) != (n.x, n.y)]
+        if doors:
+            parts.append("Doors/exits on screen: " + "; ".join(doors))
     s = obs.screen
     if s and s.dialogue:
         parts.append("Text box: " + " / ".join(ln.text.strip() for ln in s.dialogue.lines))
@@ -241,18 +249,23 @@ def build_messages(context: str, options: list[Option], goal: str, image=None) -
     return [{"role": "system", "content": system_prompt(goal)}, {"role": "user", "content": content}]
 
 
-def grid_marks(state: AgentState | None, map_id: int) -> dict:
-    """Known exits on this map (the cell they lead into, labelled with the target map) and the
-    arrival cell. From the agent's own memory only."""
-    if state is None:
-        return {}
-    marks = {}
-    for (x, y, d), (to, _, _) in state.memory.map(map_id).warps.items():
-        dx, dy = DELTAS[d]
-        marks[(x + dx, y + dy)] = f">{to}"
+def door_targets(state: AgentState, map_id: int) -> dict:
+    """{door cell: target map} known from memory: exits walked through, and the door next to the
+    cell you arrived on (you came out of it, so it leads back)."""
+    out = {(x + DELTAS[d][0], y + DELTAS[d][1]): to for (x, y, d), (to, _, _) in state.memory.map(map_id).warps.items()}
     if state.arrived and state.arrived[0] == map_id:
-        marks.setdefault((state.arrived[3], state.arrived[4]), f"in{state.arrived[1]}")
-    return marks
+        ax, ay = state.arrived[3], state.arrived[4]
+        for dx, dy in ((0, 0), (0, -1), (0, 1), (-1, 0), (1, 0)):
+            out.setdefault((ax + dx, ay + dy), state.arrived[1])
+    return out
+
+
+def grid_marks(state: AgentState | None, map_id: int, smap=None) -> dict:
+    """Image labels: every visible door/exit "D", or ">N" when memory knows it leads to map N."""
+    if smap is None:
+        return {}
+    targets = door_targets(state, map_id) if state is not None else {}
+    return {c: f">{targets[c]}" if c in targets else "D" for c in smap.doors()}
 
 
 def grid_image(runner: Runner, obs: Observation, state: AgentState | None = None):
@@ -261,7 +274,8 @@ def grid_image(runner: Runner, obs: Observation, state: AgentState | None = None
         return runner.capture().frame
     import numpy as np
 
-    return np.asarray(with_grid(runner.capture().frame, obs.nav.x, obs.nav.y, grid_marks(state, obs.nav.map_id)))
+    return np.asarray(with_grid(runner.capture().frame, obs.nav.x, obs.nav.y,
+                                grid_marks(state, obs.nav.map_id, obs.screen_map)))
 
 
 def resolve(reply: str, options: list[Option], obs: Observation, marks: dict | None = None) -> tuple[Option | None, str]:
@@ -306,7 +320,7 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
         log.count("model_calls")
         log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
         log.event("model_call", reply=reply[:300], **usage.__dict__)
-        option, why = resolve(reply, options, obs, grid_marks(state, obs.nav.map_id))
+        option, why = resolve(reply, options, obs, grid_marks(state, obs.nav.map_id, obs.screen_map))
         for ob in observers:
             ob.chose(step, reply, option.label if option is not None else None, usage)
         if option is not None:

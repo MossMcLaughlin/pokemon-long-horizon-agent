@@ -119,6 +119,7 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
     out = SkillResult("failed", "")
     best = None
     stale = 0
+    pushed = False
     while out.steps < max_steps:
         obs = observe(runner)
         if obs.mode != "overworld" or obs.nav.status != "current":
@@ -126,6 +127,13 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
         memory.note_position(obs.nav)
         here = (obs.nav.x, obs.nav.y)
         if here == goal:
+            if obs.screen_map is not None and obs.screen_map.cells.get(goal) == "D" and out.actions and not pushed:
+                pushed = True  # an exit mat at a map edge triggers when you keep walking off it
+                last = next((a for a in reversed(out.actions) if a.reason == "position_changed"), None)
+                direction = _direction(last) if last else "down"
+                res = _move(runner, memory, direction, out)
+                if "map_changed" in res.outcomes or res.termination != "completed":
+                    return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
             return _finish(out, "completed", "arrived")
         d = abs(here[0] - goal[0]) + abs(here[1] - goal[1])
         if best is None or d < best:
@@ -134,6 +142,13 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
             stale += 1
             if stale > MAX_DETOUR:
                 return _finish(out, "blocked", "no_way_closer_found")
+        smap = obs.screen_map
+        route = smap.path(goal) if smap is not None and goal in smap.cells else None
+        if route:  # the visible walkable cells (A11) give a route: take its first step, then look again
+            res = _move(runner, memory, route[0], out)
+            if res.reason in ("position_changed", "no_progress"):
+                continue
+            return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
         if memory.path(obs.nav.map_id, here, goal) is not None:
             sub = navigate_to(runner, memory, goal, max_steps - out.steps)
             out.actions += sub.actions
@@ -153,6 +168,12 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
             continue
         return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
     return _finish(out, "completed", "max_steps")
+
+
+def _direction(res) -> str:
+    """Direction of a confirmed 1-tile move, from its before/after positions."""
+    b, a = res.before.nav, res.after.nav
+    return {(0, -1): "up", (0, 1): "down", (-1, 0): "left", (1, 0): "right"}.get((a.x - b.x, a.y - b.y), "down")
 
 
 def take_warp(runner: Runner, memory: SpatialMemory, map_id: int, cell: tuple[int, int], direction: str) -> SkillResult:

@@ -70,3 +70,10 @@ Spend: free models only (`:free` on OpenRouter) until the owner sets a paid cap.
 - Design v1.1 + these amendments is the approved baseline (stage docs saying "proposed" are superseded).
 - Project instruction file is `CLAUDE.md` (the design's `AGENTS.md` references map to it).
 - K1 "general knowledge only" cannot be enforced on pretrained models; run manifests state this honestly.
+
+## A11 On-screen walkability, exits and people (owner-approved 14 Nov 2026)
+Added to the A2 allowed list, **for cells currently visible on screen only**:
+- Walkable / blocked per visible map cell, from the current tileset's walkable-tile list (`wTilesetCollisionPtr`) applied to the tile buffer — the same rule the game uses.
+- Door/exit **positions** from the current map's warp table (`wNumberOfWarps`, `wWarpEntries`); destinations are never read (the agent learns them by using the exit).
+- People on screen: positions from the sprite table (OAM `0xFE00`), i.e. what is drawn.
+Still denied: warp destinations, map names, NPC lists or anything off screen, event flags, enemy hidden data, RNG. Read through `rom_profile.py` only (A8; no game wrapper in gameplay code — tests may use it to cross-check).

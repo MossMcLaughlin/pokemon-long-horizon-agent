@@ -122,3 +122,7 @@ Impact / rollback: +1 plan call per map change (~10–20% more calls); prompt ~2
 
 ## D-023 2026-11-14 Model config after the probe
 What: `plan` = nemotron-3-ultra (best probe decisions; text only), reasoning off, 400 tokens. `choose` fallbacks gemma-4 (429 on every call) replaced by ling-3.2-flash and nemotron-3-nano-omni (vision, answered). `choose` primary unchanged until episode comparisons (docs/MODELS.md).
+
+## D-024 2026-11-14 Screen map in prompts and navigation (A11)
+What: `screen_map.py` builds, per overworld observation, the 10×9 visible cells as `.` walkable, `#` blocked, `D` door/exit, `P` person (A11 reads), cross-checked against PyBoy's collision grid on the ROM. The prompt shows it as a compact grid (replacing the walked-cells ASCII map) plus "Doors/exits on screen" with what memory knows about each (leads to map N / you came out of it / not used yet). The screenshot labels doors `D` or `>N`. `go_to` routes over visible walkable cells first (people block), falls back to memory and untried edges; arriving on an exit mat that didn't trigger, it keeps walking the same way once. Prompts tell both roles to trust the Screen grid over their impression of the image. Plain text rows chosen over JSON: same facts, about half the tokens.
+Why: free vision models misread rooms (invented doors, "outside" while inside); owner approved on-screen walkability, door positions and sprite positions (A11).

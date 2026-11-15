@@ -21,6 +21,12 @@ X_COORD = 0xD362  # wXCoord
 IN_BATTLE = 0xD057  # wIsInBattle
 FACING = 0xC109  # wSpritePlayerStateData1FacingDirection
 PARTY_COUNT = 0xD163  # wPartyCount (A2 party summary; the rest of the summary arrives in M07)
+# A11 (owner-approved 2026-11-14): what is on screen, for visible cells only
+TILESET_COLLISION_PTR = 0xD530  # wTilesetCollisionPtr: 0xFF-terminated list of walkable tile ids (ROM bank 0)
+NUM_WARPS = 0xD3AE  # wNumberOfWarps
+WARP_ENTRIES = 0xD3AF  # wWarpEntries: 4 bytes each (y, x, dest warp, dest map); destinations are never read
+OAM = 0xFE00  # sprite attribute table: 40 x (y+16, x+8, tile, flags)
+MAX_COLLISION_IDS = 64
 
 FACING_NAMES = {0x0: "down", 0x4: "up", 0x8: "left", 0xC: "right"}
 BATTLE_NAMES = {0x00: "none", 0x01: "wild", 0x02: "trainer"}
@@ -72,3 +78,33 @@ def read_party_count(runner: Runner) -> int | None:
     if not is_known(runner):
         return None
     return runner.read_bytes(PARTY_COUNT)[0]
+
+
+def read_walkable_tiles(runner: Runner) -> frozenset[int] | None:
+    """Tile ids the current tileset lets the player walk on (A11)."""
+    if not is_known(runner):
+        return None
+    lo, hi = runner.read_bytes(TILESET_COLLISION_PTR, 2)
+    ptr, ids = lo | hi << 8, []
+    for b in runner.read_bytes(ptr, MAX_COLLISION_IDS):
+        if b == 0xFF:
+            break
+        ids.append(b)
+    return frozenset(ids)
+
+
+def read_exit_cells(runner: Runner) -> list[tuple[int, int]] | None:
+    """(x, y) of every exit/door on the current map (A11: positions only, never destinations)."""
+    if not is_known(runner):
+        return None
+    n = min(runner.read_bytes(NUM_WARPS)[0], 32)
+    raw = runner.read_bytes(WARP_ENTRIES, 4 * n) if n else b""
+    return [(raw[4 * i + 1], raw[4 * i]) for i in range(n)]
+
+
+def read_sprite_pixels(runner: Runner) -> list[tuple[int, int]] | None:
+    """Screen pixel (x, y) of each visible 8x8 sprite (A11: what is drawn on screen)."""
+    if not is_known(runner):
+        return None
+    raw = runner.read_bytes(OAM, 160)
+    return [(raw[i + 1] - 8, raw[i] - 16) for i in range(0, 160, 4) if 0 < raw[i] < 160 and 0 < raw[i + 1] < 168]

@@ -28,7 +28,7 @@ def system_prompt(goal: str) -> str:
             "exit, or grid x y of something seen).\n"
             "MAP NOTES: one line per map you can describe from what was actually seen, as `<map number> = "
             "<short description>` (e.g. `5 = upstairs room of my house`).\n"
-            "Trust the screenshot over guesses: say inside/outside only from what you see. Stay under 150 words.")
+            "Trust the Screen grid and the screenshot over guesses. Stay under 150 words.")
 
 
 def reason_to_plan(state, n: int, map_changed: bool) -> str | None:

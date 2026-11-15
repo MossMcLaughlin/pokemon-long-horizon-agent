@@ -103,13 +103,16 @@ def test_planner_triggers():
     assert "without moving" in planner.reason_to_plan(st, 1 + planner.STUCK_AFTER, False)
 
 
-def test_planner_map_notes_and_grid_marks():
+def test_planner_map_notes_and_door_labels():
     from pokemon_agent import planner
-    from pokemon_agent.agent import grid_marks
+    from pokemon_agent.agent import door_targets, grid_marks
+    from pokemon_agent.screen_map import ScreenMap
     reply = "SITUATION: x\nPLAN: 1. y\nNEXT: z\nMAP NOTES:\n38 = my bedroom upstairs\nmap 37: downstairs room\n"
     assert planner.map_notes(reply) == {38: "my bedroom upstairs", 37: "downstairs room"}
     assert planner.map_notes("no notes here") == {}
     st = AgentState()
-    st.memory.map(37).warps[(3, 7, "down")] = (0, 5, 6)
-    st.arrived = [37, 38, 2, 7, 1]
-    assert grid_marks(st, 37) == {(3, 8): ">0", (7, 1): "in38"}
+    st.memory.map(0).warps[(5, 6, "up")] = (37, 2, 7)  # walked back in through the door at (5,5)
+    st.arrived = [0, 37, 2, 5, 6]
+    assert door_targets(st, 0)[(5, 5)] == 37
+    smap = ScreenMap(5, 6, {(5, 5): "D", (13, 5): "D", (5, 6): "."})
+    assert grid_marks(st, 0, smap) == {(5, 5): ">37", (13, 5): "D"}

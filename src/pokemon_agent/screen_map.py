@@ -1,0 +1,78 @@
+"""What is on screen in the overworld, per visible map cell (A11, owner-approved 2026-11-14).
+
+The screen shows 10×9 map cells of 16×16 pixels; the player always stands in the cell whose
+top-left pixel is (64, 64), i.e. tile-buffer column 8, row 8. A cell is walkable if its
+bottom-left tile is in the tileset's walkable list (how the game decides). Exits come from
+the current map's warp table (positions only), people from the sprite table. Only visible
+cells are ever described.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+
+DX = range(-4, 6)
+DY = range(-4, 5)
+STEPS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
+
+
+@dataclass(frozen=True)
+class ScreenMap:
+    x: int
+    y: int
+    cells: dict  # (cx, cy) -> "." walkable | "#" blocked | "D" exit/door | "P" person
+
+    def walkable(self, cell) -> bool:
+        return self.cells.get(cell) in (".", "D")
+
+    def path(self, goal) -> list[str] | None:
+        """Directions over visible walkable cells (people block) from the player to `goal`."""
+        start = (self.x, self.y)
+        prev = {start: None}
+        queue = deque([start])
+        while queue:
+            cell = queue.popleft()
+            if cell == goal:
+                out = []
+                while prev[cell] is not None:
+                    cell, d = prev[cell]
+                    out.append(d)
+                return out[::-1]
+            for d, (dx, dy) in STEPS.items():
+                n = (cell[0] + dx, cell[1] + dy)
+                if n not in prev and (self.walkable(n) or n == goal and n in self.cells and self.cells[n] != "#"):
+                    prev[n] = (cell, d)
+                    queue.append(n)
+        return None
+
+    def people(self) -> list[tuple[int, int]]:
+        return sorted(c for c, ch in self.cells.items() if ch == "P")
+
+    def doors(self) -> list[tuple[int, int]]:
+        return sorted(c for c, ch in self.cells.items() if ch == "D")
+
+    def text(self) -> str:
+        xs = [self.x + dx for dx in DX]
+        lines = ["      " + "".join(f"{x:>3}" for x in xs)]
+        for dy in DY:
+            cy = self.y + dy
+            row = "".join(f"{'@' if (x, cy) == (self.x, self.y) else self.cells[(x, cy)]:>3}" for x in xs)
+            lines.append(f"y{cy:>4}:{row}")
+        return "\n".join(lines)
+
+
+def build(tiles: bytes, walkable_ids, exits, sprite_pixels, x: int, y: int) -> ScreenMap:
+    cells = {}
+    for dy in DY:
+        for dx in DX:
+            tile = tiles[(9 + 2 * dy) * 20 + 8 + 2 * dx]  # bottom-left tile of the cell
+            cells[(x + dx, y + dy)] = "." if tile in walkable_ids else "#"
+    for c in exits:
+        if c in cells:
+            cells[c] = "D"
+    for px, py in sprite_pixels:  # sprites are drawn 4 px above their cell
+        c = (x + (px - 64) // 16, y + (py + 4 - 64) // 16)
+        if c in cells and c != (x, y):
+            cells[c] = "P"
+    return ScreenMap(x, y, cells)
