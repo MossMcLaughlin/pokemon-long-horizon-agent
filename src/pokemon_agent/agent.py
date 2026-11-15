@@ -264,17 +264,26 @@ def grid_image(runner: Runner, obs: Observation, state: AgentState | None = None
     return np.asarray(with_grid(runner.capture().frame, obs.nav.x, obs.nav.y, grid_marks(state, obs.nav.map_id)))
 
 
-def resolve(reply: str, options: list[Option], obs: Observation) -> Option | None:
-    """The option a reply names: `ANSWER: GO x y` (visible cell, overworld) or `ANSWER: n`."""
+def resolve(reply: str, options: list[Option], obs: Observation) -> tuple[Option | None, str]:
+    """The option a reply names: `ANSWER: GO x y` (visible cell, overworld) or `ANSWER: n`.
+    Returns (option, "") or (None, why it was refused) so the retry can say what was wrong."""
     go = parse_go(reply)
     if go is not None:
-        ok = (any(o.kind == "go" for o in options) and obs.nav.status == "current"
-              and visible(obs.nav.x, obs.nav.y, go) and go != (obs.nav.x, obs.nav.y))
-        return Option("go", target=go) if ok else None
+        here = (obs.nav.x, obs.nav.y)
+        if not any(o.kind == "go" for o in options) or obs.nav.status != "current":
+            return None, "GO is not available here."
+        if go == here:
+            return None, (f"You are already standing on x {go[0]}, y {go[1]}. If an exit is there, step through it "
+                          "toward the edge (a step action), or pick another target.")
+        if not visible(obs.nav.x, obs.nav.y, go):
+            return None, f"x {go[0]}, y {go[1]} is not on screen; pick a cell inside the grid."
+        return Option("go", target=go), ""
     idx = parse_choice(reply, len(options))
-    if idx is None or (options[idx].kind == "go" and not options[idx].target):
-        return None  # picked the GO template without coordinates
-    return options[idx]
+    if idx is None:
+        return None, "No valid ANSWER found."
+    if options[idx].kind == "go" and not options[idx].target:
+        return None, "Give the cell: ANSWER: GO x y."
+    return options[idx], ""
 
 
 def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], state: AgentState,
@@ -293,16 +302,16 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
         log.count("model_calls")
         log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
         log.event("model_call", reply=reply[:300], **usage.__dict__)
-        option = resolve(reply, options, obs)
+        option, why = resolve(reply, options, obs)
         for ob in observers:
             ob.chose(step, reply, option.label if option is not None else None, usage)
         if option is not None:
             return option, reply
         log.count("invalid_replies")
-        log.event("invalid_reply", attempt=attempt, detail=reply[:200])
+        log.event("invalid_reply", attempt=attempt, why=why, detail=reply[:200])
         messages += [{"role": "assistant", "content": reply},
-                     {"role": "user", "content": f"End your reply with ANSWER: and a number from 1 to {len(options)}"
-                      " (or ANSWER: GO x y with a cell visible on the grid)."}]
+                     {"role": "user", "content": f"{why} End your reply with ANSWER: and a number from 1 to "
+                      f"{len(options)} (or ANSWER: GO x y with a cell visible on the grid)."}]
     return None, reply
 
 

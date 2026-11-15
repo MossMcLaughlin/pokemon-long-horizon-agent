@@ -67,11 +67,11 @@ def test_go_answers_resolve_only_to_visible_cells():
     obs = _overworld()
     opts = legal_options(obs, SpatialMemory())
     assert opts[0] == Option("go")
-    assert resolve("ANSWER: GO 5 5", opts, obs) == Option("go", target=(5, 5))
-    assert resolve("ANSWER: GO 5 6", opts, obs) is None  # where you stand
-    assert resolve("ANSWER: GO 20 6", opts, obs) is None  # off screen
-    assert resolve("ANSWER: 1", opts, obs) is None  # the GO template without coordinates
-    assert resolve("ANSWER: 2", opts, obs) == opts[1]
+    assert resolve("ANSWER: GO 5 5", opts, obs) == (Option("go", target=(5, 5)), "")
+    assert "already standing" in resolve("ANSWER: GO 5 6", opts, obs)[1]  # where you stand
+    assert "not on screen" in resolve("ANSWER: GO 20 6", opts, obs)[1]
+    assert resolve("ANSWER: 1", opts, obs) == (None, "Give the cell: ANSWER: GO x y.")  # template only
+    assert resolve("ANSWER: 2", opts, obs) == (opts[1], "")
 
 
 def test_describe_includes_arrival_maps_plan_and_events():
@@ -98,7 +98,8 @@ def test_planner_triggers():
     assert planner.reason_to_plan(st, 2, True) == "arrived on a different map"
     assert planner.reason_to_plan(st, 1 + planner.PLAN_EVERY, False)
     st.no_progress = planner.STUCK_AFTER
-    assert "without moving" in planner.reason_to_plan(st, 3, False)
+    assert planner.reason_to_plan(st, 3, False) is None  # planned 2 decisions ago
+    assert "without moving" in planner.reason_to_plan(st, 1 + planner.STUCK_AFTER, False)
 
 
 def test_planner_map_notes_and_grid_marks():

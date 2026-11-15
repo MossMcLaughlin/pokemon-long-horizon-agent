@@ -83,7 +83,7 @@ def probe(runner: Runner, models: Models, situation: dict, model_id: str) -> dic
                 "completion_tokens": usage.completion_tokens, "cost_usd": usage.cost_usd}
     except ModelError as e:
         return rec | {"error": str(e)[:300]}
-    option = resolve(reply, options, obs)
+    option, _ = resolve(reply, options, obs)
     if option is None:
         return rec | {"pick": None, "outcome": "invalid reply (agent would wait)"}
     before = obs.nav.map_id

@@ -31,9 +31,9 @@ extra = { reasoning = { enabled = false } }       # reasoning on ran past 2000 t
 
 [roles.choose]      # pick one option from a given list
 provider = "openrouter"
-model = "nvidia/nemotron-3.5-super-vl:free"
-# gemma-4 :free returned 429 on every probe call (2026-11-14); these two vision models answered
-fallback = ["inclusionai/ling-3.2-flash:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
+model = "inclusionai/ling-3.2-flash:free"   # M05 comparison 2026-11-14: reached another building at decision 15; super-vl never left the bedroom
+# gemma-4 :free returned 429 on every probe call (2026-11-14); these vision models answered
+fallback = ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
 vision = true       # attach the current screenshot (allowed by A2)
 max_tokens = 150    # one short reason sentence + "ANSWER: n" or "ANSWER: GO x y"
 # Reasoning off: with it on, nemotron reasoned past 2000 tokens on a 210-token prompt and

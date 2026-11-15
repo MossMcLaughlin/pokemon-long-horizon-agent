@@ -39,7 +39,7 @@ def reason_to_plan(state, n: int, map_changed: bool) -> str | None:
         return "arrived on a different map"
     if n - state.plan_at >= PLAN_EVERY:
         return f"{PLAN_EVERY} decisions since the last plan"
-    if state.no_progress >= STUCK_AFTER:
+    if state.no_progress >= STUCK_AFTER and n - state.plan_at >= STUCK_AFTER:  # at most once per STUCK_AFTER
         return f"{state.no_progress} decisions in a row without moving"
     return None
 
