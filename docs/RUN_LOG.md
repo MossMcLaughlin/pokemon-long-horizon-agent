@@ -35,3 +35,9 @@ Summaries: `uv run python -m pokemon_agent.tools.summarize_run runs/<id>`.
 - Best: ling-3.2-flash entered another building at decision 15 (unrecorded) and 21 (recorded, `runs/20261114-220753/video/video.mp4`), vs 43 in attempt 5. super-vl and nano-omni never left the bedroom with the new prompt.
 - Fixes from these runs: a refused GO answer now says why in the retry; stuck replanning at most every 3 decisions (was every decision); GO onto a known exit is refused with "known exit to map N"; config `choose` = ling.
 - Open: perception (rooms read as "outside", invented doors); directed goals have no "done" signal (agent idles after success).
+
+## Full-game runs (M06c), 2026-11-14 — main goal only, 100 decisions each
+| Run | Code | Steps | Frames | Calls | Maps reached | Notes |
+|---|---|---|---|---|---|---|
+| `runs/20261114-230230` | old explore | 1,372 | 49,527 | 182 | 38, 37, 0, 40, 39 | 77 invalid replies (GO onto known exit refused → removed, D-027); bounced town ↔ neighbour house |
+| `runs/20261114-232902` | screen-map explore (D-026) | 109 | 7,675 | 106 | 38, 37, 0, 39 | 12× fewer steps; talked to the same NPC 5×, never north of y 5 → D-029 |

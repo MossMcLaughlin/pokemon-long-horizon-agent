@@ -1,8 +1,8 @@
 # Status
 
 **Current milestone:** M06 broad goal (M05 complete)
-**Next task:** M06c
-**Last updated:** 2026-11-14 (M06b done)
+**Next task:** M06c (in progress) + M07 battle work started
+**Last updated:** 2026-11-14 (decision-quality work, A11, M07 battle screens)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -33,9 +33,13 @@
 
 - M06b milestones (D-021): model may add `MILESTONE: …`; coordinator dedupes, verifies with the party count (A2) → `confirmed`/`pending_review`, writes `milestones.jsonl` and a milestone checkpoint. ROM test: claim at Oak's question = pending, at the nickname prompt = confirmed (party 0 → 1), checkpoint restores with party 1.
 
-## Next task: M06c Live GATE-STARTER run (AUTONOMOUS-NEW, main goal only)
-`uv run pokemon-agent run --max-actions 60 --max-calls 45 --record --verbose`, then `--resume checkpoints/<run_id>-end` on later days. Pass = starter obtained through self-chosen play, agent's MILESTONE claim confirmed, milestone checkpoint written. Needs the free quota (reset daily).
-Watch-outs from M05: the model prefers known exits/stairs over exploring (the progress monitor did the work); naming screen and the rival battle right after the starter are not handled yet (battle = M07).
+- Decision quality (owner-requested, after M05): planner role, memory in prompts, GO x y with grid screenshot, conversations remembered, explore on the screen map (D-022…D-029). M05 task now reaches another building in 16–21 decisions (was 43).
+- A11 (owner-approved): on-screen walkability, door positions, people (sprites) → `screen_map.py`, cross-checked against PyBoy collision.
+- M07 started: own-party reader + move names (ROM text), battle text as dialogue, 2-column battle menu, move list, enemy HP bar %; ROM test drives the real rival battle turn.
+
+## Next task: M06c Live GATE-STARTER run (AUTONOMOUS-NEW, main goal only) — IN PROGRESS
+`uv run pokemon-agent run --max-actions 100 --max-calls 200 --record --verbose`; resume with `--resume checkpoints/<run_id>-end`. Full-game runs so far (`docs/RUN_LOG.md`): agent explores town but has not yet walked north into the grass that starts the story. Free quota is 1,000/day.
+Then M07 rest: wild battles interrupting navigation (R11), NPC interaction skill; M08 catch/heal; M09 Brock.
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
@@ -43,6 +47,7 @@ Owner asked (2026-11-14) that tasks chain automatically when nothing needs appro
 - D-006 fixture input gating (text, then still screen) — same input-readiness gap will matter in M03.
 - D-008 closed by D-010: `observe` marks nav `transitional` on blank frames.
 - D-018 progress monitor, option notes, screenshot + one-sentence reason per decision (attempt 3 lesson).
+- D-022…D-029 decision quality, planner, GO, screen map (A11), explore, battles, novelty notes — see DECISIONS.md and docs/MODELS.md.
 - D-021 milestone claims (prompt line), party-count verification, milestone checkpoints.
 - D-020 checkpoint bundle, end-of-run checkpoints, `run --resume`, cumulative counters.
 - D-019 recording survives a full disk; monitor counts exits per map; exit notes show start map and entry count (attempt 4 lesson).
