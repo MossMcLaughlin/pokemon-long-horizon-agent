@@ -3,7 +3,8 @@
 Video frames come from the Runner's frame sink (game time, 30 fps). Model thinking
 does not advance the game, so each decision is shown as a held frame with the
 panel text. Identical consecutive frames are stored once with a longer duration.
-Encoding uses ffmpeg if installed; otherwise `make_video.sh` is written for later.
+Encoding uses ffmpeg if installed, and the frames are deleted after a successful encode;
+otherwise the frames and `make_video.sh` are kept for later.
 """
 
 from __future__ import annotations
@@ -94,8 +95,14 @@ class Recorder:
             f"'{c}'" if " " in c else c for c in cmd) + "\n")
         script.chmod(0o755)
         if shutil.which("ffmpeg") and self.entries:
-            subprocess.run(cmd, cwd=self.dir, check=False)
-            return self.dir / "video.mp4"
+            done = subprocess.run(cmd, cwd=self.dir, check=False).returncode == 0
+            video = self.dir / "video.mp4"
+            if done and video.exists() and video.stat().st_size > 0:
+                # frames are only encoder input (~100 MB a run); the video is the record
+                shutil.rmtree(self.dir / "frames", ignore_errors=True)
+                listing.unlink(missing_ok=True)
+                script.unlink(missing_ok=True)
+                return video
         return script
 
 

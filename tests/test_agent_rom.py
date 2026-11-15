@@ -86,11 +86,13 @@ def test_recording_and_transcript(tmp_path):
         transcript = TranscriptObserver(log.dir / "transcript.md", "test")
         run_episode(r, models, log, max_actions=2, observers=[transcript, VideoObserver(rec)])
         transcript.close()
+        frames = list((log.dir / "video" / "frames").glob("*.png"))
+        assert len(frames) >= 5 and len(frames) == len(rec.entries)  # identical frames are merged
         out = rec.close()
-    frames = list((log.dir / "video" / "frames").glob("*.png"))
-    listing = (log.dir / "video" / "frames.txt").read_text()
-    assert len(frames) >= 5 and listing.count("duration") == len(frames)  # identical frames are merged
-    assert out.name in ("video.mp4", "make_video.sh")
+    if out.name == "video.mp4":
+        assert out.stat().st_size > 0 and not (log.dir / "video" / "frames").exists()
+    else:
+        assert out.name == "make_video.sh" and (log.dir / "video" / "frames.txt").exists()
     text = (log.dir / "transcript.md").read_text()
     assert "## Decision 1" in text and "explore up" in text and "Result:" in text
 
