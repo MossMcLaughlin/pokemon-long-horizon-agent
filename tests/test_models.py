@@ -121,6 +121,7 @@ def test_fallback_model_used_after_rate_limit():
     m.config["roles"]["choose"]["fallback"] = ["vendor/other:free"]
     text, usage = m.call("choose", [])
     assert text == "2" and usage.model == "vendor/other:free" and m.calls == 1
+    assert len(usage.skipped) == 1 and usage.skipped[0].startswith("HTTP 429 from")  # logged: who failed and why
 
 
 def test_paid_fallback_refused_before_any_request():
@@ -158,3 +159,14 @@ def test_role_extra_merged_into_body():
     m.config["roles"]["choose"]["extra"] = {"reasoning": {"enabled": False}}
     m.call("choose", [])
     assert t.requests[0][2]["reasoning"] == {"enabled": False}
+
+
+def test_override_sets_config_values_for_one_run():
+    m, _ = models(FakeTransport())
+    m.override("roles.choose.model=particle-ai/particle-1:free")
+    m.override("roles.choose.vision=false")
+    m.override("roles.choose.fallback=[]")
+    c = m.config["roles"]["choose"]
+    assert (c["model"], c["vision"], c["fallback"]) == ("particle-ai/particle-1:free", False, [])
+    with pytest.raises(ModelError):
+        m.override("no-equals-sign")

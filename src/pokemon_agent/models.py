@@ -16,7 +16,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 
@@ -42,6 +42,7 @@ class Usage:
     cost_usd: float | None
     cost_source: str  # reported | unknown
     attempts: int  # HTTP attempts, including 429 retries
+    skipped: tuple[str, ...] = ()  # fallback: earlier models tried for this call and why each failed
 
 
 class UrllibTransport:
@@ -174,11 +175,28 @@ class Models:
         errors = []
         for candidate in [model] + fallbacks:
             try:
-                return self._request(role, provider, candidate, messages, max_tokens, temperature,
-                                     retries=1 if fallbacks else self.MAX_429_RETRIES)
+                text, usage = self._request(role, provider, candidate, messages, max_tokens, temperature,
+                                            retries=1 if fallbacks else self.MAX_429_RETRIES)
+                return text, replace(usage, skipped=tuple(e[:160] for e in errors))
             except ModelError as e:
                 errors.append(str(e))
         raise ModelError(" | ".join(errors))
+
+    def override(self, setting: str) -> None:
+        """Apply one `dotted.key=value` setting (value as a TOML literal, else a string), e.g. for comparison runs:
+        `roles.choose.model=particle-ai/particle-1:free`, `roles.choose.vision=false`, `roles.choose.fallback=[]`."""
+        key, sep, raw = setting.partition("=")
+        if not sep or not key.strip():
+            raise ModelError(f"--set needs key=value, got {setting!r}")
+        try:
+            value = tomllib.loads(f"v = {raw}")["v"]
+        except tomllib.TOMLDecodeError:
+            value = raw
+        *path, last = key.strip().split(".")
+        node = self.config
+        for part in path:
+            node = node.setdefault(part, {})
+        node[last] = value
 
     def _headers(self, provider: dict) -> dict:
         headers = {"Content-Type": "application/json"}

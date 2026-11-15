@@ -74,3 +74,16 @@ planner = `nemotron-3.5-super-vl` with vision, only the `choose` model differs. 
 `choose` is now ling (fallbacks super-vl, nano-omni). Biggest remaining weakness: **perception**. Even the vision
 planner calls the downstairs room "outside your house" and records a non-existent door in its map notes; free vision
 models misread Game Boy rooms. Probe v2 with prompts and replies: `docs/model_probe/2026-11-14-v2/report.md`.
+
+## Model rotation for situational awareness (from 2026-11-15)
+One new-game run per variant, same start, `--max-actions 100 --max-calls 48 --record --verbose`, only the `--set` lines differ (recorded in the run manifest as `config_overrides`). The planner stays `nemotron-3-ultra` (text only) in all of them so the picker is what varies. `summarize_run` shows which model answered each role and every fallback with its reason (ultra was silently replaced by super-vl for 10 of 11 plans in `runs/20261115-111128`).
+
+| Run | choose model | screenshot | extra `--set` |
+|---|---|---|---|
+| A (baseline) | inclusionai/ling-3.2-flash:free | yes | none |
+| B (screenshot test) | inclusionai/ling-3.2-flash:free | **no** (text grid only) | `--set roles.choose.vision=false` |
+| C | nvidia/nemotron-3.5-super-vl:free | yes | `--set roles.choose.model=nvidia/nemotron-3.5-super-vl:free` |
+| D | particle-ai/particle-1:free | yes | `--set roles.choose.model=particle-ai/particle-1:free` |
+
+A vs B answers "how much does the picker rely on the screenshot". Compare per run (by reading the transcript, no extra calls): did it leave the house; entries into the rival's house (map 39) after hearing "RED is out at Grandpa's lab"; signs read; reached the north edge / Oak's cutscene (map 12 or the lab, map 40); steps and frames; invalid replies; share of calls answered by fallbacks.
+Then, if the planner is the weak link: E = `--set roles.plan.model=particle-ai/particle-1:free`.

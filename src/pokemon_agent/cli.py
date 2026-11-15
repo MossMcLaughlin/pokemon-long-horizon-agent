@@ -34,6 +34,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--label", help="episode label (default AUTONOMOUS-NEW, or AUTONOMOUS-CHECKPOINT with --resume)")
     run.add_argument("--goal", help="directed goal; only with --label TARGETED-AUTONOMY-TEST (M05)")
     run.add_argument("--models", type=Path, default=Path("config/models.toml"))
+    run.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                     help="override one model-config value for this run, e.g. roles.choose.model=<id> (repeatable)")
     run.add_argument("--runs-dir", type=Path, default=Path("runs"))
     run.add_argument("--watch", action="store_true", help="show a real-time window")
     run.add_argument("--record", action="store_true", help="save video frames + decision panel (video.mp4 if ffmpeg)")
@@ -80,6 +82,8 @@ def _run(args, Runner) -> int:
     if args.record and shutil.disk_usage(args.runs_dir if Path(args.runs_dir).exists() else ".").free < MIN_FREE_DISK_RECORD:
         raise SystemExit("--record needs at least 1 GiB free disk space")
     models = Models.from_files(args.models)
+    for setting in args.set:
+        models.override(setting)
     if args.max_calls:
         models.max_calls = args.max_calls
     quota = models.free_quota()
@@ -108,7 +112,9 @@ def _run(args, Runner) -> int:
                     "text_speed": "from checkpoint" if args.resume else "FAST (newgame fixture)" if args.state == DEFAULT_NEWGAME
                     else "from state",
                     "models": {role: cfg["model"] for role, cfg in models.config["roles"].items()},
-                    "max_actions": args.max_actions, "max_calls": models.max_calls, "free_quota_at_start": quota}
+                    "max_actions": args.max_actions, "max_calls": models.max_calls, "free_quota_at_start": quota,
+                    "config_overrides": args.set, "vision": {role: bool(cfg.get("vision"))
+                                                              for role, cfg in models.config["roles"].items()}}
         log = RunLog(args.runs_dir, manifest)
         header = f"{label} | goal: {goal}"
         transcript = TranscriptObserver(log.dir / "transcript.md", header)

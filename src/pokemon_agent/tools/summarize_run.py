@@ -30,6 +30,11 @@ def summarize(run_dir: str | Path, tail: int = 8) -> str:
         f"model calls {len(calls)} | tokens {tokens} | cost ${cost:.4f}" + (f" (+{unknown_cost} unknown)" if unknown_cost else ""),
         "counters: " + json.dumps(summary.get("counters", {}), sort_keys=True),
     ]
+    answered = Counter((e.get("role"), e.get("model")) for e in calls)
+    lines.append("answered by: " + "; ".join(f"{role} {model} ×{n}" for (role, model), n in answered.most_common()))
+    skipped = Counter(s.split(":")[0] for e in calls for s in e.get("skipped") or ())
+    if skipped:
+        lines.append("fallbacks (model skipped: reason): " + "; ".join(f"{k} ×{n}" for k, n in skipped.most_common()))
     problems = [e for e in events if e["kind"] in ("error", "model_error", "invalid_reply")]
     if problems:
         lines.append(f"problems ({len(problems)}):")
