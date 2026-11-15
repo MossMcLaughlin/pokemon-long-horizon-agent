@@ -4,7 +4,8 @@ import pytest
 
 from fakes import FakeEmulator
 from pokemon_agent import checkpoint
-from pokemon_agent.agent import AgentState, Option, _pick_key
+from pokemon_agent.options import Option, _pick_key
+from pokemon_agent.state import AgentState
 from pokemon_agent.runner import Runner
 
 

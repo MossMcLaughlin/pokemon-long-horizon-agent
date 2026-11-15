@@ -1,4 +1,5 @@
-from pokemon_agent.agent import AgentState, Option, legal_options, parse_choice
+from pokemon_agent.options import legal_options, Option, parse_choice
+from pokemon_agent.state import AgentState
 from pokemon_agent.environment import Observation
 from pokemon_agent.rom_profile import Nav
 from pokemon_agent.screen import decode
@@ -48,7 +49,7 @@ def test_choose_attaches_screenshot_when_role_has_vision(tmp_path):
 
 
 def test_exits_are_counted_per_map_not_per_cell():
-    from pokemon_agent.agent import Option, _pick_key
+    from pokemon_agent.options import Option, _pick_key
     warp = Option("warp", target=(6, 1, "right", 38))
     assert _pick_key(("overworld", 37, 7, 1), warp) == _pick_key(("overworld", 37, 5, 3), warp)
     step = Option("step", "up")
@@ -60,7 +61,7 @@ def _overworld(x=5, y=6, map_id=0):
 
 
 def test_go_answers_resolve_only_to_visible_cells():
-    from pokemon_agent.agent import parse_go, resolve
+    from pokemon_agent.options import parse_go, resolve
     from pokemon_agent.memory import SpatialMemory
     assert parse_go("door below\nANSWER: GO 5 5") == (5, 5) and parse_go("ANSWER: GO (3, 8)") == (3, 8)
     assert parse_go("ANSWER: go x 4, y 9") == (4, 9) and parse_go("ANSWER: 3") is None
@@ -79,7 +80,7 @@ def test_go_answers_resolve_only_to_visible_cells():
 
 
 def test_describe_includes_arrival_maps_plan_and_events():
-    from pokemon_agent.agent import describe
+    from pokemon_agent.prompt import describe
     st = AgentState(start_map=38)
     st.memory.map(37).warps[(3, 7, "down")] = (0, 5, 6)
     st.memory.map(0).arrivals = 1
@@ -108,7 +109,7 @@ def test_planner_triggers():
 
 def test_planner_map_notes_and_door_labels():
     from pokemon_agent import planner
-    from pokemon_agent.agent import door_targets, grid_marks
+    from pokemon_agent.prompt import door_targets, grid_marks
     from pokemon_agent.screen_map import ScreenMap
     reply = "SITUATION: x\nPLAN: 1. y\nNEXT: z\nMAP NOTES:\n38 = my bedroom upstairs\nmap 37: downstairs room\n"
     assert planner.map_notes(reply) == {38: "my bedroom upstairs", 37: "downstairs room"}
@@ -132,7 +133,9 @@ def test_screen_map_routes_toward_offscreen_goal():
 
 def test_conversation_is_collected_shown_and_triggers_planner():
     from pokemon_agent import planner
-    from pokemon_agent.agent import Outcome, describe, end_talk, journal
+    from pokemon_agent.options import Outcome
+    from pokemon_agent.prompt import describe
+    from pokemon_agent.state import end_talk, journal
     st = AgentState()
     obs = _overworld()
     for n, page in enumerate(["OAK: Hey! Wait! / Don't go out!", "It's unsafe! / Wild POKéMON live in tall grass!"], 3):
@@ -149,7 +152,9 @@ def test_conversation_is_collected_shown_and_triggers_planner():
 
 
 def test_repeated_conversation_and_reach_notes():
-    from pokemon_agent.agent import Outcome, _reach_note, describe, end_talk, journal
+    from pokemon_agent.options import Outcome, _reach_note
+    from pokemon_agent.prompt import describe
+    from pokemon_agent.state import end_talk, journal
     st = AgentState()
     obs = _overworld()
     for n in (3, 6):
@@ -163,7 +168,8 @@ def test_repeated_conversation_and_reach_notes():
 
 
 def test_maps_summary_shows_text_heard_and_flags_unsupported_place_guess():
-    from pokemon_agent.agent import AgentState, end_talk, maps_summary
+    from pokemon_agent.prompt import maps_summary
+    from pokemon_agent.state import AgentState, end_talk
 
     s = AgentState(goal="g")
     s.memory.map(0).arrivals = 1
@@ -179,7 +185,8 @@ def test_maps_summary_shows_text_heard_and_flags_unsupported_place_guess():
 
 
 def test_people_are_described_offered_as_talk_and_talk_x_y_parses():
-    from pokemon_agent.agent import describe, legal_options, resolve
+    from pokemon_agent.options import legal_options, resolve
+    from pokemon_agent.prompt import describe
     from pokemon_agent.environment import Observation
     from pokemon_agent.memory import SpatialMemory
     from pokemon_agent.rom_profile import Nav, Place

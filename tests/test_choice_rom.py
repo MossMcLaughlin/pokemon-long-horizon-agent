@@ -96,7 +96,8 @@ def test_starter_milestone_pending_then_confirmed_with_checkpoint(yes_no_state, 
     import re
 
     from pokemon_agent import checkpoint
-    from pokemon_agent.agent import AgentState, run_episode
+    from pokemon_agent.agent import run_episode
+    from pokemon_agent.state import AgentState
     from pokemon_agent.models import Models
     from pokemon_agent.runlog import RunLog
 

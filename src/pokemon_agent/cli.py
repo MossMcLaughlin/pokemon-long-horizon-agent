@@ -68,7 +68,8 @@ MIN_FREE_DISK_RECORD = 1 << 30  # a 60-decision recording is ~200 MB of frames
 
 def _run(args, Runner) -> int:
     from pokemon_agent import checkpoint
-    from pokemon_agent.agent import DIRECTED_LABEL, GOAL, AgentState, run_episode
+    from pokemon_agent.agent import DIRECTED_LABEL, run_episode
+    from pokemon_agent.state import GOAL, AgentState
     from pokemon_agent.models import Models
     from pokemon_agent.recording import ConsoleObserver, Recorder, TranscriptObserver, VideoObserver
     from pokemon_agent.runlog import RunLog

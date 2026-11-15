@@ -1,7 +1,9 @@
 import json
 
 from fakes import FakeEmulator
-from pokemon_agent.agent import AgentState, note_milestone, parse_milestone
+from pokemon_agent.milestones import note_milestone
+from pokemon_agent.options import parse_milestone
+from pokemon_agent.state import AgentState
 from pokemon_agent.environment import Observation
 from pokemon_agent.rom_profile import KNOWN_ROMS, PARTY_COUNT, Nav
 from pokemon_agent.runlog import RunLog
@@ -61,7 +63,7 @@ def test_agent_state_round_trips_milestones(tmp_path):
 
 
 def test_pending_claim_confirmed_when_party_grows_soon_after(tmp_path):
-    from pokemon_agent.agent import verify_pending
+    from pokemon_agent.milestones import verify_pending
     emu, r, log, st = _setup(tmp_path)
     rec = note_milestone(r, log, st, OBS, "chose charmander", 92)
     assert rec["status"] == "pending_review"
@@ -74,7 +76,7 @@ def test_pending_claim_confirmed_when_party_grows_soon_after(tmp_path):
 
 
 def test_old_pending_claim_is_not_confirmed(tmp_path):
-    from pokemon_agent.agent import verify_pending
+    from pokemon_agent.milestones import verify_pending
     emu, r, log, st = _setup(tmp_path)
     note_milestone(r, log, st, OBS, "something", 10)
     emu.memory[PARTY_COUNT] = 1

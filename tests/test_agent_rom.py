@@ -129,7 +129,7 @@ def test_r12_checkpoint_restore_resumes_coherently(tmp_path):
     """Run 3 decisions, checkpoint, run 3 more; a restore from the checkpoint into a fresh
     emulator must reach the same position and the same memory with the same model."""
     from pokemon_agent import checkpoint
-    from pokemon_agent.agent import AgentState
+    from pokemon_agent.state import AgentState
     from pokemon_agent.environment import observe
 
     def tail(r, state, run_id):

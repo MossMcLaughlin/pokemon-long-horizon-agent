@@ -1,0 +1,68 @@
+"""Milestone claims: the model proposes, an allowed read (party count) confirms, a checkpoint is saved."""
+
+from __future__ import annotations
+
+from pokemon_agent.environment import Observation
+from pokemon_agent.rom_profile import read_party_count
+from pokemon_agent.runlog import RunLog
+from pokemon_agent.runner import Runner
+from pokemon_agent.state import AgentState
+
+def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observation, text: str, n: int,
+                   on_checkpoint=None) -> dict | None:
+    """Record a model-proposed milestone. `confirmed` only when an allowed read substantiates
+    it (party grew since the last confirmed milestone), otherwise `pending_review`. A repeat of
+    an earlier claim's wording is a duplicate unless it can now be confirmed. Called between actions, so `on_checkpoint(tag)` may save a checkpoint."""
+    log.count("milestone_candidates")
+    norm = " ".join(text.lower().split())
+    party = read_party_count(runner)
+    verifiable = party is not None and state.party_verified is not None and party > state.party_verified
+    if not verifiable and any(m["norm"] == norm for m in state.milestones):
+        log.count("milestone_duplicates")  # same claim, nothing new to verify
+        return None
+    status, verified_by = "pending_review", None
+    if verifiable:
+        status, verified_by = "confirmed", f"party count {state.party_verified} -> {party}"
+        state.party_verified = party
+    screen_text = [ln.text.strip() for ln in obs.screen.dialogue.lines] if obs.screen and obs.screen.dialogue else []
+    rec = {"decision": n, "text": text, "norm": norm, "status": status, "verified_by": verified_by,
+           "evidence": {"observation_ref": list(obs.ref), "mode": obs.mode, "map_id": obs.nav.map_id,
+                        "x": obs.nav.x, "y": obs.nav.y, "screen_text": screen_text,
+                        "recent_actions": state.history[-3:]}}
+    state.milestones.append(rec)
+    state.events.append(f"#{n} claimed milestone \"{text}\": {status}")
+    log.count("milestones_confirmed" if status == "confirmed" else "milestones_pending")
+    if on_checkpoint is not None:
+        try:
+            rec = rec | {"checkpoint": str(on_checkpoint(f"m{len(state.milestones):02d}"))}
+        except OSError as e:  # never claim a checkpoint that was not written
+            rec = rec | {"checkpoint": None, "checkpoint_error": str(e)}
+    log.milestone(rec)
+    return rec
+
+
+LATE_VERIFY_WINDOW = 10  # decisions after a pending claim in which an observed party increase confirms it
+
+
+def verify_pending(runner: Runner, log: RunLog, state: AgentState, n: int, on_checkpoint=None) -> dict | None:
+    """The party just grew: confirm the most recent pending claim if it is recent (the agent often
+    claims at the YES prompt, a few decisions before the game adds the Pokémon). Called at a boundary."""
+    party = read_party_count(runner)
+    pending = [m for m in state.milestones if m["status"] == "pending_review" and n - m["decision"] <= LATE_VERIFY_WINDOW]
+    if not pending or party is None or state.party_verified is None or party <= state.party_verified:
+        return None
+    claim = pending[-1]
+    rec = {"decision": n, "text": claim["text"], "norm": claim["norm"], "status": "confirmed",
+           "verified_by": f"party count {state.party_verified} -> {party}, {n - claim['decision']} decisions after the claim",
+           "claimed_at": claim["decision"], "evidence": claim["evidence"]}
+    state.party_verified = party
+    state.milestones.append(rec)
+    state.events.append(f"#{n} milestone \"{claim['text']}\" confirmed (party grew)")
+    log.count("milestones_confirmed")
+    if on_checkpoint is not None:
+        try:
+            rec = rec | {"checkpoint": str(on_checkpoint(f"m{len(state.milestones):02d}"))}
+        except OSError as e:
+            rec = rec | {"checkpoint": None, "checkpoint_error": str(e)}
+    log.milestone(rec)
+    return rec

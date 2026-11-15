@@ -1,0 +1,212 @@
+"""What the agent can do: the legal options for an observation, reading the model's answer, and carrying it out.
+
+Options are built from the observation and memory only. A reply is a proposal: `resolve` accepts it only if it
+names an offered option (or a GO/TALK cell that makes sense here), and says why otherwise.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from pokemon_agent import controller, navigation
+from pokemon_agent.environment import Observation, observe
+from pokemon_agent.memory import SpatialMemory
+from pokemon_agent.runner import Runner
+
+WAIT_FRAMES = 30
+PRESS_HOLD, PRESS_RELEASE = 2, 4
+REPEAT_LIMIT = 2  # progress monitor: withhold an option after this many picks from the same spot
+
+
+@dataclass(frozen=True)
+class Option:
+    kind: str  # go | talk | explore | warp | step | advance | select | press | wait
+    arg: str = ""
+    target: tuple = ()  # warp: (x, y, direction, to_map); go, talk: (x, y)
+    note: str = ""  # facts shown to the model, e.g. counts; not part of the option's identity
+
+    @property
+    def label(self) -> str:
+        if self.kind == "go" and not self.target:
+            text = "GO x y: walk straight to a cell you can see (answer ANSWER: GO x y)"
+        elif self.kind == "go":
+            text = f"go to x {self.target[0]}, y {self.target[1]}"
+        elif self.kind == "talk":
+            text = f"talk to the {self.arg} at x {self.target[0]}, y {self.target[1]} (walks next to it, faces it, presses A)"
+        elif self.kind == "warp":
+            x, y, d, to_map = self.target
+            text = f"take known exit at x {x}, y {y} going {d} (leads to map {to_map})"
+        elif self.kind == "explore":
+            text = f"explore {self.arg} (walk that way, stops when a new door or person comes into view)"
+        else:
+            text = f"{self.kind} {self.arg}".strip()
+        return f"{text} {self.note}".rstrip()
+
+    @property
+    def key(self) -> tuple:
+        return (self.kind, self.arg, self.target)
+
+
+def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_map: int | None = None) -> list[Option]:
+    if obs.mode == "overworld":
+        opts = []
+        if memory is not None and obs.nav.status == "current":
+            here = (obs.nav.x, obs.nav.y)
+            memory.note_position(obs.nav)
+            opts.append(Option("go"))
+            if obs.screen_map is not None:
+                opts += [Option("talk", look.split(",")[0], c) for c, look in sorted(obs.screen_map.looks.items())]
+            visited = memory.map(obs.nav.map_id).visited
+            for d in controller.DIRECTIONS:
+                if (obs.screen_map.furthest(d) if obs.screen_map is not None
+                        else memory.frontier(obs.nav.map_id, here, d)) is not None:
+                    opts.append(Option("explore", d, note=_reach_note(visited, d)))
+            reach = memory.reachable(obs.nav.map_id, here)
+            for (x, y, d), (to_map, _, _) in sorted(memory.map(obs.nav.map_id).warps.items()):
+                if (x, y) in reach:
+                    dest = memory.map(to_map)
+                    facts = [f"{len(dest.visited)} cells already walked", f"entered {dest.arrivals} times"]
+                    if to_map == start_map:
+                        facts.insert(0, "where this run started")
+                    opts.append(Option("warp", target=(x, y, d, to_map), note=f"(map {to_map}: {'; '.join(facts)})"))
+        return opts + [Option("step", d) for d in controller.DIRECTIONS] + [Option("press", "a"), Option("press", "start")]
+    if obs.mode == "dialogue":
+        return [Option("advance")]
+    if obs.mode in ("choice", "menu"):
+        labels = [o for m in obs.screen.menus if not m.inline_cursor for o in m.options]
+        return [Option("select", label) for label in labels] + [Option("press", "b")]
+    if obs.mode == "battle":  # animations / HP bars between battle texts and menus: nothing to decide
+        return [Option("wait")]
+    return [Option("press", "a"), Option("press", "b"), Option("wait")]
+
+
+def _reach_note(visited, direction: str) -> str:
+    """How far the agent has walked `direction` on this map (novelty hint, from memory)."""
+    if not visited:
+        return ""
+    axis, sign = {"up": (1, -1), "down": (1, 1), "left": (0, -1), "right": (0, 1)}[direction]
+    edge = max(c[axis] * sign for c in visited) * sign
+    return f"(never walked {direction} past {'xy'[axis]} {edge} on this map)"
+
+
+def parse_choice(reply: str, n: int) -> int | None:
+    """`ANSWER: <n>` anywhere, or a reply that is just a number."""
+    m = re.search(r"ANSWER:\s*(\d+)", reply or "", re.IGNORECASE) or re.fullmatch(r"\s*(\d+)\s*\.?\s*", reply or "")
+    if not m:
+        return None
+    k = int(m.group(1))
+    return k - 1 if 1 <= k <= n else None
+
+
+def parse_go(reply: str, verb: str = "GO") -> tuple[int, int] | None:
+    m = re.search(rf"ANSWER:\s*{verb}\b[^\d\n]*(\d+)[^\d\n]+(\d+)", reply or "", re.IGNORECASE)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def parse_milestone(reply: str) -> str | None:
+    m = re.search(r"MILESTONE:\s*(.+)", reply or "", re.IGNORECASE)
+    return m.group(1).strip()[:80] or None if m else None
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What one chosen option did (a controller action or a whole skill)."""
+
+    termination: str
+    reason: str
+    frames: int
+    inputs: tuple[str, ...]
+    steps: int = 0
+    map_changes: int = 0
+    pages: tuple[str, ...] = ()
+
+
+def _from_action(res: controller.ActionResult) -> Outcome:
+    return Outcome(res.termination, res.reason, res.frames, tuple(res.inputs),
+                   int(res.reason == "position_changed"), int("map_changed" in res.outcomes),
+                   tuple(" / ".join(p.lines) for p in res.text_pages))
+
+
+def execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory | None = None) -> Outcome:
+    if epoch != runner.epoch:
+        return Outcome("rejected", "stale_epoch", 0, ())
+    if option.kind in ("explore", "warp", "go", "talk"):
+        if option.kind == "go":
+            sk = navigation.go_to(runner, memory, option.target)
+        elif option.kind == "talk":
+            sk = navigation.talk_to(runner, memory, option.target)
+        elif option.kind == "explore":
+            sk = navigation.explore(runner, memory, option.arg)
+        else:
+            x, y, d, _ = option.target
+            sk = navigation.take_warp(runner, memory, observe(runner).nav.map_id, (x, y), d)
+        return Outcome(sk.status, sk.reason, sum(a.frames for a in sk.actions),
+                       tuple(i for a in sk.actions for i in a.inputs), sk.steps,
+                       sum("map_changed" in a.outcomes for a in sk.actions))
+    return _from_action(_execute_action(runner, option, epoch, memory))
+
+
+def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> controller.ActionResult:
+    if option.kind == "step":
+        for _ in range(2):  # the game ignores input for ~24 frames after a warp: retry once
+            res = controller.step(runner, option.arg, epoch=epoch)
+            if memory is not None:
+                memory.record_step(option.arg, res)
+            if res.reason != "input_ignored":
+                break
+        return res
+    if option.kind == "advance":
+        return controller.advance_one_page(runner, epoch=epoch)
+    if option.kind == "select":
+        return controller.select_visible_option(runner, option.arg, epoch=epoch)
+    if option.kind == "press":
+        r = runner.press(option.arg, PRESS_HOLD, PRESS_RELEASE, epoch=epoch)
+    else:
+        r = runner.wait(WAIT_FRAMES, epoch=epoch)
+    term = "rejected" if r.rejected else "emulator_stopped" if r.stopped else "completed"
+    return controller.ActionResult(term, "stale_epoch" if r.rejected else option.kind, (), r.frames, r.inputs,
+                                   None, None)
+
+
+def resolve(reply: str, options: list[Option], obs: Observation, marks: dict | None = None) -> tuple[Option | None, str]:
+    """The option a reply names: `ANSWER: GO x y` (visible cell, overworld) or `ANSWER: n`.
+    Returns (option, "") or (None, why it was refused) so the retry can say what was wrong."""
+    talk = parse_go(reply, "TALK")
+    if talk is not None:
+        smap = obs.screen_map
+        if not any(o.kind == "go" for o in options) or smap is None:
+            return None, "TALK is not available here."
+        if talk not in smap.cells or talk == (obs.nav.x, obs.nav.y):
+            return None, f"x {talk[0]}, y {talk[1]} is not a cell you can see; TALK needs a visible cell with a person or sign."
+        named = next((o for o in options if o.kind == "talk" and o.target == talk), None)
+        return named or Option("talk", "thing" if smap.cells[talk] != "P" else "person", talk), ""
+    go = parse_go(reply)
+    if go is not None:
+        here = (obs.nav.x, obs.nav.y)
+        if not any(o.kind == "go" for o in options) or obs.nav.status != "current":
+            return None, "GO is not available here."
+        if go == here:
+            return None, (f"You are already standing on x {go[0]}, y {go[1]}. If an exit is there, step through it "
+                          "toward the edge (a step action), or pick another target.")
+        if abs(go[0] - here[0]) + abs(go[1] - here[1]) > GO_MAX_DISTANCE:
+            return None, f"x {go[0]}, y {go[1]} is too far; pick a cell within {GO_MAX_DISTANCE} steps."
+        return Option("go", target=go), ""
+    idx = parse_choice(reply, len(options))
+    if idx is None:  # some models name the action instead of its number
+        m = re.search(r"ANSWER:\s*(.+)", reply or "", re.IGNORECASE)
+        named = [i for i, o in enumerate(options) if m and m.group(1).strip().lower().startswith(o.label.split(" (")[0].lower())]
+        idx = named[0] if len(named) == 1 else None
+    if idx is None:
+        return None, "No valid ANSWER found."
+    if options[idx].kind == "go" and not options[idx].target:
+        return None, "Give the cell: ANSWER: GO x y."
+    return options[idx], ""
+
+
+GO_MAX_DISTANCE = 20  # GO may name a cell off screen (e.g. a door remembered by the planner); go_to walks toward it
+
+
+def _pick_key(spot: tuple, option: Option) -> tuple:
+    """Exits count per map (a known exit is the same choice from any cell); others per exact spot."""
+    return (spot[:2] if option.kind == "warp" else spot, option.key)

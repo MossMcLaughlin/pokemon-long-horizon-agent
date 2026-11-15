@@ -1,0 +1,105 @@
+"""What the agent remembers between decisions (saved in checkpoints as agent.json), and the code-written journal."""
+
+from __future__ import annotations
+
+import copy
+from collections import Counter
+from dataclasses import dataclass, field
+
+from pokemon_agent.environment import Observation
+from pokemon_agent.memory import SpatialMemory
+from pokemon_agent.options import Outcome
+
+GOAL = "Play and beat Pokémon Blue"
+NOTES_KEPT = 10
+MAX_TALK_CHARS = 900
+HEARD_PER_MAP = 3
+HEARD_CHARS = 70
+
+
+@dataclass
+class AgentState:
+    """Everything the agent carries between decisions; saved in checkpoints as agent.json."""
+
+    goal: str = GOAL
+    memory: SpatialMemory = field(default_factory=SpatialMemory)
+    history: list[str] = field(default_factory=list)
+    picks: Counter = field(default_factory=Counter)  # progress monitor: (spot, option key) -> times chosen
+    start_map: int | None = None
+    decisions: int = 0
+    milestones: list[dict] = field(default_factory=list)  # recorded candidates (deduplicated)
+    party_verified: int | None = None  # party count at the last confirmed milestone (or start)
+    events: list[str] = field(default_factory=list)  # journal written by code: map changes, texts, plans, claims
+    plan: str = ""  # latest planner output
+    plan_at: int = 0  # decision it was made at
+    notes: list[str] = field(default_factory=list)  # the picker's recent one-sentence observations
+    arrived: list | None = None  # [map, from_map, decision, x, y] of the last map change
+    no_progress: int = 0  # decisions in a row without a step or map change
+    map_notes: dict = field(default_factory=dict)  # map id -> planner's description (inferred, not a fact)
+    talk: list[str] = field(default_factory=list)  # pages of the conversation in progress
+    talk_from: int = 0  # decision its first page was read at
+    heard: dict = field(default_factory=dict)  # conversation text -> times heard
+    last_talk: dict | None = None  # {"from": n, "to": n, "map": id, "text": all pages} of the last finished one
+    heard_on: dict = field(default_factory=dict)  # map id -> first words of distinct conversations there
+    places: dict = field(default_factory=dict)  # map id -> Town Map location text (A12)
+
+    def to_dict(self) -> dict:
+        return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
+                "picks": [[list(k), n] for k, n in self.picks.items()], "start_map": self.start_map,
+                "decisions": self.decisions, "milestones": copy.deepcopy(self.milestones),
+                "party_verified": self.party_verified, "events": list(self.events), "plan": self.plan,
+                "plan_at": self.plan_at, "notes": list(self.notes), "arrived": self.arrived,
+                "no_progress": self.no_progress, "map_notes": {str(k): v for k, v in self.map_notes.items()},
+                "talk": list(self.talk), "talk_from": self.talk_from, "last_talk": copy.deepcopy(self.last_talk),
+                "heard": dict(self.heard), "heard_on": {str(k): list(v) for k, v in self.heard_on.items()},
+                "places": {str(k): v for k, v in self.places.items()}}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> AgentState:
+        return cls(goal=d["goal"], memory=SpatialMemory.from_dict(d["memory"]), history=list(d["history"]),
+                   picks=Counter({_tuples(k): n for k, n in d["picks"]}), start_map=d["start_map"],
+                   decisions=d["decisions"], milestones=d.get("milestones", []),
+                   party_verified=d.get("party_verified"), events=d.get("events", []), plan=d.get("plan", ""),
+                   plan_at=d.get("plan_at", 0), notes=d.get("notes", []), arrived=d.get("arrived"),
+                   no_progress=d.get("no_progress", 0),
+                   map_notes={int(k): v for k, v in d.get("map_notes", {}).items()}, talk=d.get("talk", []),
+                   talk_from=d.get("talk_from", 0), heard=d.get("heard", {}), last_talk=d.get("last_talk"),
+                   heard_on={int(k): v for k, v in d.get("heard_on", {}).items()},
+                   places={int(k): v for k, v in d.get("places", {}).items()})
+
+
+def _tuples(v):
+    return tuple(_tuples(x) for x in v) if isinstance(v, list) else v
+
+
+def end_talk(state: AgentState, n: int, map_id) -> bool:
+    """Close the conversation in progress (the dialogue box is gone). True if there was one."""
+    if not state.talk:
+        return False
+    text = " / ".join(state.talk)
+    start = state.talk_from
+    times = state.heard[text] = state.heard.get(text, 0) + 1
+    said = state.heard_on.setdefault(map_id, []) if map_id is not None else []
+    if times == 1 and len(said) < HEARD_PER_MAP:
+        said.append(text[:HEARD_CHARS])
+    state.last_talk = {"from": start, "to": n, "map": map_id, "text": text[:MAX_TALK_CHARS], "times": times}
+    again = f", heard {times} times now: nothing new" if times > 1 else ""
+    state.events.append(f"#{start}-{n} conversation ({len(state.talk)} pages{again}): \"{text[:90]}...\"")
+    state.talk = []
+    return True
+
+
+def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) -> bool:
+    """Code-written memory after an action: map changes, text read, progress. True if the map changed."""
+    changed = after.status == "current" and obs.nav.status == "current" and after.map_id != obs.nav.map_id
+    if changed:
+        state.arrived = [after.map_id, obs.nav.map_id, n, after.x, after.y]
+        visits = state.memory.map(after.map_id).arrivals
+        state.events.append(f"#{n} map {obs.nav.map_id} -> map {after.map_id} at x {after.x}, y {after.y} "
+                            f"({'first visit' if visits <= 1 else f'entered {visits} times'})")
+    if res.pages:
+        if not state.talk:
+            state.talk_from = n
+        state.talk += list(res.pages)
+    state.no_progress = 0 if res.steps or res.map_changes or obs.mode != "overworld" else state.no_progress + 1
+    return changed

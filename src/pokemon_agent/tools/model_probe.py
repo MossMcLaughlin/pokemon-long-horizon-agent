@@ -21,8 +21,10 @@ from pathlib import Path
 from PIL import Image
 
 from pokemon_agent import planner
-from pokemon_agent.agent import (AgentState, Option, build_messages, describe, execute, grid_image, journal,
-                                 legal_options, make_plan, resolve, system_prompt)
+from pokemon_agent.agent import make_plan
+from pokemon_agent.options import Option, execute, legal_options, resolve
+from pokemon_agent.prompt import build_messages, describe, grid_image, system_prompt
+from pokemon_agent.state import AgentState, journal
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.environment import observe
 from pokemon_agent.models import ModelError, Models

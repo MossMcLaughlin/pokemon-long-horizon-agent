@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from pokemon_agent.agent import AgentState, Option, execute
+from pokemon_agent.options import execute, Option
+from pokemon_agent.state import AgentState
 from pokemon_agent.environment import observe
 from pokemon_agent.fixtures.setup_newgame import setup_newgame
 from pokemon_agent.runner import Runner
