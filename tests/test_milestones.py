@@ -81,3 +81,10 @@ def test_old_pending_claim_is_not_confirmed(tmp_path):
     note_milestone(r, log, st, OBS, "something", 10)
     emu.memory[PARTY_COUNT] = 1
     assert verify_pending(r, log, st, 40) is None
+
+
+def test_milestone_none_answers_are_not_claims():
+    for text in ("MILESTONE: none yet", "MILESTONE: None", "MILESTONE: n/a", "MILESTONE: no"):
+        assert parse_milestone(text) is None
+    assert parse_milestone("MILESTONE: Got CHARMANDER") == "Got CHARMANDER"
+    assert parse_milestone("MILESTONE: Northern exit found") == "Northern exit found"

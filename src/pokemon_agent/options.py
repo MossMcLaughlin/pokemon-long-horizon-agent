@@ -61,10 +61,13 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
                 opts += [Option("talk", look.split(",")[0], c) for c, look in sorted(obs.screen_map.looks.items())]
                 opts += [Option("talk", "sign", c) for c in obs.screen_map.signs()]
             visited = memory.map(obs.nav.map_id).visited
+            smap = obs.screen_map
             for d in controller.DIRECTIONS:
-                if (obs.screen_map.furthest(d) if obs.screen_map is not None
-                        else memory.frontier(obs.nav.map_id, here, d)) is not None:
+                if smap is None and memory.frontier(obs.nav.map_id, here, d) is not None:
                     opts.append(Option("explore", d, note=_reach_note(visited, d)))
+                elif smap is not None and smap.furthest(d) is not None and smap.open_edge(d, memory.map(obs.nav.map_id).seen):  # more to see that way
+                    leaves = " (open past this map's edge: leads to the next area)" if smap.off_map(d) else ""
+                    opts.append(Option("explore", d, note=_reach_note(visited, d) + leaves))
             reach = memory.reachable(obs.nav.map_id, here)
             for (x, y, d), (to_map, _, _) in sorted(memory.map(obs.nav.map_id).warps.items()):
                 if (x, y) in reach:
@@ -108,8 +111,10 @@ def parse_go(reply: str, verb: str = "GO") -> tuple[int, int] | None:
 
 
 def parse_milestone(reply: str) -> str | None:
+    """The claim after MILESTONE:, or None (also for "none", "none yet", "no", "n/a")."""
     m = re.search(r"MILESTONE:\s*(.+)", reply or "", re.IGNORECASE)
-    return m.group(1).strip()[:80] or None if m else None
+    text = m.group(1).strip()[:80] if m else ""
+    return None if not text or re.fullmatch(r"(none|no|n/?a|nothing)\b.*", text, re.IGNORECASE) else text
 
 
 @dataclass(frozen=True)

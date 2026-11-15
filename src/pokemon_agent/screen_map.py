@@ -78,6 +78,24 @@ class ScreenMap:
                         best = (key, route)
         return best[1] if best else None
 
+    def open_edge(self, direction: str, seen=()) -> bool:
+        """Reachable walkable ground on the screen's last row/column that way, with a never-seen cell beyond it:
+        there is more to see by going there. False when everything that way is known (e.g. a small room)."""
+        dx, dy = STEPS[direction]
+        edge = {(0, -1): self.y + DY[0], (0, 1): self.y + DY[-1], (-1, 0): self.x + DX[0], (1, 0): self.x + DX[-1]}[(dx, dy)]
+        axis = 0 if dx else 1
+        return any(c[axis] == edge and ch == "." and (c[0] + dx, c[1] + dy) not in seen
+                   and self.path(c, avoid_doors=True) is not None for c, ch in self.cells.items())
+
+    def off_map(self, direction: str) -> list[tuple[int, int]]:
+        """Reachable walkable cells just past this map's top (up) or left (left) edge, i.e. in the next area.
+        Coordinates below 0 are always off the current map; the bottom/right edges are not known."""
+        axis = {"up": 1, "left": 0}.get(direction)
+        if axis is None:
+            return []
+        return sorted(c for c, ch in self.cells.items()
+                      if c[axis] == -1 and ch == "." and self.path(c, avoid_doors=True) is not None)
+
     def people(self) -> list[tuple[int, int]]:
         return sorted(c for c, ch in self.cells.items() if ch == "P")
 

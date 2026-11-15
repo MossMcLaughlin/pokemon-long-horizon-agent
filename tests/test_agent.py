@@ -280,3 +280,29 @@ def test_signs_read_and_people_seen_are_remembered_per_map():
                       ScreenMap(10, 6, cells))
     assert 'Signs on screen: (11,5) says "RED\'s house"; (13,9) not read yet' in describe(obs, st)
     assert AgentState.from_dict(st.to_dict()).sign_texts == st.sign_texts
+
+
+def test_explore_is_offered_only_toward_unseen_open_edges_and_says_when_it_leaves_the_map():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import legal_options
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+
+    def explores(smap, mem):
+        obs = Observation((0, 0), 0, "overworld", Nav("current", 0, smap.x, smap.y, "up", "none"),
+                          decode(bytes([0x10] * 360)), smap)
+        return {o.arg: o.note for o in legal_options(obs, mem) if o.kind == "explore"}
+
+    # a room fully in view: walls on every screen edge
+    room = {(x, y): "#" if x in (1, 10) or y in (2, 10) else "." for x in range(1, 11) for y in range(2, 11)}
+    assert explores(ScreenMap(5, 6, room), SpatialMemory()) == {}
+    # a town: open to the north past the map edge (x 5, y < 0), and to the east
+    town = {(x, y): "." for x in range(1, 11) for y in range(-2, 7)}
+    town |= {(x, 0): "#" for x in range(1, 11) if x != 5}
+    mem = SpatialMemory()
+    got = explores(ScreenMap(5, 2, town), mem)
+    assert "leads to the next area" in got["up"] and "next area" not in got["right"]
+    mem.map(0).seen |= {(11, y): "#" for y in range(-2, 7)}  # east beyond the edge already seen: a wall
+    assert "right" not in explores(ScreenMap(5, 2, town), mem)

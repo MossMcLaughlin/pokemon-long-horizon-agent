@@ -130,3 +130,26 @@ def test_go_to_a_remembered_off_screen_cell_follows_what_was_seen(tmp_path):
         route = mem.seen_path(0, (obs.nav.x, obs.nav.y), goal, obs.screen_map.cells)
         res = go_to(r, mem, goal)
         assert res.reason == "arrived" and res.steps <= len(route) + 4  # people may make it wait or step round
+
+
+def test_leaving_a_house_reports_the_cell_after_the_games_own_step_out(tmp_path):
+    from pokemon_agent.controller import step
+    from routes import MOM_TO_GRASS, TO_MOM, walk
+
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "n.state")
+        walk(r, TO_MOM + MOM_TO_GRASS[:10])  # outside the house, in town
+        mem = SpatialMemory()
+        assert go_to(r, mem, (13, 6)).reason == "arrived"  # below the rival's house door
+        res = go_to(r, mem, (13, 5))  # the door: in we go
+        assert res.reason == "scene_transition" and observe(r).nav.map_id == 39
+        inside = observe(r).nav
+        assert (inside.x, inside.y) == (2, 7)
+        for _ in range(3):  # turn, then off the mat: back out
+            res = step(r, "down", epoch=r.epoch)
+            if "map_changed" in res.outcomes:
+                break
+        assert "map_changed" in res.outcomes
+        assert (res.after.nav.map_id, res.after.nav.x, res.after.nav.y) == (0, 13, 6)  # not still on the door (13,5)
+        r.wait(30)
+        assert (observe(r).nav.x, observe(r).nav.y) == (13, 6)  # and nothing moves afterwards

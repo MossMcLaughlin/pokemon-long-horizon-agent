@@ -102,6 +102,8 @@ def _finish_transition(runner: Runner, start: int, inputs: tuple[str, ...], befo
         seen_blank = seen_blank or now.mode == "transition"
         frames = runner.frame_count - start
         if seen_blank and still and now.mode != "transition" and now.nav.status == "current":
+            now = _step_out_of_door(runner, now)
+            frames = runner.frame_count - start
             return ActionResult("interrupted", "scene_transition", ("scene_transition", "map_changed")
                                 if now.nav.map_id != before.nav.map_id else ("scene_transition",),
                                 frames, inputs, before, now)
@@ -109,6 +111,35 @@ def _finish_transition(runner: Runner, start: int, inputs: tuple[str, ...], befo
             return ActionResult("uncertain", "transition_in_progress", ("scene_transition",),
                                 frames, inputs, before, now, issues=("nav_transitional",))
         runner.wait(1)
+
+
+STEP_OUT_WAIT_FRAMES = 20  # measured: the game starts its step out of an outdoor door 12 frames after the scene is still
+STEP_OUT_MAX_FRAMES = 40  # that step: 16 frames of walking, then a still frame
+
+
+def _step_out_of_door(runner: Runner, now: Observation) -> Observation:
+    """After a warp onto a door, the game itself walks the player one step out of it (D-039). If the player
+    arrived on an exit cell, watch briefly for that move and return the observation once it has finished;
+    otherwise (e.g. an indoor mat, where nothing happens) return `now` unchanged."""
+    here = (now.nav.x, now.nav.y)
+    if now.screen_map is None or now.screen_map.cells.get(here) != "D":
+        return now
+    start = runner.frame_count
+    while runner.frame_count - start < STEP_OUT_WAIT_FRAMES:
+        runner.wait(1)
+        moved = observe(runner)
+        if (moved.nav.x, moved.nav.y) != here:
+            break
+    else:
+        return now
+    prev = None
+    while runner.frame_count - start < STEP_OUT_MAX_FRAMES:
+        frame = runner.capture().frame
+        if prev is not None and (frame == prev).all():
+            break
+        prev = frame
+        runner.wait(1)
+    return observe(runner)
 
 
 # Dialogue (D-011). Measured on FAST text: one character per frame; ▼ appears the frame

@@ -53,10 +53,8 @@ def _unconfirmed(note: str, said: list[str]) -> str:
 def _edges(smap) -> str:
     """Cells numbered below 0 lie past this map's top/left edge: reachable open ones are a way to the next area."""
     ways = []
-    for axis, side in ((1, "north (y below 0)"), (0, "west (x below 0)")):
-        cells = sorted(c for c, ch in smap.cells.items()
-                       if c[axis] == -1 and ch == "." and smap.path(c, avoid_doors=True) is not None)
-        if cells:
+    for direction, side in (("up", "north (y below 0)"), ("left", "west (x below 0)")):
+        if cells := smap.off_map(direction):
             ways.append(f"{side} at " + ", ".join(f"({x},{y})" for x, y in cells))
     return ("Past this map's edge, the next area is open to the " + "; ".join(ways)
             + ". Walking onto those cells leaves this map.") if ways else ""
