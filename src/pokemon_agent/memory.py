@@ -59,11 +59,6 @@ class MapMemory:
                     queue.append(n)
         return None
 
-    def unused_doors(self) -> list[Cell]:
-        """Door/exit cells seen on screen that no warp of ours started from or stepped onto."""
-        used = {c for x, y, d in self.warps for c in ((x, y), (x + DELTAS[d][0], y + DELTAS[d][1]))}
-        return sorted(c for c, ch in self.seen.items() if ch == "D" and c not in used and min(c) >= 0)
-
     def fully_seen(self) -> bool:
         """Every remembered walkable cell has all its neighbours seen: nothing on this map is left to look at."""
         return bool(self.seen) and all((c[0] + dx, c[1] + dy) in self.seen
@@ -251,6 +246,17 @@ class SpatialMemory:
                 row.append(ch)
             rows.append("".join(row).rstrip())
         return f"origin x={min(xs)} y={min(ys)}\n" + "\n".join(rows)
+
+    def unused_doors(self, map_id: int) -> list[Cell]:
+        """Door/exit cells seen on `map_id` that no warp of ours used: not one we went through, not one we came out
+        of (landing cells of warps into this map), and not the other half of a two-tile doormat next to those."""
+        m = self.maps.get(map_id)
+        if m is None:
+            return []
+        used = {c for x, y, d in m.warps for c in ((x, y), (x + DELTAS[d][0], y + DELTAS[d][1]))}
+        used |= {(tx, ty) for other in self.maps.values() for to, tx, ty in other.warps.values() if to == map_id}
+        near = {(x + dx, y + dy) for x, y in used for dx, dy in ((0, 0), *DELTAS.values())}
+        return sorted(c for c, ch in m.seen.items() if ch == "D" and c not in near and min(c) >= 0)
 
     def to_dict(self) -> dict:
         return {str(mid): {"visited": sorted(m.visited),

@@ -37,10 +37,11 @@ def system_prompt(goal: str) -> str:
             "CHECK: yes / no / unknown: did your previous EXPECT happen? Name the fact that shows it.\n"
             "SITUATION: one or two sentences on where the player is and what has happened.\n"
             "GOALS: your whole to-do list, one goal per line in the order you mean to try them, as "
-            "'- <status>: <goal> | <note>'. Statuses: active (the one you pursue now), open (to try later), done, "
+            "'- <status>: <goal> | <note> | tried: <approach>; <approach>'. Statuses: active (the one you pursue now), open (to try later), done, "
             "checked (you looked and it was not there), blocked (the way is closed for now), dropped (forget it). "
             "Copy a goal's wording exactly to keep it (new wording is a new goal). Update the list with what you just "
-            "learned or did. A checked or blocked goal is shown as worth trying again once something has changed.\n"
+            "learned or did: under tried, the places you checked and people you asked for that goal, so you do not "
+            "repeat them. A checked or blocked goal is shown as worth trying again once something has changed.\n"
             "OBJECTIVE: one line, the next step toward your active goal. Repeat it unchanged unless it was achieved "
             "or disproved.\n"
             "PLAN: one to three short numbered steps.\n"
@@ -70,6 +71,8 @@ def reason_to_plan(state, n: int, pending: dict | None = None, resumed: bool = F
     for kind in ("replan", "talk", "battle", "party", "new_map"):
         if kind in pending and (kind != "talk" or not state.last_talk or n - state.last_talk["to"] >= TALK_SETTLE):
             return pending[kind]
+    if n - state.plan_at >= REPLAN_MIN_GAP and (why := goals.stuck(state, n)):
+        return why
     if state.goals and goals.needs_goals(state) and n - state.plan_at >= REPLAN_MIN_GAP:
         return "none of your goals is active or open any more (done, checked or blocked): update your goals"
     if n - state.stall_since >= STALLED_AFTER and n - state.plan_at >= STALLED_AFTER:

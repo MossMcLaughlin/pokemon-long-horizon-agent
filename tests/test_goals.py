@@ -61,7 +61,7 @@ def test_goal_lines_do_not_clash_with_other_parts():
     p = planner.parse("CHECK: no: Oak is absent\nGOALS:\n1. checked: lab | no Oak\n- open: talk to the girl\n"
                       "OBJECTIVE: explore north\nNEXT: EXPLORE up")
     assert p["check"] == "no: Oak is absent" and p["objective"] == "explore north" and p["next"] == "EXPLORE up"
-    assert goals.parse(p["goals"]) == [("checked", "lab", "no Oak"), ("open", "talk to the girl", "")]
+    assert goals.parse(p["goals"]) == [("checked", "lab", "no Oak", []), ("open", "talk to the girl", "", [])]
 
 
 def test_line_numbers_are_positions_not_ids():
@@ -75,3 +75,23 @@ def test_line_numbers_are_positions_not_ids():
     assert [(g["status"], g["text"]) for g in st.goals] == [
         ("active", "exit to Pallet Town overworld"), ("open", "get starter Pokémon from Oak's Lab"),
         ("done", "explore current room fully")]
+
+
+def test_tried_approaches_accumulate_and_a_stuck_goal_is_reviewed():
+    """Run 20261115-221815: "Get a starter Pokémon from Professor Oak" stayed active ~60 decisions while the agent
+    re-entered its own house and RED's house; nothing recorded what had been tried."""
+    from pokemon_agent import journey
+    st = AgentState()
+    st.plan, st.plan_at = "x", 10
+    _plan(st, 10, "active: Find Professor Oak | Mom said he is next door | tried: house at (13,5)")
+    _plan(st, 20, "active: Find Professor Oak | tried: house at (13,5); my house (5,5)")
+    assert st.goals[0]["tried"] == ["house at (13,5)", "my house (5,5)"]
+    for mid, at in ((0, 21), (37, 25), (0, 28), (39, 30), (0, 33), (37, 36)):
+        journey.note_visit(st, mid, at)
+    text = goals.describe(st)
+    assert "- active: Find Professor Oak | Mom said he is next door | tried: house at (13,5); my house (5,5)" in text
+    assert "[active since #10; maps entered since: map 0 x3, map 37 x2, map 39 x1; no progress since]" in text
+    assert goals.stuck(st, 30) is None
+    why = planner.reason_to_plan(st, 41)
+    assert why.startswith('your active goal "Find Professor Oak" has had no progress for 31 decisions')
+    assert planner.reason_to_plan(st, 45) != why  # asked once per stretch

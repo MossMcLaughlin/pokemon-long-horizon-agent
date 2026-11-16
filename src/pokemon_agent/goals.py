@@ -21,17 +21,23 @@ GOALS_MAX = 12  # done goals are dropped first when the list is full
 SINCE_SHOWN = 3  # progress lines shown under a checked/blocked goal
 LINE = re.compile(r"^\s*[-*]?\s*(?:\[?\d+\]?[.):]?\s*)?\[?(active|open|done|checked|blocked|dropped)\]?\s*[:\-]?\s*(.+)$",
                   re.IGNORECASE)
-NOTE = re.compile(r"\s+(?:\||—|--)\s+")  # "<goal> | <note or reason>"
+NOTE = re.compile(r"\s+(?:\||—|--)\s+")  # "<goal> | <note or reason> | tried: a; b"
+TRIED = re.compile(r"^\s*tried\s*:\s*", re.IGNORECASE)
+TRIED_MAX = 8  # approaches remembered per goal
+STUCK_AFTER = 30  # decisions an active goal may go without progress before the planner is asked to review it
 
 
-def parse(block: str) -> list[tuple[str, str, str]]:
-    """GOALS lines -> (status, text, note), in the agent's order (a leading "1." is ignored). Other lines are ignored."""
+def parse(block: str) -> list[tuple[str, str, str, list[str]]]:
+    """GOALS lines -> (status, text, note, tried), in the agent's order (a leading "1." is ignored). A part starting
+    "tried:" lists approaches already tried, separated by ";". Lines in another shape are ignored."""
     out = []
     for line in (block or "").splitlines():
         m = LINE.match(line)
         if m:
-            text, note = (NOTE.split(m.group(2).strip(), maxsplit=1) + [""])[:2]
-            out.append((m.group(1).lower(), " ".join(text.split()[:20]), note.strip()))
+            text, *rest = NOTE.split(m.group(2).strip())
+            tried = [t.strip() for part in rest if TRIED.match(part) for t in TRIED.sub("", part).split(";") if t.strip()]
+            note = " | ".join(part for part in rest if not TRIED.match(part)).strip()
+            out.append((m.group(1).lower(), " ".join(text.split()[:20]), note, tried))
     return out
 
 
@@ -47,7 +53,7 @@ def apply(state, block: str, n: int) -> None:
     if not lines:
         return
     order = []
-    for status, text, note in lines:
+    for status, text, note, tried in lines:
         g = next((g for g in state.goals if g not in order and _same(g["text"], text)), None)
         if status == "dropped":
             if g is not None:
@@ -55,12 +61,17 @@ def apply(state, block: str, n: int) -> None:
             continue
         if g is None:
             g = {"id": max((x["id"] for x in state.goals), default=0) + 1, "text": text, "status": "open",
-                 "at": n, "since": n, "level": state.progress, "note": ""}
+                 "at": n, "since": n, "level": state.progress, "note": "", "tried": []}
             state.goals.append(g)
         if status != g["status"]:
             g.update(status=status, since=n, level=state.progress)
         if note:
             g["note"] = " ".join(note.split()[:20])
+        for t in tried:  # cumulative: what was tried stays tried
+            t = " ".join(t.split()[:12])
+            if all(not _same(t, old) for old in g.setdefault("tried", [])):
+                g["tried"].append(t)
+        del g["tried"][:-TRIED_MAX]
         order.append(g)
     kept = [g for g in state.goals if g not in order and g["status"] in ("checked", "blocked")]  # keep their history
     state.goals[:] = order + kept
@@ -79,6 +90,22 @@ def advance(state, n: int) -> None:
         nxt = next((g for g in state.goals if g["status"] == "open"), None)
         if nxt is not None:
             nxt.update(status="active", since=n, level=state.progress)
+
+
+def stuck(state, n: int) -> str | None:
+    """The active goal has gone STUCK_AFTER decisions without code-counted progress (asked once per stretch)."""
+    g = next((g for g in state.goals if g["status"] == "active"), None)
+    if g is None or state.progress > g["level"] or n - max(g["since"], g.get("reviewed", 0)) < STUCK_AFTER:
+        return None
+    g["reviewed"] = n
+    places = ", ".join(f"map {mid} x{k}" for mid, k in _entered(state, g["since"]).most_common(4)) or "none"
+    return (f'your active goal "{g["text"]}" has had no progress for {n - g["since"]} decisions (maps entered '
+            f"meanwhile: {places}): note what you tried, then mark it checked or blocked, or change your approach")
+
+
+def _entered(state, since: int):
+    from pokemon_agent.journey import entered_since
+    return entered_since(state, since)
 
 
 def needs_goals(state) -> bool:
@@ -110,12 +137,19 @@ def describe(state, full: bool = True) -> str:
         if not full and g["status"] in ("open", "done"):
             continue
         row = f"- {g['status']}: {g['text']}" + (f" | {g['note']}" if g["note"] else "")
+        if g.get("tried"):
+            row += " | tried: " + "; ".join(g["tried"])
         if g["status"] in ("checked", "blocked"):
             since = changed_since(state, g)
             row += (f" [{g['status']} at #{g['since']}; changed since: {'; '.join(since)}: worth trying again]"
                     if since else f" [{g['status']} at #{g['since']}; nothing has changed since]")
-        elif full and g["status"] != "done":
-            row += f" [{g['status']} since #{g['since']}]"
+        elif full and g["status"] == "active":
+            places = ", ".join(f"map {mid} x{k}" for mid, k in _entered(state, g["since"]).most_common(4))
+            row += (f" [active since #{g['since']}; " + (f"maps entered since: {places}; " if places else "")
+                    + ("progress since: " + "; ".join(changed_since(state, g)) if state.progress > g["level"]
+                       else "no progress since") + "]")
+        elif full and g["status"] == "open":
+            row += f" [open since #{g['since']}]"
         rows.append(row)
     head = "Your goals (your own list, kept by code between plans):" if full else "Your goals:"
     return head + "\n" + "\n".join(rows) if rows else ""

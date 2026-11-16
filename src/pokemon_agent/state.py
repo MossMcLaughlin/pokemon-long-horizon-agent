@@ -63,6 +63,7 @@ class AgentState:
     evidence_used: int = 0  # evidence[:evidence_used] already backs a confirmed milestone
     goals: list = field(default_factory=list)  # the to-do list (goals.py): {"id", "text", "status", "since", ...}
     progress: int = 0  # code-counted progress: story lines and evidence added so far (goals: worth retrying?)
+    visits: list = field(default_factory=list)  # [map id, decision] of every map entered, in order (journey.py)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -83,7 +84,8 @@ class AgentState:
                 "stall_mark": list(self.stall_mark), "stall_since": self.stall_since, "battle_seen": self.battle_seen,
                 "battle": copy.deepcopy(self.battle), "battles": list(self.battles), "bag_seen": self.bag_seen,
                 "evidence": copy.deepcopy(self.evidence), "evidence_used": self.evidence_used,
-                "goals": copy.deepcopy(self.goals), "progress": self.progress}
+                "goals": copy.deepcopy(self.goals), "progress": self.progress,
+                "visits": copy.deepcopy(self.visits)}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -107,7 +109,8 @@ class AgentState:
                    stall_since=d.get("stall_since", 0), battle_seen=d.get("battle_seen", "none"),
                    battle=d.get("battle"), battles=d.get("battles", []), bag_seen=d.get("bag_seen"),
                    evidence=d.get("evidence", []), evidence_used=d.get("evidence_used", 0),
-                   goals=d.get("goals", []), progress=d.get("progress", 0))
+                   goals=d.get("goals", []), progress=d.get("progress", 0),
+                   visits=d.get("visits", []))
 
 
 def _tuples(v):

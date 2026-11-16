@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pokemon_agent import goals
+from pokemon_agent import goals, journey
 from pokemon_agent.environment import Observation
 from pokemon_agent.memory import DELTAS
 from pokemon_agent.models import image_part
@@ -18,7 +18,8 @@ from pokemon_agent.screenshot import with_grid
 if TYPE_CHECKING:
     from pokemon_agent.state import AgentState
 
-HISTORY = 6
+HISTORY = 10
+TRAIL_PICKER, TRAIL_PLANNER = 8, 15  # map visits shown
 EVENTS_SHOWN = 20  # planner view
 TALK_SHOWN_FOR = 12  # decisions the last conversation stays in the prompt
 MAPS_FULL = 8  # planner view: maps shown in full besides the current one (most recently entered); the rest by name
@@ -61,6 +62,10 @@ def _about(state: AgentState, map_id: int) -> str:
     """What code knows about a map a door leads to: its Town Map name, fully seen or not, who was seen and talked
     to, and the first thing heard there."""
     facts = [state.places[map_id]] if map_id in state.places else []
+    if map_id in journey.home(state):
+        facts.append("your home" + (", where you started" if map_id == state.start_map else ""))
+    elif sign := journey.door_sign(state, map_id):
+        facts.append(f'sign at its door: "{sign}"')
     if state.memory.map(map_id).fully_seen():
         facts.append("fully seen")
     if state.people_seen.get(map_id):
@@ -89,12 +94,16 @@ def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) ->
     """One known map: name, visits, exits, and (full) whether it is fully seen, who was seen and talked to, signs
     read, text heard (each conversation cut to `chars`, default SHORT_TEXT)."""
     m = state.memory.map(mid)
-    tag = (f" {state.places[mid]}" if mid in state.places else "") + (" (start)" if mid == state.start_map else "")
+    tag = (f" {state.places[mid]}" if mid in state.places else "") + (
+        " (your home, where you started)" if mid == state.start_map else " (your home)" if mid in journey.home(state)
+        else f' (sign at its door: "{journey.door_sign(state, mid)}")' if journey.door_sign(state, mid) else "")
     if not full:
         return f"map {mid}{tag}: entered {m.arrivals} times"
-    exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
+    exits = ", ".join(f"door ({x + DELTAS[d][0]},{y + DELTAS[d][1]}) -> map {to}" if m.seen.get(
+        (x + DELTAS[d][0], y + DELTAS[d][1])) == "D" else f"({x},{y}) going {d} -> map {to}"
+        for (x, y, d), (to, _, _) in sorted(m.warps.items()))
     facts = ["fully seen"] if m.fully_seen() else []
-    if unused := m.unused_doors():
+    if unused := state.memory.unused_doors(mid):
         facts.append("doors seen but never entered: " + ", ".join(f"({x},{y})" for x, y in unused))
     if state.people_seen.get(mid):
         talked = state.talked.get(mid, [])
@@ -221,6 +230,14 @@ def _ruled_out(obs, state, withheld) -> str:
     return "Already ruled out, do not retry:\n" + "\n".join(f"- {r['text']} (#{r['at']})" for r in state.ruled_out)
 
 
+def _trail(obs, state, withheld) -> str:
+    return journey.trail(state, TRAIL_PICKER) if state else ""
+
+
+def _trail_long(obs, state, withheld) -> str:
+    return journey.trail(state, TRAIL_PLANNER) if state else ""
+
+
 def _story(obs, state, withheld) -> str:
     if not (state and state.story):
         return ""
@@ -310,11 +327,12 @@ def _withheld(obs, state, withheld) -> str:
 
 
 CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("bag", _bag),
-                   ("goals", _goals_short), ("notes", _notes_checked), ("ruled_out", _ruled_out), ("arrival", _arrival), ("plan", _plan_steps), ("maps", _maps_nearby),
+                   ("goals", _goals_short), ("notes", _notes_checked), ("ruled_out", _ruled_out), ("trail", _trail), ("arrival", _arrival), ("plan", _plan_steps), ("maps", _maps_nearby),
                    ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
                    ("screen_text", _screen_text), ("history", _history), ("withheld", _withheld))
 PLAN_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("bag", _bag), ("story", _story),
-                 ("goals", _goals), ("notes", _notes), ("battles", _battles), ("ruled_out", _ruled_out), ("maps", _maps_all), ("arrival", _arrival), ("plan", _plan),
+                 ("goals", _goals), ("notes", _notes), ("battles", _battles), ("ruled_out", _ruled_out),
+                 ("trail", _trail_long), ("maps", _maps_all), ("arrival", _arrival), ("plan", _plan),
                  ("events", _events), ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
                  ("screen_text", _screen_text), ("history", _history))
 

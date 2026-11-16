@@ -11,7 +11,7 @@ rejects anything from a stale epoch.
 from __future__ import annotations
 
 
-from pokemon_agent import goals, planner
+from pokemon_agent import goals, journey, planner
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.milestones import note_milestone, verify_pending
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
@@ -122,6 +122,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     for n in range(first, state.decisions + max_actions + 1):
         obs = observe(runner)
         note_screen(state, obs)
+        if obs.nav.status == "current":
+            journey.note_visit(state, obs.nav.map_id, n)
         for mid in memory.maps:  # every map walked on, including those from a resumed checkpoint (A13)
             if mid not in state.places and (text := place_text(location(runner.rom_path, mid), mid)):
                 state.places[mid] = text

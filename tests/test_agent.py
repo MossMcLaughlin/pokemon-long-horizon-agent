@@ -92,7 +92,7 @@ def test_describe_includes_arrival_maps_plan_and_events():
     st.decisions = 6
     plan_view = describe(_overworld(), st, role="plan")
     assert "You came onto map 0 from map 37 at decision 4" in plan_view and "first visit" in plan_view
-    assert "map 37: 0 cells walked, entered 0 times; exits: (3,7) down -> map 0" in plan_view
+    assert "map 37: 0 cells walked, entered 0 times; exits: (3,7) going down -> map 0" in plan_view
     assert "Current plan (from the planner, decision 4, 3 decisions ago):\nNEXT: the house to the right" in plan_view
     assert "Recent events:\n#4 map 37 -> map 0" in plan_view
     pick_view = describe(_overworld(), st)  # the picker: no journal, and only the maps here / behind visible doors

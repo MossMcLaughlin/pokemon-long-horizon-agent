@@ -114,9 +114,11 @@ def test_planner_is_told_when_its_plan_reached_nothing():
 
 
 def test_unused_doors_are_doors_seen_but_never_entered():
-    from pokemon_agent.memory import MapMemory
-    m = MapMemory()
-    m.seen.update({(5, 5): "D", (13, 5): "D", (2, 7): "D", (5, 6): ".", (-1, 3): "D"})
-    m.warps[(5, 6, "up")] = (37, 2, 7)  # walked up into the door at (5,5)
-    m.warps[(2, 7, "down")] = (0, 5, 6)  # stood on the mat at (2,7) and stepped down
-    assert m.unused_doors() == [(13, 5)]
+    from pokemon_agent.memory import SpatialMemory
+    mem = SpatialMemory()
+    town, house = mem.map(0), mem.map(37)
+    town.seen.update({(5, 5): "D", (13, 5): "D", (5, 6): ".", (-1, 3): "D"})
+    house.seen.update({(2, 7): "D", (3, 7): "D", (7, 1): "D"})
+    house.warps[(2, 7, "down")] = (0, 5, 6)  # stood on the mat at (2,7) and stepped down: landed at (5,6) in town
+    assert mem.unused_doors(0) == [(13, 5)]  # (5,5) is the door we came out of
+    assert mem.unused_doors(37) == [(7, 1)]  # (3,7) is the other half of the mat

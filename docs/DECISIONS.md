@@ -260,3 +260,16 @@ Why: run `20261115-215704` spent ~75 of 85 calls pressing raw buttons on the bag
 ## D-056 2026-11-15 Goals are matched by wording; the reply's list is the current list
 What: `goals.apply` matches a GOALS line to a stored goal by wording only (case and punctuation ignored, one wording may extend the other); line numbers are ignored and the views show goals as "- <status>: <goal> | <note>" without ids. Goals the reply no longer mentions are dropped, except checked and blocked ones (their history is what makes "worth trying again" work). Prompt: "Copy a goal's wording exactly to keep it (new wording is a new goal)."
 Why: new-game run `20261115-221530` (stopped after 4 plans): the planner numbers its lines by position, so "1. active: exit to Pallet Town" was merged into the stored goal 1 "explore current room fully"; the planner was then shown the scrambled list and copied it.
+
+## D-057 2026-11-15 Where the agent has been; goals remember what was tried (owner review of run 221815)
+Review of run `20261115-221815` (new game, 64 calls, stopped): the agent went in and out of its own house (door (5,5)) and RED's house about 5 times each, the planner calling (5,5) "the lab entrance" and map 38 (the start bedroom) "Oak's Lab"; its active goal "Get a starter Pokémon from Professor Oak" stayed unchanged for ~60 decisions with no record of what had been tried. Causes: every indoor map read "PALLET TOWN (indoors)", map facts listed exits by the cell stepped from ("(5,6) up -> map 37") rather than the door, the picker saw only its last 6 actions, and nothing showed the pattern of visits.
+What:
+- New `journey.py`. Every map entered is logged in order (`state.visits`), and both views get "Where you have been (map entries, oldest first)": the last 8 for the picker and 15 for the planner, plus the maps entered most often.
+- Maps get names from facts a player knows. "your home" is the start map and the indoor maps linked to it by doors, without going outside. A building is also named by the sign read beside its outdoor door ("sign at its door: \"RED's house\"") and by the people met inside. These names appear in map facts, door lists and the trail.
+- Map facts list exits by their door cell ("door (5,5) -> map 37"). "Doors seen but never entered" now excludes the door you came out of and the second tile of a two-tile mat (it listed both).
+- The picker's recent actions go from 6 to 10.
+- Goals:
+  - A goal line may carry `| tried: <approach>; <approach>`, which code keeps per goal, cumulatively (up to 8).
+  - The active goal shows "[active since #n; maps entered since: map 37 x3, ...; no progress since]".
+  - A goal active for 30 decisions without code-counted progress triggers a planner review: "note what you tried, then mark it checked or blocked, or change your approach". It is asked once per stretch.
+Not a story hint: names come only from what the agent itself saw (the start map, signs it read, people it met). It can infer its own name from the sign at its home's door, as a player would.
