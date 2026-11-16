@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from pokemon_agent import goals
+
 PLAN_EVERY = 20  # backstop only: plans come from events (see reason_to_plan)
 STUCK_AFTER = 3  # decisions in a row without a step or map change
 STALLED_AFTER = 6  # decisions with no new cell, map or conversation (walking back and forth counts as stalled)
@@ -16,9 +18,8 @@ RETRY_AFTER = 3  # decisions to wait after a failed planner call (a slow or over
 REPLAN_MIN_GAP = 3  # a picker's REPLAN within this many decisions of the last plan is ignored
 TALK_SETTLE = 2  # a conversation replans only after a decision with no new text (cutscenes: one plan, not one per box)
 MAX_PLAN_CHARS = 1400
-PARTS = ("CHECKED", "CHECK", "SITUATION", "OBJECTIVE", "PLAN", "NEXT", "EXPECT", "LEARNED", "FORGET", "RULED OUT",
-         "GOAL", "ACTIVE", "DONE", "BLOCKED")
-LISTS = ("LEARNED", "FORGET", "RULED OUT", "GOAL", "ACTIVE", "DONE", "CHECKED", "BLOCKED")  # may appear several times
+PARTS = ("CHECK", "SITUATION", "GOALS", "OBJECTIVE", "PLAN", "NEXT", "EXPECT", "LEARNED", "FORGET", "RULED OUT")
+LISTS = ("LEARNED", "FORGET", "RULED OUT")  # may appear several times
 NOTES_MAX = 20  # the agent's own game notes (LEARNED)
 RULED_OUT_MAX = 8
 
@@ -35,18 +36,17 @@ def system_prompt(goal: str) -> str:
             "Reply in this order:\n"
             "CHECK: yes / no / unknown: did your previous EXPECT happen? Name the fact that shows it.\n"
             "SITUATION: one or two sentences on where the player is and what has happened.\n"
-            "OBJECTIVE: one line, the next step toward your ACTIVE goal. Repeat it unchanged unless it was achieved "
+            "GOALS: your own to-do list, one goal per line in the order you mean to try them, as "
+            "'<id>. <status>: <goal> | <note>'. Statuses: active (the one you pursue now), open (to try later), done, "
+            "checked (you looked and it was not there), blocked (the way is closed for now), dropped (forget it). "
+            "Keep the ids of goals you already have; a new goal has no id. Update the list with what you just learned "
+            "or did. A checked or blocked goal is shown as worth trying again once something has changed.\n"
+            "OBJECTIVE: one line, the next step toward your active goal. Repeat it unchanged unless it was achieved "
             "or disproved.\n"
             "PLAN: one to three short numbered steps.\n"
             "NEXT: one of GO x y | TALK x y | EXPLORE up/down/left/right | EXIT x y, or a short sentence if none "
             "fits.\n"
             "EXPECT: one line: what should be seen or happen if this plan is right.\n"
-            "Goals are your to-do list (shown under Goals, kept by code). Lines to manage it: GOAL: <task> | because: "
-            "\"<quote>\" when you learn of something to do (someone asks you to go somewhere, see someone, fetch or "
-            "deliver something); ACTIVE: <id> for the goal you pursue now (one at a time); DONE: <id> when achieved; "
-            "CHECKED: <id> <what you found> when you looked and it was not there (a building checked, the person "
-            "absent); BLOCKED: <id> <what blocks it> when the way is closed for now. A checked or blocked goal is "
-            "marked 'worth trying again' once something has changed. When nothing else is open, explore (goal 0). "
             "When CHECK is no, add RULED OUT: <up to 12 words> naming the guess that was wrong (it is kept and shown "
             "as 'do not retry'). Optional: LEARNED: <up to 20 words> | because: \"<words quoted exactly from a "
             "conversation, sign or battle text you read>\" for lasting game knowledge (who someone is, how "
@@ -70,6 +70,8 @@ def reason_to_plan(state, n: int, pending: dict | None = None, resumed: bool = F
     for kind in ("replan", "talk", "battle", "party", "new_map"):
         if kind in pending and (kind != "talk" or not state.last_talk or n - state.last_talk["to"] >= TALK_SETTLE):
             return pending[kind]
+    if state.goals and goals.needs_goals(state) and n - state.plan_at >= REPLAN_MIN_GAP:
+        return "none of your goals is active or open any more (done, checked or blocked): update your goals"
     if n - state.stall_since >= STALLED_AFTER and n - state.plan_at >= STALLED_AFTER:
         return f"nothing new reached for {n - state.stall_since} decisions (no new cell, map or conversation)"
     if state.no_progress >= STUCK_AFTER and n - state.plan_at >= STUCK_AFTER:

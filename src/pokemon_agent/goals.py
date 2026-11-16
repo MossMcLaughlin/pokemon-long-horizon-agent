@@ -1,70 +1,89 @@
-"""Goals: the agent's to-do list, so it knows what it is trying to do and what it already tried.
+"""Goals: the agent's own to-do list, so it knows what it is trying to do and what it already tried.
 
-The planner adds goals when it learns of something to do (Mom: "PROF.OAK, next door, is looking for you" -> find
-Prof. Oak) and marks them: ACTIVE (pursued now), DONE, CHECKED (looked, it was not there: "Oak's lab: no Oak"),
-BLOCKED (the way is closed for now: "road north: an old man blocks it"). Code keeps the list, adds one generic goal
-(explore), and records the progress level (`state.progress`, counted by code: new story lines and evidence) at which a
-goal was checked or blocked. When progress has been made since, the goal is shown as worth trying again with what
-changed ("since then: bag gained OAK's PARCEL"). Goals are the model's own; code never writes a story step.
+Every goal is the agent's: the planner writes its whole list in a required GOALS section of each reply, one goal per
+line, in the order it means to try them, each with a status: active (pursued now, one at a time), open (to try later),
+done, checked (looked, it was not there), blocked (the way is closed for now), dropped (forget it). Code writes no
+goal. It keeps the list between plans, matches each line to the goal it already holds (by id or wording), records
+the decision and the progress level (`state.progress`, counted by code: new story lines and evidence) whenever a
+status changes, and shows a checked or blocked goal as worth trying again once progress was made after it, with what
+changed. When the active goal is done, checked or blocked, the next open goal in the agent's order becomes active;
+with none left, the planner is asked for new goals (`needs_goals`).
 """
 
 from __future__ import annotations
 
 import re
 
-EXPLORE = "Explore: go where you have not been yet (ground never seen, doors never entered, new areas) and talk to people"
 STATUSES = ("active", "open", "checked", "blocked", "done")
 GOALS_MAX = 12  # done goals are dropped first when the list is full
 SINCE_SHOWN = 3  # progress lines shown under a checked/blocked goal
-COMMANDS = ("GOAL", "ACTIVE", "DONE", "CHECKED", "BLOCKED")  # planner reply lines (planner.LISTS)
-BECAUSE = re.compile(r"\s*\|?\s*because\s*:?\s*(.*)$", re.IGNORECASE)
+LINE = re.compile(r"^\s*[-*]?\s*(?:\[?(\d+)\]?[.):]?\s*)?\[?(active|open|done|checked|blocked|dropped)\]?\s*[:\-]?\s*(.+)$",
+                  re.IGNORECASE)
+NOTE = re.compile(r"\s+(?:\||—|--)\s+")  # "<goal> | <note or reason>"
 
 
-def ensure(state) -> None:
-    """The list always has the generic explore goal (id 0), and one goal is active."""
-    if not any(g["id"] == 0 for g in state.goals):
-        state.goals.insert(0, _goal(0, EXPLORE, "always: when nothing else is known, explore", 0, state.progress))
-    if not any(g["status"] == "active" for g in state.goals):
-        nxt = next((g for g in state.goals if g["status"] == "open" and g["id"]), None)
-        (nxt or _by_id(state, 0))["status"] = "active"
+def parse(block: str) -> list[tuple[int | None, str, str, str]]:
+    """GOALS lines -> (id or None, status, text, note), in the agent's order. Lines in another shape are ignored."""
+    out = []
+    for line in (block or "").splitlines():
+        m = LINE.match(line)
+        if m:
+            text, note = (NOTE.split(m.group(3).strip(), maxsplit=1) + [""])[:2]
+            out.append((int(m.group(1)) if m.group(1) else None, m.group(2).lower(), " ".join(text.split()[:20]),
+                        note.strip()))
+    return out
 
 
-def _goal(gid: int, text: str, why: str, n: int, level: int) -> dict:
-    return {"id": gid, "text": text, "why": why, "status": "open", "at": n, "since": n, "level": level, "note": ""}
+def _same(a: str, b: str) -> bool:
+    words = lambda s: " ".join(re.sub(r"[^\w']+", " ", s.lower()).split())
+    return words(a) == words(b) or words(a).startswith(words(b)) or words(b).startswith(words(a))
 
 
-def _by_id(state, gid: int) -> dict | None:
-    return next((g for g in state.goals if g["id"] == gid), None)
-
-
-def _set(state, g: dict, status: str, n: int, note: str = "") -> None:
-    if status == "active":
-        for other in state.goals:
-            if other["status"] == "active":
-                other["status"] = "open"
-    g.update(status=status, since=n, level=state.progress, note=note or g["note"])
-
-
-def apply(state, parts: dict, n: int) -> None:
-    """Apply the planner's GOAL / ACTIVE / DONE / CHECKED / BLOCKED lines (`planner.parse` lists)."""
-    for line in parts.get("goal", []):
-        m = BECAUSE.search(line)
-        text = " ".join((line[:m.start()] if m else line).split()[:20]).rstrip(" |")
-        why = m.group(1).strip().strip('"“”') if m else ""
-        if text and all(text.lower() != g["text"].lower() for g in state.goals):
-            gid = max((g["id"] for g in state.goals), default=0) + 1
-            state.goals.append(_goal(gid, text, why, n, state.progress))
-    for status, key in (("done", "done"), ("checked", "checked"), ("blocked", "blocked"), ("active", "active")):
-        for line in parts.get(key, []):
-            m = re.match(r"\s*\[?(\d+)\]?\s*[:.,-]?\s*(.*)", line)
-            g = _by_id(state, int(m.group(1))) if m else None
-            if g is None or (g["id"] == 0 and status == "done"):  # exploring is never finished
-                continue
-            _set(state, g, status, n, " ".join(m.group(2).split()[:16]))
+def apply(state, block: str, n: int) -> None:
+    """Merge the planner's GOALS section into `state.goals`: update statuses (recording when and at which progress
+    level), add new goals, drop dropped ones, and keep the agent's order."""
+    lines = parse(block)
+    if not lines:
+        return
+    order = []
+    for gid, status, text, note in lines:
+        g = next((g for g in state.goals if g["id"] == gid), None) if gid is not None else None
+        g = g or next((g for g in state.goals if _same(g["text"], text)), None)
+        if status == "dropped":
+            if g is not None:
+                state.goals.remove(g)
+            continue
+        if g is None:
+            g = {"id": max((x["id"] for x in state.goals), default=0) + 1, "text": text, "status": "open",
+                 "at": n, "since": n, "level": state.progress, "note": ""}
+            state.goals.append(g)
+        if status != g["status"]:
+            g.update(status=status, since=n, level=state.progress)
+        if note:
+            g["note"] = " ".join(note.split()[:20])
+        order.append(g)
+    rest = [g for g in state.goals if g not in order]  # goals the reply did not mention stay, after the others
+    state.goals[:] = order + rest
+    active = [g for g in state.goals if g["status"] == "active"]
+    for g in active[1:]:  # one at a time: the first one named
+        g["status"] = "open"
     done = [g for g in state.goals if g["status"] == "done"]
     while len(state.goals) > GOALS_MAX and done:
         state.goals.remove(done.pop(0))
-    ensure(state)
+    advance(state, n)
+
+
+def advance(state, n: int) -> None:
+    """No active goal: the next open one in the agent's order becomes active."""
+    if not any(g["status"] == "active" for g in state.goals):
+        nxt = next((g for g in state.goals if g["status"] == "open"), None)
+        if nxt is not None:
+            nxt.update(status="active", since=n, level=state.progress)
+
+
+def needs_goals(state) -> bool:
+    """Nothing to pursue: no goal yet, or every goal done, checked or blocked."""
+    return not any(g["status"] in ("active", "open") for g in state.goals)
 
 
 def changed_since(state, g: dict) -> list[str]:
@@ -82,26 +101,21 @@ def _decision(line: str) -> int:
 
 
 def describe(state, full: bool = True) -> str:
-    """Planner view (`full`): every goal with its status and history. Picker view: the active goal, plus what is
-    checked or blocked (so it does not walk back into it) unless something changed since."""
+    """Planner view (`full`): every goal with its status and history, or a note that there are none yet. Picker
+    view: the active goal, plus what is checked or blocked (so it does not walk back into it)."""
     if not state.goals:
-        return ""
-    order = sorted(state.goals, key=lambda g: (STATUSES.index(g["status"]), g["id"]))
+        return "Your goals: none yet. Write your own in GOALS." if full else ""
     rows = []
-    for g in order:
+    for g in sorted(state.goals, key=lambda g: STATUSES.index(g["status"])):  # stable: the agent's order within
         if not full and g["status"] in ("open", "done"):
             continue
-        row = f"[{g['id']}] {g['status'].upper()}: {g['text']}"
-        if g["note"]:
-            row += f" ({g['note']})"
-        if full and g["why"] and g["id"]:
-            row += f' because: "{g["why"]}"'
+        row = f"{g['id']}. {g['status']}: {g['text']}" + (f" | {g['note']}" if g["note"] else "")
         if g["status"] in ("checked", "blocked"):
             since = changed_since(state, g)
-            row += (f" [at #{g['since']}; changed since: {'; '.join(since)}: worth trying again]" if since
-                    else f" [at #{g['since']}; nothing has changed since: do not retry yet]")
+            row += (f" [{g['status']} at #{g['since']}; changed since: {'; '.join(since)}: worth trying again]"
+                    if since else f" [{g['status']} at #{g['since']}; nothing has changed since]")
         elif full and g["status"] != "done":
-            row += f" [since #{g['since']}]"
+            row += f" [{g['status']} since #{g['since']}]"
         rows.append(row)
-    head = "Goals (your to-do list; the planner keeps it):" if full else "Goals:"
+    head = "Your goals (your own list, kept by code between plans):" if full else "Your goals:"
     return head + "\n" + "\n".join(rows) if rows else ""

@@ -33,26 +33,28 @@ legal options (what can be done here) -> picker model picks one -> skill or cont
   kept apart and marked: game notes (`LEARNED`, only "checked" when they quote text the game showed), `RULED OUT`
   guesses, and the plan, which is shown back as its own earlier guess.
 
-## Goals: what the agent is trying to do (D-052)
+## Goals: what the agent is trying to do (D-052, D-054)
 
-The agent keeps a to-do list. Code starts it with one generic goal, **[0] Explore** (go where you have not been,
-talk to people), which is active whenever nothing else is. The planner adds goals when it learns of something to do
-and marks them as it goes:
+The agent keeps its own to-do list; code never writes a goal. Every planner reply has a required section:
 
-| Planner line | Meaning | Example |
-|---|---|---|
-| `GOAL: <task> \| because: "<quote>"` | a new lead | `GOAL: Find Prof. Oak \| because: "PROF.OAK, next door, is looking for you"` |
-| `ACTIVE: <id>` | the goal pursued now (one at a time) | `ACTIVE: 1` |
-| `CHECKED: <id> <found>` | looked, it was not there | `CHECKED: 1 Oak's lab: Oak is not there` |
-| `BLOCKED: <id> <why>` | the way is closed for now | `BLOCKED: 2 an old man lies on the road` |
-| `DONE: <id>` | achieved | `DONE: 1` |
+```
+GOALS:
+1. checked: Check the lab next door | no Oak inside, only aides
+2. active: Explore north of town
+3. open: Talk to the girl by the fence
+```
 
-Code records the decision and a **progress level** when a goal is checked or blocked. Progress is counted by code:
-every new story line or piece of evidence (a new place reached, a battle won, an item gained or lost, a "received …!"
-text). While nothing has changed, the goal is shown as "do not retry yet"; once something has, it shows what changed
-("changed since: #345 bag gained OAK's PARCEL: worth trying again"). When the active goal is checked, blocked or done,
-the next open goal (or Explore) becomes active. The plan's OBJECTIVE is the next step toward the active goal. The
-planner sees the whole list; the picker sees the active goal and what is checked or blocked.
+One goal per line, in the order the agent means to try them. Statuses: **active** (pursued now, one at a time),
+**open** (to try later), **done**, **checked** (looked, it was not there), **blocked** (the way is closed for now),
+**dropped** (forget it). Goals keep their ids between plans; new ones have none.
+
+What code adds: it keeps the list between plans, records when each status changed and the **progress level** at that
+moment (a counter of code-written progress: new places, battles won, items gained or lost, "received …!" texts, party
+changes). A checked or blocked goal shows "nothing has changed since" until progress is made after it, then
+"changed since: #345 bag gained OAK's PARCEL: worth trying again". When the active goal is done, checked or blocked,
+the next open goal in the agent's order becomes active; when none is active or open, the planner is asked to update
+its goals. The plan's OBJECTIVE is the next step toward the active goal. The planner sees the whole list with its
+history; the picker sees the active goal and what is checked or blocked.
 
 ## Modules (one job each)
 
@@ -69,8 +71,9 @@ planner sees the whole list; the picker sees the active goal and what is checked
 
 ## Big decisions so far (newest first)
 
-- **D-052** Goal system (owner's design): a to-do list with active / open / checked / blocked / done goals, an
-  always-present Explore goal, and code-counted progress that tells when a checked or blocked goal is worth retrying.
+- **D-052, D-054** Goal system (owner's design): the agent's own to-do list in a required GOALS section (active /
+  open / done / checked / blocked / dropped), with code-counted progress that tells when a checked or blocked goal is
+  worth retrying. Code writes no goals.
 - **D-050–D-051** Fewer calls (one-step moves in battle, no calls on fading screens); doors seen but never entered
   listed per map; only meaningful wins count as milestone evidence.
 

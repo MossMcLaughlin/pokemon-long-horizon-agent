@@ -1,52 +1,64 @@
-"""The goal system (goals.py), following the owner's two examples: Mom -> Oak's lab checked -> explore,
-and the Viridian road blocked until the parcel arrives."""
+"""The goal system (goals.py): the agent writes its own goals in a GOALS section; code keeps them, their history and
+whether something changed since a goal was checked or blocked. Follows the owner's two examples."""
 
 from pokemon_agent import goals, planner
 from pokemon_agent.state import AgentState, add_evidence, add_story
 
 
-def _plan(state, n, *lines):
-    goals.apply(state, planner.parse("CHECK: yes\n" + "\n".join(lines)), n)
+def _plan(state, n, block):
+    goals.apply(state, planner.parse("CHECK: yes\nGOALS:\n" + block + "\nOBJECTIVE: x")["goals"], n)
 
 
-def test_start_explores_then_follows_a_lead_then_explores_again_when_it_was_not_there():
+def _statuses(state):
+    return [(g["id"], g["status"], g["text"]) for g in state.goals]
+
+
+def test_no_goal_is_written_by_code():
     st = AgentState()
-    goals.ensure(st)
-    assert [(g["id"], g["status"]) for g in st.goals] == [(0, "active")]  # nothing known: explore
-    _plan(st, 9, 'GOAL: Find Prof. Oak next door | because: "PROF.OAK, next door, is looking for you."', "ACTIVE: 1")
-    assert [(g["id"], g["status"]) for g in st.goals] == [(0, "open"), (1, "active")]
-    assert st.goals[1]["why"] == "PROF.OAK, next door, is looking for you."
-    _plan(st, 30, "CHECKED: 1 Oak's lab: Oak is not there")
-    assert [(g["id"], g["status"]) for g in st.goals] == [(0, "active"), (1, "checked")]  # back to exploring
-    text = goals.describe(st)
-    assert "[0] ACTIVE: Explore" in text
-    assert "[1] CHECKED: Find Prof. Oak next door (Oak's lab: Oak is not there)" in text
-    assert "nothing has changed since: do not retry yet" in text
-    _plan(st, 41, "DONE: 1")  # Oak found up north
-    assert goals._by_id(st, 1)["status"] == "done"
+    assert st.goals == [] and goals.needs_goals(st)
+    assert goals.describe(st) == "Your goals: none yet. Write your own in GOALS." and goals.describe(st, False) == ""
+
+
+def test_the_agents_own_goals_in_its_own_order():
+    st = AgentState()
+    _plan(st, 1, "active: Explore the house and talk to people")
+    _plan(st, 9, '1. done: Explore the house and talk to people\n'
+                 'active: Check the lab next door | Mom: "PROF.OAK, next door, is looking for you"\n'
+                 "open: Explore the town")
+    assert _statuses(st) == [(1, "done", "Explore the house and talk to people"),
+                             (2, "active", "Check the lab next door"), (3, "open", "Explore the town")]
+    assert st.goals[1]["note"] == 'Mom: "PROF.OAK, next door, is looking for you"'
+    _plan(st, 30, "2. checked: Check the lab next door | no Oak inside, only aides\n3. open: Explore the town")
+    assert [g["status"] for g in st.goals] == ["checked", "active", "done"]  # the next open one is active now
+    assert "nothing has changed since" in goals.describe(st)
 
 
 def test_a_blocked_goal_is_worth_retrying_once_something_changed():
     st = AgentState()
-    goals.ensure(st)
-    _plan(st, 300, "GOAL: Go north to the next town", "ACTIVE: 1")
-    _plan(st, 310, "BLOCKED: 1 an old man lies on the road and will not move")
-    assert "do not retry yet" in goals.describe(st)
-    add_story(st, "#330 reached VIRIDIAN CITY")  # before the block: already counted? no, after it
+    _plan(st, 300, "active: Go north out of Viridian\nopen: Explore the town")
+    _plan(st, 310, "1. blocked: Go north out of Viridian | an old man lies on the road\n2. active: Explore the town")
+    assert "[blocked at #310; nothing has changed since]" in goals.describe(st)
+    add_story(st, "#330 entered a new building")
     add_evidence(st, 345, "bag gained OAK's PARCEL")
     text = goals.describe(st)
-    assert "changed since: #330 reached VIRIDIAN CITY; #345 bag gained OAK's PARCEL: worth trying again" in text
-    _plan(st, 346, 'GOAL: Deliver the parcel to Prof. Oak | because: "please take this to PROF.OAK"', "ACTIVE: 2")
+    assert "changed since: #330 entered a new building; #345 bag gained OAK's PARCEL: worth trying again" in text
+    _plan(st, 346, "active: Deliver the parcel to Prof. Oak\n1. blocked: Go north out of Viridian\n2. done: Explore the town")
     picker = goals.describe(st, full=False)
-    assert "[2] ACTIVE: Deliver the parcel" in picker and "[1] BLOCKED" in picker and "Explore" not in picker
+    assert "3. active: Deliver the parcel" in picker and "1. blocked" in picker and "Explore the town" not in picker
     assert AgentState.from_dict(st.to_dict()).goals == st.goals
 
 
-def test_goal_lines_parse_without_clashing_with_check():
-    p = planner.parse("CHECK: no: Oak is absent\nCHECKED: 1 lab, no Oak\nGOAL: talk to the girl\nDONE: 2")
-    assert p["check"] == "no: Oak is absent" and p["checked"] == ["1 lab, no Oak"]
-    assert p["goal"] == ["talk to the girl"] and p["done"] == ["2"]
+def test_dropped_goals_go_and_no_active_goal_asks_the_planner():
     st = AgentState()
-    goals.ensure(st)
-    _plan(st, 5, "DONE: 0")  # exploring is never done
-    assert st.goals[0]["status"] == "active"
+    st.plan, st.plan_at = "x", 1
+    _plan(st, 1, "active: Talk to the girl\nopen: Read the sign")
+    _plan(st, 4, "1. done: Talk to the girl\n2. dropped: Read the sign")
+    assert [g["status"] for g in st.goals] == ["done"] and goals.needs_goals(st)
+    assert "update your goals" in planner.reason_to_plan(st, 5)
+
+
+def test_goal_lines_do_not_clash_with_other_parts():
+    p = planner.parse("CHECK: no: Oak is absent\nGOALS:\n1. checked: lab | no Oak\n- open: talk to the girl\n"
+                      "OBJECTIVE: explore north\nNEXT: EXPLORE up")
+    assert p["check"] == "no: Oak is absent" and p["objective"] == "explore north" and p["next"] == "EXPLORE up"
+    assert goals.parse(p["goals"]) == [(1, "checked", "lab", "no Oak"), (None, "open", "talk to the girl", "")]
