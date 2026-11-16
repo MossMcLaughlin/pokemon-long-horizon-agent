@@ -1,4 +1,8 @@
-"""Milestone claims: the model proposes, an allowed read (party count) confirms, a checkpoint is saved."""
+"""Milestone claims: the model proposes, code-written evidence confirms, a checkpoint is saved.
+
+Evidence: the party count grew (an allowed read), or `state.evidence` has an entry the code wrote within
+LATE_VERIFY_WINDOW decisions (a battle won, an item gained or lost from the bag, a "received ...!" text).
+"""
 
 from __future__ import annotations
 
@@ -8,6 +12,14 @@ from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
 from pokemon_agent.state import AgentState
 
+LATE_VERIFY_WINDOW = 10  # decisions between a claim and the evidence for it (either order)
+
+
+def _fresh(state: AgentState, n: int) -> list[dict]:
+    """Evidence not yet used by a confirmed milestone, from the last LATE_VERIFY_WINDOW decisions."""
+    return [e for e in state.evidence[state.evidence_used:] if n - e["at"] <= LATE_VERIFY_WINDOW]
+
+
 def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observation, text: str, n: int,
                    on_checkpoint=None) -> dict | None:
     """Record a model-proposed milestone. `confirmed` only when an allowed read substantiates
@@ -16,14 +28,18 @@ def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observat
     log.count("milestone_candidates")
     norm = " ".join(text.lower().split())
     party = read_party_count(runner)
-    verifiable = party is not None and state.party_verified is not None and party > state.party_verified
-    if not verifiable and any(m["norm"] == norm for m in state.milestones):
+    grew = party is not None and state.party_verified is not None and party > state.party_verified
+    fresh = _fresh(state, n)
+    if not (grew or fresh) and any(m["norm"] == norm for m in state.milestones):
         log.count("milestone_duplicates")  # same claim, nothing new to verify
         return None
     status, verified_by = "pending_review", None
-    if verifiable:
+    if grew:
         status, verified_by = "confirmed", f"party count {state.party_verified} -> {party}"
         state.party_verified = party
+    elif fresh:
+        status, verified_by = "confirmed", "; ".join(f"#{e['at']} {e['text']}" for e in fresh)
+        state.evidence_used = len(state.evidence)
     screen_text = [ln.text.strip() for ln in obs.screen.dialogue.lines] if obs.screen and obs.screen.dialogue else []
     rec = {"decision": n, "text": text, "norm": norm, "status": status, "verified_by": verified_by,
            "evidence": {"observation_ref": list(obs.ref), "mode": obs.mode, "map_id": obs.nav.map_id,
@@ -43,21 +59,29 @@ def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observat
     return rec
 
 
-LATE_VERIFY_WINDOW = 10  # decisions after a pending claim in which an observed party increase confirms it
 
 
 def verify_pending(runner: Runner, log: RunLog, state: AgentState, n: int, on_checkpoint=None) -> dict | None:
-    """The party just grew: confirm the most recent pending claim if it is recent (the agent often
-    claims at the YES prompt, a few decisions before the game adds the Pokémon). Called at a boundary."""
+    """New evidence (party grew, or code-written evidence): confirm the most recent pending claim if it is recent
+    (the agent often claims at the YES prompt, a few decisions before the game adds the Pokémon). At a boundary."""
     party = read_party_count(runner)
     pending = [m for m in state.milestones if m["status"] == "pending_review" and n - m["decision"] <= LATE_VERIFY_WINDOW]
-    if not pending or party is None or state.party_verified is None or party <= state.party_verified:
+    grew = party is not None and state.party_verified is not None and party > state.party_verified
+    fresh = _fresh(state, n)
+    if not pending or not (grew or fresh):
         return None
     claim = pending[-1]
+    if grew:
+        why = f"party count {state.party_verified} -> {party}"
+        state.party_verified = party
+    else:
+        why = "; ".join(f"#{e['at']} {e['text']}" for e in fresh)
+        state.evidence_used = len(state.evidence)
+    if any(m["status"] == "confirmed" and m["norm"] == claim["norm"] for m in state.milestones):
+        return None  # already confirmed with other evidence
     rec = {"decision": n, "text": claim["text"], "norm": claim["norm"], "status": "confirmed",
-           "verified_by": f"party count {state.party_verified} -> {party}, {n - claim['decision']} decisions after the claim",
+           "verified_by": f"{why}, {n - claim['decision']} decisions after the claim",
            "claimed_at": claim["decision"], "evidence": claim["evidence"]}
-    state.party_verified = party
     state.milestones.append(rec)
     state.events.append(f"#{n} milestone \"{claim['text']}\" confirmed (party grew)")
     state.story.append(f"#{n} milestone: {claim['text']}")

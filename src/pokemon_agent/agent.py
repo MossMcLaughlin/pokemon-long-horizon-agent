@@ -115,6 +115,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     verify_pending(runner, log, state, state.decisions + 1, on_checkpoint)  # e.g. resumed right after a claim
     model_errors = 0
     pending: dict = {}  # planner triggers seen since the last plan (planner.reason_to_plan)
+    evidence_seen = state.evidence[-1] if state.evidence else None
     first = state.decisions + 1
     for n in range(first, state.decisions + max_actions + 1):
         obs = observe(runner)
@@ -128,6 +129,10 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             log.event("party_count_changed", before=party_seen, after=party, decision=n)
             party_seen = party
             verify_pending(runner, log, state, n, on_checkpoint)  # between actions: a safe boundary
+        if state.evidence and state.evidence[-1] is not evidence_seen:  # code wrote new evidence (battle, bag, text)
+            evidence_seen = state.evidence[-1]
+            log.event("evidence", decision=n, text=evidence_seen["text"])
+            verify_pending(runner, log, state, n, on_checkpoint)
         if obs.mode not in ("dialogue", "choice", "transition") and end_talk(state, n - 1, obs.nav.map_id):
             if state.last_talk["times"] == 1:  # a repeat says nothing new: no replan
                 pending["talk"] = "a new conversation just ended (read it: it may change the plan)"

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import copy
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 
+from pokemon_agent import battles
 from pokemon_agent.environment import Observation
 from pokemon_agent.memory import SpatialMemory
 from pokemon_agent.options import Outcome
@@ -54,6 +56,11 @@ class AgentState:
     stall_mark: list = field(default_factory=list)  # [cells walked, maps known, conversations] at stall_since
     stall_since: int = 0  # decision since which nothing new was reached
     battle_seen: str = "none"  # in_battle at the last decision (to notice a battle ending)
+    battle: dict | None = None  # the battle in progress (battles.start / note)
+    battles: list = field(default_factory=list)  # code-written one-line summaries of finished battles (battles.summary)
+    bag_seen: list | None = None  # [[item, qty], ...] at the last decision (to notice items gained or lost)
+    evidence: list = field(default_factory=list)  # code-written facts a milestone claim can rest on: {"at", "text"}
+    evidence_used: int = 0  # evidence[:evidence_used] already backs a confirmed milestone
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -71,7 +78,9 @@ class AgentState:
                 "plan_parts": copy.deepcopy(self.plan_parts), "next_reached": self.next_reached,
                 "knowledge": copy.deepcopy(self.knowledge), "ruled_out": copy.deepcopy(self.ruled_out),
                 "story": list(self.story), "talked": {str(k): list(v) for k, v in self.talked.items()},
-                "stall_mark": list(self.stall_mark), "stall_since": self.stall_since, "battle_seen": self.battle_seen}
+                "stall_mark": list(self.stall_mark), "stall_since": self.stall_since, "battle_seen": self.battle_seen,
+                "battle": copy.deepcopy(self.battle), "battles": list(self.battles), "bag_seen": self.bag_seen,
+                "evidence": copy.deepcopy(self.evidence), "evidence_used": self.evidence_used}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -92,7 +101,9 @@ class AgentState:
                    plan_parts=d.get("plan_parts", {}), next_reached=d.get("next_reached", 0),
                    knowledge=d.get("knowledge", []), ruled_out=d.get("ruled_out", []), story=d.get("story", []),
                    talked={int(k): v for k, v in d.get("talked", {}).items()}, stall_mark=d.get("stall_mark", []),
-                   stall_since=d.get("stall_since", 0), battle_seen=d.get("battle_seen", "none"))
+                   stall_since=d.get("stall_since", 0), battle_seen=d.get("battle_seen", "none"),
+                   battle=d.get("battle"), battles=d.get("battles", []), bag_seen=d.get("bag_seen"),
+                   evidence=d.get("evidence", []), evidence_used=d.get("evidence_used", 0))
 
 
 def _tuples(v):
@@ -170,11 +181,19 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
     """Before decision `n`: notice what changed since the last one, add story lines (code-written, so they cannot
     be invented) and planner triggers to `pending`."""
     if obs.nav.status == "current":
+        if obs.nav.in_battle in ("wild", "trainer") and state.battle is None:
+            state.battle = battles.start(obs.nav.in_battle, n)
         if state.battle_seen in ("wild", "trainer") and obs.nav.in_battle == "none":
-            hp = ", ".join(f"{m.name} {m.hp}/{m.max_hp}" for m in obs.party)
-            if state.battle_seen == "trainer":
-                _story(state, f"#{n} a trainer battle ended (party HP: {hp})")
-            pending["battle"] = f"a {state.battle_seen} battle just ended (party HP: {hp})"
+            record = state.battle or battles.start(state.battle_seen, n)
+            line = battles.summary(record, n - 1, obs.party)
+            state.battles = (state.battles + [line])[-battles.BATTLES_KEPT:]
+            result = battles.outcome(record)
+            if record["kind"] == "trainer" or not result.startswith(("won", "ran")):
+                _story(state, line)
+            if result.startswith(("won", "caught")):
+                add_evidence(state, n, f"{record['kind']} battle {result}")
+            state.battle = None
+            pending["battle"] = f"a battle just ended: {line}"
         state.battle_seen = obs.nav.in_battle
         text = state.places.get(obs.nav.map_id, "")
         if text.endswith("(outdoors)") and not any(s.endswith(f"reached {text.split(' (')[0]}") for s in state.story):
@@ -183,6 +202,14 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
         names = ", ".join(m.name for m in obs.party)
         _story(state, f"#{n} party size {party_before} -> {party}" + (f" ({names})" if names else ""))
         pending["party"] = f"your party changed: {party_before} -> {party} Pokémon"
+    bag = [list(item) for item in obs.bag]
+    if state.bag_seen is not None and obs.mode != "unknown":
+        names = lambda b: {name for name, _ in b}
+        for name in sorted(names(bag) - names(state.bag_seen)):
+            add_evidence(state, n, f"bag gained {name}")
+        for name in sorted(names(state.bag_seen) - names(bag)):
+            add_evidence(state, n, f"bag no longer has {name}")
+    state.bag_seen = bag
     if obs.party and all(m.hp == 0 for m in obs.party):
         _story(state, f"#{n} the whole party fainted")
     mark = [sum(len(m.visited) for m in state.memory.maps.values()), len(state.memory.maps), len(state.heard)]
@@ -190,8 +217,28 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
         state.stall_mark, state.stall_since = mark, n
 
 
+EVIDENCE_KEPT = 30
+RECEIVED = re.compile(r"\b(received|obtained|got)\b.+!|\bBADGE\b", re.IGNORECASE)
+
+
+def add_evidence(state: AgentState, n: int, text: str) -> None:
+    state.evidence.append({"at": n, "text": text})
+    drop = max(0, len(state.evidence) - EVIDENCE_KEPT)
+    del state.evidence[:drop]
+    state.evidence_used = max(0, state.evidence_used - drop)
+
+
 def note_result(state: AgentState, option, res, obs: Observation, n: int) -> None:
     """After decision `n`'s action: who was talked to, a sign being read, whether the plan's NEXT was done."""
+    if state.battle is None and obs.nav.in_battle in ("wild", "trainer"):
+        state.battle = battles.start(obs.nav.in_battle, n)
+    if state.battle is not None or any(battles.ENEMY.search(p) for p in res.pages):
+        if state.battle is None:  # the action that ran into the battle already showed its first page
+            state.battle = battles.start("trainer" if any("wants to fight" in p for p in res.pages) else "wild", n)
+        battles.note(state.battle, option, res.pages, {m for mon in obs.party for m, _ in mon.moves})
+    for page in res.pages:
+        if RECEIVED.search(page.replace(" / ", " ")):
+            add_evidence(state, n, f'read "{page}"')
     if option.kind == "talk" and res.reason == "dialogue_appeared":
         if option.arg == "sign":
             state.reading = [obs.nav.map_id, *option.target]

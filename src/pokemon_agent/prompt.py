@@ -24,6 +24,7 @@ MAPS_FULL = 8  # planner view: maps shown in full besides the current one (most 
 SHORT_TEXT = 70  # characters of each remembered conversation in the picker's map lines
 PLAN_TEXT = 300  # ... and in the planner's
 STORY_SHOWN = 15
+BATTLES_SHOWN = 5
 
 
 def system_prompt(goal: str) -> str:
@@ -127,12 +128,28 @@ def _battle(obs, state, withheld) -> str:
         return ""
     names = [ln.text for ln in obs.screen.free_text] if obs.screen else []
     enemy = [pct for row, pct in (obs.screen.hp_bars if obs.screen else ()) if row < 9]  # enemy bar is the top one
+    used = (state.battle or {}).get("moves") if state else None
     return (f"In a {n.in_battle} battle." + (f" On screen: {', '.join(names)}." if names else "")
-            + (f" Enemy HP bar about {enemy[0]}% full." if enemy else ""))
+            + (f" Enemy HP bar about {enemy[0]}% full." if enemy else "")
+            + (" Chosen so far this battle: " + ", ".join(f"{m} x{k}" for m, k in used.items()) + "." if used else ""))
+
+
+def _battles(obs, state, withheld) -> str:
+    """Planner view: code-written summaries of recent battles (what to learn from: LEARNED notes)."""
+    if not (state and state.battles):
+        return ""
+    return "Recent battles (written by code from the battle text):\n" + "\n".join(state.battles[-BATTLES_SHOWN:])
 
 
 def _party(obs, state, withheld) -> str:
     return ("Your party:\n" + "\n".join(m.line() for m in obs.party)) if obs.party else ""
+
+
+def _bag(obs, state, withheld) -> str:
+    if obs.money is None and not obs.bag:
+        return ""
+    items = ", ".join(f"{name} x{qty}" for name, qty in obs.bag) or "empty"
+    return f"Bag: {items}." + (f" Money: ¥{obs.money}." if obs.money is not None else "")
 
 
 def _arrival(obs, state, withheld) -> str:
@@ -280,11 +297,12 @@ def _withheld(obs, state, withheld) -> str:
             + "; ".join(withheld)) if withheld else ""
 
 
-CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("notes", _notes_checked),
+CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("bag", _bag), ("notes", _notes_checked),
                    ("ruled_out", _ruled_out), ("arrival", _arrival), ("plan", _plan_steps), ("maps", _maps_nearby),
                    ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
                    ("screen_text", _screen_text), ("history", _history), ("withheld", _withheld))
-PLAN_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("story", _story), ("notes", _notes),
+PLAN_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("bag", _bag), ("story", _story),
+                 ("notes", _notes), ("battles", _battles),
                  ("ruled_out", _ruled_out), ("maps", _maps_all), ("arrival", _arrival), ("plan", _plan),
                  ("events", _events), ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
                  ("screen_text", _screen_text), ("history", _history))

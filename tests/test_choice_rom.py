@@ -147,6 +147,10 @@ def test_party_reader_after_taking_the_starter(yes_no_state):
         assert mon.hp == mon.max_hp > 0
         assert [m for m, _ in mon.moves] == ["SCRATCH", "GROWL"] and all(pp > 0 for _, pp in mon.moves)
         assert mon.line().startswith("CHARMANDER L5 HP ")
+        from pokemon_agent.rom_profile import item_name, read_bag, read_money
+        assert read_bag(r) == [] and read_money(r) == 3000  # a new game starts with an empty bag and ¥3000
+        assert (item_name(r, 4), item_name(r, 0x46), item_name(r, 0xC4), item_name(r, 0xCA)) == (
+            "POKé BALL", "OAK's PARCEL", "HM01", "TM02")
 
 
 def test_rival_battle_menu_fight_and_move_selection(yes_no_state, tmp_path):

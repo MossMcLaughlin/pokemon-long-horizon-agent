@@ -22,6 +22,8 @@ class Observation:
     screen_map: screen_map.ScreenMap | None = None  # overworld only (A11)
     party: tuple = ()  # own party (A2): rom_profile.PartyMon
     place: rom_profile.Place | None = None  # where the Town Map puts the current map (A13)
+    bag: tuple = ()  # (item name, quantity) (A2)
+    money: int | None = None  # (A2)
 
     @property
     def place_text(self) -> str | None:
@@ -45,4 +47,4 @@ def observe(runner: Runner) -> Observation:
                                 rom_profile.read_sign_cells(runner) or [])
     place = rom_profile.location(runner.rom_path, nav.map_id) if nav.status != "unavailable" else None
     return Observation(cap.ref, cap.frame_count, mode, nav, screen, smap, tuple(rom_profile.read_party(runner) or ()),
-                       place)
+                       place, tuple(rom_profile.read_bag(runner) or ()), rom_profile.read_money(runner))

@@ -40,6 +40,13 @@ PARTY_MONS = 0xD16B  # wPartyMons: 6 x 44 bytes
 PARTY_MON_SIZE = 44
 PARTY_NICKS = 0xD2B5  # wPartyMonNicks: 6 x 11 bytes
 MOVE_NAMES_ROM = 0xB0000  # ROM offset of MoveNames (bank 0x2C): the names the game prints, 0x50-terminated
+BAG_COUNT = 0xD31D  # wNumBagItems (A2 bag summary)
+BAG_ITEMS = 0xD31E  # wBagItems: (item id, quantity) pairs, 0xFF ends; at most 20
+MAX_BAG = 20
+MONEY = 0xD347  # wPlayerMoney: 3 bytes BCD
+ITEM_NAMES_ROM = 0x472B  # ROM offset of ItemNames (bank 1): ids 1..0x53, 0x50-terminated
+ITEM_NAME_COUNT = 0x53
+HM_FIRST, TM_FIRST = 0xC4, 0xC9  # machines are named HM01.., TM01.. by the game, not by the table
 STATUS_NAMES = ((0x40, "PAR"), (0x20, "FRZ"), (0x10, "BRN"), (0x08, "PSN"), (0x07, "SLP"))
 
 FACING_NAMES = {0x0: "down", 0x4: "up", 0x8: "left", 0xC: "right"}
@@ -242,6 +249,46 @@ def move_names(runner: Runner) -> list[str]:
             j = k + 1
         _MOVE_NAMES[runner.rom_path] = names
     return _MOVE_NAMES[runner.rom_path]
+
+
+_ITEM_NAMES: dict = {}
+
+
+def item_name(runner: Runner, item: int) -> str:
+    """The name the game prints for an item id (ROM ItemNames; HM/TM by number), cached per ROM."""
+    if item >= TM_FIRST:
+        return f"TM{item - TM_FIRST + 1:02d}"
+    if item >= HM_FIRST:
+        return f"HM{item - HM_FIRST + 1:02d}"
+    if runner.rom_path not in _ITEM_NAMES:
+        from pokemon_agent.screen import CHARMAP
+
+        rom = Path(runner.rom_path).read_bytes()
+        names, j = [], ITEM_NAMES_ROM
+        for _ in range(ITEM_NAME_COUNT):
+            k = rom.index(0x50, j)
+            names.append("".join(CHARMAP.get(b, "?") for b in rom[j:k]))
+            j = k + 1
+        _ITEM_NAMES[runner.rom_path] = names
+    names = _ITEM_NAMES[runner.rom_path]
+    return names[item - 1] if 0 < item <= len(names) else f"item {item}"
+
+
+def read_bag(runner: Runner) -> list[tuple[str, int]] | None:
+    """Bag (A2): (item name, quantity) in bag order, what the ITEM menu lists."""
+    if not is_known(runner):
+        return None
+    count = min(runner.read_bytes(BAG_COUNT)[0], MAX_BAG)
+    raw = runner.read_bytes(BAG_ITEMS, 2 * count) if count else b""
+    return [(item_name(runner, raw[i]), raw[i + 1]) for i in range(0, len(raw), 2) if raw[i] != 0xFF]
+
+
+def read_money(runner: Runner) -> int | None:
+    """Money (A2), as the start menu's trainer card shows it."""
+    if not is_known(runner):
+        return None
+    raw = runner.read_bytes(MONEY, 3).hex()
+    return int(raw) if raw.isdigit() else None
 
 
 def read_party(runner: Runner) -> list[PartyMon] | None:

@@ -88,3 +88,37 @@ def test_milestone_none_answers_are_not_claims():
         assert parse_milestone(text) is None
     assert parse_milestone("MILESTONE: Got CHARMANDER") == "Got CHARMANDER"
     assert parse_milestone("MILESTONE: Northern exit found") == "Northern exit found"
+
+
+def test_code_written_evidence_confirms_a_claim_in_either_order(tmp_path):
+    from pokemon_agent.milestones import verify_pending
+    from pokemon_agent.state import add_evidence
+    emu, r, log, st = _setup(tmp_path, party=1)
+    add_evidence(st, 40, "trainer battle won")
+    rec = note_milestone(r, log, st, OBS, "beat my rival", 42)
+    assert rec["status"] == "confirmed" and rec["verified_by"] == "#40 trainer battle won"
+    assert note_milestone(r, log, st, OBS, "won a battle", 43)["status"] == "pending_review"  # evidence used once
+    rec = note_milestone(r, log, st, OBS, "delivered the parcel", 60)
+    assert rec["status"] == "pending_review" and verify_pending(r, log, st, 61) is None
+    add_evidence(st, 63, "bag no longer has OAK's PARCEL")
+    rec = verify_pending(r, log, st, 63)
+    assert rec["status"] == "confirmed" and rec["claimed_at"] == 60
+    assert rec["verified_by"] == "#63 bag no longer has OAK's PARCEL, 3 decisions after the claim"
+    add_evidence(st, 90, 'read "BLUE received / OAK\'s PARCEL!"')
+    assert note_milestone(r, log, st, OBS, "got the parcel", 120)["status"] == "pending_review"  # too old
+
+
+def test_bag_changes_and_received_texts_become_evidence():
+    from pokemon_agent.options import Option, Outcome
+    from pokemon_agent.state import note_changes, note_result
+    st, pending = AgentState(), {}
+    nav = Nav("current", 42, 3, 4, "up", "none")
+    note_changes(st, Observation((0, 0), 0, "overworld", nav, None), 1, 1, 1, pending)
+    note_result(st, Option("advance"), Outcome("completed", "page_advanced", 1, (), pages=(
+        "BLUE got / OAK's PARCEL!",)), OBS, 2)
+    parcel = Observation((0, 0), 0, "overworld", nav, None, bag=(("OAK's PARCEL", 1),))
+    note_changes(st, parcel, 3, 1, 1, pending)
+    note_changes(st, Observation((0, 0), 0, "overworld", nav, None), 9, 1, 1, pending)
+    assert [e["text"] for e in st.evidence] == ['read "BLUE got / OAK\'s PARCEL!"', "bag gained OAK's PARCEL",
+                                                "bag no longer has OAK's PARCEL"]
+    assert AgentState.from_dict(st.to_dict()).evidence == st.evidence

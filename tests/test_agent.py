@@ -141,9 +141,22 @@ def test_battle_end_and_party_change_trigger_once_and_go_into_the_story():
     after = Observation((0, 0), 0, "overworld", Nav("current", 40, 5, 3, "down", "none"), None, party=mon)
     note_changes(st, battle, 5, 1, 0, pending)
     assert "party" in pending and st.story == ["#5 party size 0 -> 1 (CHARMANDER)"]
+    from pokemon_agent.options import Option, Outcome
+    from pokemon_agent.state import note_result
+    mon = (PartyMon("CHARMANDER", 6, 12, 22, "OK", (("SCRATCH", 30),)),)
+    battle = Observation((0, 0), 0, "menu", Nav("current", 40, 5, 3, "down", "trainer"), None, party=mon)
+    note_result(st, Option("advance"), Outcome("completed", "page_advanced", 1, (), pages=(
+        "RED wants / to fight!", "RED sent / out SQUIRTLE!")), battle, 5)
+    for _ in range(2):
+        note_result(st, Option("select", "SCRATCH"), Outcome("completed", "option_confirmed", 1, (), pages=(
+            "CHARMANDER / used SCRATCH!", "Critical hit!")), battle, 5)
+    note_result(st, Option("advance"), Outcome("completed", "page_advanced", 1, (), pages=(
+        "Enemy SQUIRTLE / fainted!", "CHARMANDER gained / 33 EXP. Points!", "BLUE defeated / RED!")), battle, 5)
     note_changes(st, after, 6, 1, 1, pending)
-    assert pending["battle"].startswith("a trainer battle just ended")
-    assert st.story[-1] == "#6 a trainer battle ended (party HP: CHARMANDER 12/22)"
+    line = ("#5-5 trainer battle vs RED (SQUIRTLE): won; moves used: SCRATCH x2; game said: critical hit x2; "
+            "party after: CHARMANDER 12/22")
+    assert pending["battle"] == f"a battle just ended: {line}" and st.story[-1] == line and st.battles == [line]
+    assert st.evidence == [{"at": 6, "text": "trainer battle won"}] and st.battle is None
     note_changes(st, after, 7, 1, 1, pending)
     assert len(st.story) == 2  # once each
 

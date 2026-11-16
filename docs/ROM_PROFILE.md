@@ -66,3 +66,6 @@ Code: `src/pokemon_agent/screen.py` (`CHARMAP`). Anything not in the map decodes
 | Town Map outdoor (A13) | ExternalMapEntries (ROM) | 0x71313 (37 × 3 B) | yes: map 0 PALLET TOWN (2,11), 12 ROUTE 1 (2,10) |
 | Town Map indoor (A13) | InternalMapEntries (ROM) | 0x71382 (4 B, 0xFF ends) | yes: maps 37, 40 → PALLET TOWN; 0x29 → VIRIDIAN CITY |
 | Signs (A13) | wNumSigns, wSignCoords | 0xD4B0, 0xD4B1 ((y, x) × n) | yes: Pallet Town 4 signs (13,13), (7,9), (3,5), (11,5); house 1F TV (3,1); Oak's lab 0 |
+| Bag | wNumBagItems / wBagItems | 0xD31D / 0xD31E | count, then (item id, quantity) pairs, 0xFF ends, max 20 (A2 bag) | yes: empty after the starter (`test_party_reader_after_taking_the_starter`) |
+| Money | wPlayerMoney | 0xD347 | 3 bytes BCD (A2 money) | yes: ¥3000 at the start of a new game |
+| Item names | ROM ItemNames | 0x472B (bank 1) | 0x53 names, 0x50-terminated, id 1 = MASTER BALL; HM01.. from 0xC4, TM01.. from 0xC9 (named by number, as the game does) | yes: POKé BALL = 4, OAK's PARCEL = 0x46 |
