@@ -236,3 +236,7 @@ Seen: after a catch the bag still read 5 balls in the fixture-made bag (not inve
 ## D-050 2026-11-15 Fewer calls per battle turn and on fading screens
 What: in the battle menu each move of the Pokémon on screen with PP left is one option, "use TACKLE (selects FIGHT, then TACKLE)", carried out as two checked menu selections (`options._fight_options`, kind `fight`); FIGHT and the move list stay available. A blank or fading screen (`transition`) is waited out without a model call for up to 3 decisions in a row (`agent.TRANSITION_AUTO_WAITS`), then the picker is asked as before.
 Why: run `20261115-204852` spent 24 picker calls in battle menus (two per turn) and 20 on fading screens, where waiting is the only sensible choice; Brock needs many more battles than 200 calls allow at that rate. Test: `test_one_step_fight_option_uses_the_move` (ROM).
+
+## D-051 2026-11-15 Doors never entered; only meaningful wins are milestone evidence
+What: each map line names the doors seen on screen that no warp of ours used (`MapMemory.unused_doors`), e.g. "doors seen but never entered: (29,19), (21,15)", for both roles (the picker sees it for the current map and maps behind visible doors). Milestone evidence from battles is now a trainer win, a catch, or the first wild win only.
+Why: run `20261115-211551` spent 100 calls on Route 22 without returning to Viridian's unvisited buildings (the Mart among them), and every routine wild win confirmed a trivial claim.

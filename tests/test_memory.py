@@ -111,3 +111,12 @@ def test_planner_is_told_when_its_plan_reached_nothing():
     s.memory.map(12).visited.add((5, 5))
     text = planner.progress_since(s)
     assert "1 new cells walked" in text and "new maps entered: 12" in text and "not working" not in text
+
+
+def test_unused_doors_are_doors_seen_but_never_entered():
+    from pokemon_agent.memory import MapMemory
+    m = MapMemory()
+    m.seen.update({(5, 5): "D", (13, 5): "D", (2, 7): "D", (5, 6): ".", (-1, 3): "D"})
+    m.warps[(5, 6, "up")] = (37, 2, 7)  # walked up into the door at (5,5)
+    m.warps[(2, 7, "down")] = (0, 5, 6)  # stood on the mat at (2,7) and stepped down
+    assert m.unused_doors() == [(13, 5)]

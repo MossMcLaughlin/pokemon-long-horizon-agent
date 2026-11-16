@@ -527,3 +527,19 @@ def test_a_failed_expectation_is_ruled_out_when_the_planner_does_not_say_so():
                                      "it did not happen", "at": 12}]
     planner.apply_notes(st, planner.parse("CHECK: yes: it worked"), 13, 40)
     assert len(st.ruled_out) == 1
+
+
+def test_only_the_first_wild_win_is_milestone_evidence():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.options import Option, Outcome
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.state import note_changes, note_result
+    st, pending = AgentState(), {}
+    fight = Observation((0, 0), 0, "menu", Nav("current", 12, 5, 3, "up", "wild"), None)
+    walk = Observation((0, 0), 0, "overworld", Nav("current", 12, 5, 3, "up", "none"), None)
+    for n in (10, 20):
+        note_changes(st, fight, n, 1, 1, pending)
+        note_result(st, Option("advance"), Outcome("completed", "page_advanced", 1, (), pages=(
+            "Wild RATTATA / appeared!", "SQUIRTLE gained / 20 EXP. Points!")), fight, n)
+        note_changes(st, walk, n + 1, 1, 1, pending)
+    assert len(st.battles) == 2 and [e["text"] for e in st.evidence] == ["wild battle won"]

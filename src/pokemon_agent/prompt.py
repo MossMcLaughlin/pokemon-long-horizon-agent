@@ -92,6 +92,8 @@ def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) ->
         return f"map {mid}{tag}: entered {m.arrivals} times"
     exits = ", ".join(f"({x},{y}) {d} -> map {to}" for (x, y, d), (to, _, _) in sorted(m.warps.items()))
     facts = ["fully seen"] if m.fully_seen() else []
+    if unused := m.unused_doors():
+        facts.append("doors seen but never entered: " + ", ".join(f"({x},{y})" for x, y in unused))
     if state.people_seen.get(mid):
         talked = state.talked.get(mid, [])
         facts.append("seen here: " + ", ".join(p + " (talked)" * (p in talked) for p in state.people_seen[mid])

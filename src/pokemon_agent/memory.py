@@ -59,6 +59,11 @@ class MapMemory:
                     queue.append(n)
         return None
 
+    def unused_doors(self) -> list[Cell]:
+        """Door/exit cells seen on screen that no warp of ours started from or stepped onto."""
+        used = {c for x, y, d in self.warps for c in ((x, y), (x + DELTAS[d][0], y + DELTAS[d][1]))}
+        return sorted(c for c, ch in self.seen.items() if ch == "D" and c not in used and min(c) >= 0)
+
     def fully_seen(self) -> bool:
         """Every remembered walkable cell has all its neighbours seen: nothing on this map is left to look at."""
         return bool(self.seen) and all((c[0] + dx, c[1] + dy) in self.seen

@@ -190,7 +190,9 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
             result = battles.outcome(record)
             if record["kind"] == "trainer" or not result.startswith(("won", "ran")):
                 _story(state, line)
-            if result.startswith(("won", "caught")):
+            routine = record["kind"] == "wild" and result == "won" and any(
+                "wild battle" in b and ": won;" in b for b in state.battles[:-1])  # only the first wild win counts
+            if result.startswith(("won", "caught")) and not routine:
                 add_evidence(state, n, f"{record['kind']} battle {result}")
             state.battle = None
             pending["battle"] = f"a battle just ended: {line}"
