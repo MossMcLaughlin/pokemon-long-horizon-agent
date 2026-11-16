@@ -784,3 +784,16 @@ def test_routes_to_an_offscreen_goal_never_step_on_a_door():
     assert sm.path((16, 17)) == ["up"]  # the door itself is still a goal
     cells[(17, 18)], cells[(17, 19)] = "D", "."
     assert sm.path((18, 18), avoid_doors=True) == ["down", "right", "right", "up"]
+
+
+def test_a_fainted_party_is_one_story_line():
+    """RUN008: "the whole party fainted" was written at #177, #178 and #179, each one counted as progress."""
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.rom_profile import Nav, PartyMon
+    from pokemon_agent.state import note_changes
+    st = AgentState()
+    out = (PartyMon("SQUIRTLE", 5, 0, 19, "FNT", ()),)
+    for n in (177, 178, 179):
+        note_changes(st, Observation((0, 0), 0, "dialogue", Nav("current", 40, 4, 6, "up", "trainer"), None,
+                                     party=out), n, 1, 1, {})
+    assert st.story == ["#177 the whole party fainted"] and st.progress == 1
