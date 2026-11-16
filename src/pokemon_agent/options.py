@@ -271,8 +271,12 @@ def resolve(reply: str, options: list[Option], obs: Observation,
                 return Option("step", d), ""  # going there means stepping through it
             return None, (f"You are already standing on x {go[0]}, y {go[1]}. If an exit is there, step through it "
                           "toward the edge (a step action), or pick another target.")
-        if memory is not None and any(go in cells for cells in memory.map(obs.nav.map_id).ways_off().values()):
-            return Option("go", target=go), ""  # a remembered cell just past the map's edge: walking there leaves it
+        if memory is not None and not memory.map(obs.nav.map_id).inside(go):  # past this map's edge
+            ways = memory.map(obs.nav.map_id).ways_off()
+            side = "up" if go[1] < 0 else "left" if go[0] < 0 else "down" if go[1] > memory.map(
+                obs.nav.map_id).limits.get("down", go[1]) else "right"
+            if ways.get(side):  # walk off the map that way, through the remembered way out nearest the target
+                return Option("go", target=min(ways[side], key=lambda c: abs(c[0] - go[0]) + abs(c[1] - go[1]))), ""
         if abs(go[0] - here[0]) + abs(go[1] - here[1]) > GO_MAX_DISTANCE and (
                 memory is None or memory.seen_path(obs.nav.map_id, here, go,
                                                    obs.screen_map.cells if obs.screen_map else None) is None):

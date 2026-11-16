@@ -323,3 +323,7 @@ Why: the shelved M07 test (`runs/20261116-004058`, 150 calls, DeepSeek V4 Flash)
 ## D-065 2026-11-16 The naming keyboard can be finished; the planner helps on a screen the picker is stuck on
 What: on the naming keyboard the options are "press start (finish naming: keeps the letters typed, or the usual name if none)", A (type the letter under the cursor), B (delete a letter) and the four directions (it had fallen through to press a/b/up/down/wait, without START or left/right; R17). After 12 decisions on the same naming, menu, choice or unreadable screen, the planner is asked "you have been on the same <mode> screen for N decisions: say how to finish it" (it was only ever asked in the overworld).
 Why: RUN004 (DeepSeek V4 Flash) said YES to "give a nickname to SQUIRTLE?" and spent 190 of its 300 decisions on the keyboard, with no planner call to get it out.
+
+## D-066 2026-11-16 GO past a known edge leaves the map that way; the bare GO template takes the plan's GO
+What: a GO target past an edge of the current map (above or left of 0, or past a learned bottom or right edge) goes to the remembered way off the map on that side nearest the target, instead of "too far". An answer naming the "GO x y" template without a cell uses the planner's current move when that is a GO.
+Why: RUN003 (Haiku 5.5): 4 invalid replies were GO 11 36, 20 34 and 23 35 past Viridian's bottom edge (y 35), and 4 were the bare template "ANSWER: 1".

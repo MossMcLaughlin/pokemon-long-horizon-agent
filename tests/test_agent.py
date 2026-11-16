@@ -676,3 +676,25 @@ def test_talk_to_a_remembered_sign_off_screen_walks_next_to_it():
     for answer in ("ANSWER: TALK 13 13", "ANSWER: GO 13 13"):
         opt, why = resolve(answer, opts, obs, mem)
         assert opt.kind == "go" and abs(opt.target[0] - 13) + abs(opt.target[1] - 13) == 1 and "off screen" in opt.note
+
+
+def test_go_past_a_known_edge_leaves_the_map_that_way():
+    """RUN003: GO 11 36 / 20 34 / 23 35 past Viridian's bottom edge (y 35) were refused as too far."""
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import Option, resolve
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+    mem = SpatialMemory()
+    city = mem.map(1)
+    city.seen.update({(x, y): "." if x in (20, 21) or y < 34 else "#" for x in range(10, 30) for y in range(20, 37)})
+    city.visited.update({(21, 30), (21, 35)})
+    city.set_limit("down", 35)
+    cells = {(x, y): city.seen.get((x, y), "#") for x in range(17, 27) for y in range(26, 35)}
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 1, 21, 30, "down", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(21, 30, cells))
+    opts = legal_options(obs, mem)
+    for target in ("ANSWER: GO 11 38", "ANSWER: GO 23 36"):
+        opt, _ = resolve(target, opts, obs, mem)
+        assert opt.kind == "go" and opt.target[1] == 36 and opt.target[0] in (20, 21)

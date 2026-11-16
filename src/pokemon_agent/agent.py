@@ -49,6 +49,9 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
         count_usage(log, "choose", usage)
         log.event("model_call", reply=reply[:300], sections=sizes(parts), **usage.__dict__)
         option, why = resolve(reply, options, obs, state.memory)
+        now = (state.plan_parts or {}).get("now") or {}
+        if option is None and why.startswith("Give the cell") and now.get("answer", "").startswith("ANSWER: GO"):
+            option, why = resolve(now["answer"], options, obs, state.memory)  # "GO x y" without a cell: the plan's GO
         for ob in observers:
             ob.chose(step, reply, option.label if option is not None else None, usage)
         if option is not None:
