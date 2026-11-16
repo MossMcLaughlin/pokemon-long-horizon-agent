@@ -73,6 +73,9 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
                 elif smap is not None and smap.furthest(d) is not None and smap.open_edge(d, memory.map(obs.nav.map_id).seen):  # more to see that way
                     leaves = " (open past this map's edge: leads to the next area)" if smap.off_map(d) else ""
                     opts.append(Option("explore", d, note=_reach_note(visited, d) + leaves))
+                elif smap is not None and (edge := memory.map(obs.nav.map_id).unseen_edge(here, d, smap.cells)):
+                    if all(o.target != edge for o in opts):  # nothing new on screen that way: the nearest unseen ground
+                        opts.append(Option("go", target=edge, note=f"(off screen: from there you see unseen ground {d})"))
             reach = memory.reachable(obs.nav.map_id, here)
             for (x, y, d), (to_map, _, _) in sorted(memory.map(obs.nav.map_id).warps.items()):
                 if (x, y) in reach:

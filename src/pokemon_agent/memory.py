@@ -42,6 +42,23 @@ class MapMemory:
             if self.edges.get(back) == cell:
                 yield d, (x + dx, y + dy)
 
+    def unseen_edge(self, start: Cell, direction: str, live: dict | None = None) -> Cell | None:
+        """Nearest remembered walkable cell on this map, reachable from `start` over remembered ground, whose
+        neighbour `direction` was never seen: where to walk to see more that way. `live` (the screen) overrides."""
+        cells = dict(self.seen) | (live or {})
+        dx, dy = DELTAS[direction]
+        dist, queue = {start}, deque([start])
+        while queue:
+            cell = queue.popleft()
+            if cell != start and (cell[0] + dx, cell[1] + dy) not in cells:
+                return cell
+            for ddx, ddy in DELTAS.values():
+                n = (cell[0] + ddx, cell[1] + ddy)
+                if n not in dist and cells.get(n) == "." and min(n) >= 0:  # below 0 is the next area
+                    dist.add(n)
+                    queue.append(n)
+        return None
+
     def fully_seen(self) -> bool:
         """Every remembered walkable cell has all its neighbours seen: nothing on this map is left to look at."""
         return bool(self.seen) and all((c[0] + dx, c[1] + dy) in self.seen

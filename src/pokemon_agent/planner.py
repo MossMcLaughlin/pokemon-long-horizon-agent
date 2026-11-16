@@ -45,6 +45,8 @@ def system_prompt(goal: str) -> str:
             "conversation, sign or battle text you read>\" for lasting game knowledge (who someone is, how "
             "something works, a battle lesson); a note without a matching quote is kept only as a guess. "
             "FORGET: <note number> drops one of your game notes that turned out wrong. "
+            "If what you are looking for is not where you expected, go where you have not been yet (ground never seen, "
+            "exits never used, ways out of town) instead of revisiting places that are fully seen. "
             "Trust the Screen grid and the code-written facts over guesses. Stay under 200 words.")
 
 
@@ -142,8 +144,11 @@ def apply_notes(state, parts: dict, n: int, map_id) -> None:
             state.knowledge.append({"text": text, "at": n, "map": map_id, "quote": quote,
                                     "checked": supported(state, quote)})
     del state.knowledge[:-NOTES_MAX]
+    expected = (state.plan_parts or {}).get("expect", "")
+    if parts["check"].lower().startswith("no") and not parts["ruled_out"] and expected:  # the planner often omits it
+        parts["ruled_out"] = [f'expected "{" ".join(expected.split()[:16])}": it did not happen']
     for text in parts["ruled_out"]:
-        text = " ".join(text.split()[:12])
+        text = " ".join(text.split()[:24])
         if text and all(text.lower() != r["text"].lower() for r in state.ruled_out):
             state.ruled_out.append({"text": text, "at": n})
     del state.ruled_out[:-RULED_OUT_MAX]

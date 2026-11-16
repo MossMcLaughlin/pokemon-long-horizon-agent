@@ -481,3 +481,36 @@ def test_old_checkpoint_state_loads_with_empty_new_fields():
         d.pop(k)
     st = AgentState.from_dict(d)
     assert st.knowledge == [] and st.plan_parts == {} and st.story == [] and st.talked == {}
+
+
+def test_unseen_ground_off_screen_is_offered_when_the_screen_shows_nothing_new():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import Option, legal_options
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+
+    # a corridor along y 2: the screen shows x -2..7, memory remembers it up to x 15; x 16 was never seen
+    cells = {(x, y): "." if y == 2 and x >= 0 else "#" for x in range(-2, 8) for y in range(-2, 7)}
+    mem = SpatialMemory()
+    mem.map(0).seen.update({(x, y): "." if y == 2 else "#" for x in range(8, 16) for y in (1, 2, 3)})
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 0, 2, 2, "up", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(2, 2, cells))
+    opts = legal_options(obs, mem)
+    assert not [o for o in opts if o.kind == "explore"]  # the screen's edges show nothing new
+    far = [o for o in opts if o.kind == "go" and o.target]
+    assert [o.target for o in far] == [(15, 2)] and "unseen ground right" in far[0].label
+    mem.map(0).seen[(16, 2)] = "#"  # now everything is known: nothing to offer
+    assert not [o for o in legal_options(obs, mem) if o.kind == "go" and o.target]
+
+
+def test_a_failed_expectation_is_ruled_out_when_the_planner_does_not_say_so():
+    from pokemon_agent import planner
+    st = AgentState()
+    st.plan_parts = {"expect": "Oak appears in the lab when the middle ball is talked to"}
+    planner.apply_notes(st, planner.parse("CHECK: no: Oak is not in the lab\nNEXT: EXPLORE up"), 12, 40)
+    assert st.ruled_out == [{"text": 'expected "Oak appears in the lab when the middle ball is talked to": '
+                                     "it did not happen", "at": 12}]
+    planner.apply_notes(st, planner.parse("CHECK: yes: it worked"), 13, 40)
+    assert len(st.ruled_out) == 1

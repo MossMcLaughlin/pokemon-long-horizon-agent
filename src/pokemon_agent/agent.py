@@ -81,7 +81,7 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
     log.count("model_calls")
     log.count("plan_calls")
     log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
-    log.event("model_call", reply=reply[:800], trigger=reason, sections=sizes(parts), **usage.__dict__)
+    log.event("model_call", reply=reply[:2000], trigger=reason, sections=sizes(parts), **usage.__dict__)
     if reply.strip():
         state.plan, state.plan_at, state.plan_mark = planner.clean(reply), n, planner.progress_mark(state)
         parts = planner.parse(reply)
