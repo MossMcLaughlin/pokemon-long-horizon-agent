@@ -55,10 +55,10 @@ class ScreenMap:
         here_d = abs(self.x - goal[0]) + abs(self.y - goal[1])
         best = None
         for c in self.cells:
-            if self.walkable(c) and c != (self.x, self.y):
+            if self.cells[c] == "." and c != (self.x, self.y):  # never a door: it would leave the map
                 d = abs(c[0] - goal[0]) + abs(c[1] - goal[1])
                 if d < here_d and (best is None or d < best[0]):
-                    route = self.path(c)
+                    route = self.path(c, avoid_doors=True)
                     if route:
                         best = (d, route)
         return best[1] if best else None

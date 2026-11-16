@@ -1,7 +1,7 @@
 # Status
 
 **Current milestone:** M07–M09 (owner asked 2026-11-15 to implement M07 → M09 with ≤ 300 requests of live testing)
-**Next task:** M09 Brock (RUN007 reached Pewter City and its gym, D-072) and M08 live (shop, catch); M07 gate passed 2026-11-16
+**Next task:** M09 Brock (RUN007 session 2 stood one step below Brock and left; D-073 marks people never talked to; resume `checkpoints/20261116-145242-end`) and M08 live (shop, catch); M07 gate passed 2026-11-16
 **Last updated:** 2026-11-16 (D-048–D-068; owner brief in docs/OWNER_BRIEF.md; RUN001–RUN006 in docs/BENCHMARK.md)
 
 ## Done
@@ -47,6 +47,7 @@ Code done without live testing (2026-11-15): bag/money, battle records, claim ev
 1. **Goals + journey + planner moves**: `runs/20261115-223426` (new game: starter #64, rival won) and `runs/20261115-225724` (resume: Pallet → Route 1 → Viridian, picker followed the planner's move 15/21 in the overworld; fixes in D-061). **Next: resume `checkpoints/20261115-225724-end`** (Viridian City, CHARMANDER, POTION) for the M07 gate below; check the border ping-pong is gone (R16 covers it offline) and that achieved goals get marked done.
 2. **M07 gate: PASSED 2026-11-16** (`runs/20261116-004058`): OAK's PARCEL #360, delivered #442, POKéDEX #460, all confirmed by code checks. Its end checkpoint `checkpoints/20261116-004058-end` (Route 22 / Viridian, Pokédex, the Mart now sells) is the start for M08.
 3. **M08 live**: buy POKé BALLs at a Mart (check the amount box options on the real screen, D-058), catch a wild Pokémon (check the ball count drops; it did not in the fixture, D-049), heal at a Center, use a Potion from the menu.
+3. **RUN007 session 2 (2026-11-16)**, `runs/20261116-145242`, 200 calls, $0.16, with video: the gym is named (D-072 confirmed live), but the agent walked up to Brock and left (stale "no gym" note; D-073 adds "(not talked to yet)" on screen and keeps go-to routes off doors). **Next: resume `checkpoints/20261116-145242-end`** (Pewter City street, CHARMANDER L14) with `--record`.
 3a. **RUN007 (2026-11-16)** reached Pewter City from a new game in 1000 calls ($0.61), delivering the parcel on the way: D-067–D-071 confirmed live (2 of 195 plans cut off). **Next: resume `checkpoints/20261116-120635-end`** (Pewter City, CHARMANDER L13) and check that the gym is now named and Brock is found (D-072).
 3b. **Check D-067/D-068 live first** (RUN006 analysis): planner replies should no longer be cut off (`plan_cut_off` counter near 0, NEXT present), and the parcel delivery should work from `checkpoints/20261116-085942-end` (Viridian, parcel in bag; Route 1's south edge is learned again once crossed). The cheapest check is a ~100-call resume with Haiku 5.5.
 4. **M09**: Route 2, Viridian Forest (large map: trail and unseen-ground options), Pewter City, Brock. Watch battle records (type lessons in LEARNED notes), switching, healing before the gym.

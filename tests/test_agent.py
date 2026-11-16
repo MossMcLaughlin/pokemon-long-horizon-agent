@@ -753,3 +753,33 @@ def test_battle_pages_are_not_what_was_heard_on_a_map():
         st.talk = pages
         end_talk(st, 5, 12)
     assert st.heard_on[12] == ["ROUTE 1 / PALLET TOWN -"]
+
+
+def test_people_on_screen_say_whether_they_were_talked_to():
+    """RUN007 session 2 (20261116-145242, #2028): in the gym, the picker stood one step below the leader, listed only
+    as "boy with glasses", and left: nothing said this was someone it had never spoken to."""
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.prompt import describe
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen_map import ScreenMap
+
+    st = AgentState()
+    st.talked[54] = ["man in cap"]
+    smap = ScreenMap(4, 2, {(x, y): "." for x in range(-1, 10) for y in range(-2, 7)}, {(4, 1): "boy with glasses, facing down", (7, 4): "man in cap, facing left"})
+    text = describe(Observation((0, 0), 0, "overworld", Nav("current", 54, 4, 2, "up", "none"), None, smap), st)
+    assert ("People and objects on screen: (4,1) boy with glasses, facing down (not talked to yet); "
+            "(7,4) man in cap, facing left (talked to here before)") in text
+
+
+def test_routes_to_an_offscreen_goal_never_step_on_a_door():
+    """RUN007 session 2: "go to x 19, y 5" from (16,18) walked into the gym door at (16,17) five times, the door
+    being the visible cell nearest the goal."""
+    from pokemon_agent.screen_map import ScreenMap
+
+    cells = {(x, y): "." for x in range(10, 20) for y in (18, 19)} | {(x, 17): "#" for x in range(10, 20)}
+    cells[(16, 17)] = "D"
+    sm = ScreenMap(16, 18, cells)
+    assert sm.toward((19, 5)) == ["right", "right", "right"]  # (19,18): nearest without leaving the map
+    assert sm.path((16, 17)) == ["up"]  # the door itself is still a goal
+    cells[(17, 18)], cells[(17, 19)] = "D", "."
+    assert sm.path((18, 18), avoid_doors=True) == ["down", "right", "right", "up"]

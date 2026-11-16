@@ -337,8 +337,11 @@ def _screen(obs, state, withheld) -> str:
         parts.append("Signs on screen: " + "; ".join(
             f'({x},{y}) says "{read[(x, y)]}"' if (x, y) in read else f"({x},{y}) not read yet" for x, y in signs))
     if smap.looks:
+        talked = state.talked.get(n.map_id, []) if state else None
         parts.append("People and objects on screen: " + "; ".join(
-            f"({x},{y}) {look}" for (x, y), look in sorted(smap.looks.items())))
+            f"({x},{y}) {look}" + ("" if talked is None else " (talked to here before)"
+                                   if look.split(",")[0] in talked else " (not talked to yet)")
+            for (x, y), look in sorted(smap.looks.items())))
     here = {look.split(",")[0] for look in smap.looks.values()}
     if state and (gone := _seen_list(state, n.map_id, skip=here)):
         parts.append("Seen on this map before but not on screen now (walk toward where they were to look): "

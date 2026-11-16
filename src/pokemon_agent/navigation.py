@@ -184,7 +184,7 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
         smap = obs.screen_map
         route = None
         if smap is not None:
-            route = ((smap.path(goal) if goal in smap.cells
+            route = ((smap.path(goal, avoid_doors=True) if goal in smap.cells
                       else memory.seen_path(obs.nav.map_id, here, goal, smap.cells)) or smap.toward(goal))
         if route:  # visible (A11) or remembered walkable cells give a route: take its first step, then look again
             res = _move(runner, memory, route[0], out)
