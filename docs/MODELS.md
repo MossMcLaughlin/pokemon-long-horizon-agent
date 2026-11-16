@@ -86,5 +86,15 @@ One new-game run per variant, same start, `--max-actions 100 --max-calls 48 --re
 | D | particle-ai/particle-1:free | yes | `--set roles.choose.model=particle-ai/particle-1:free` |
 
 A vs B answers "how much does the picker rely on the screenshot". Compare per run (by reading the transcript, no extra calls): did it leave the house; entries into the rival's house (map 39) after hearing "RED is out at Grandpa's lab"; signs read; reached the north edge / Oak's cutscene (map 12 or the lab, map 40); steps and frames; invalid replies; share of calls answered by fallbacks.
-Results: A `runs/20261115-192856`: left the house, 0 rival's-house entries, 4 signs read, Oak's cutscene at #24, starter at #71; 3 of 30 picker calls answered by super-vl after HTTP 429; the picker once called the bedroom "the lab interior" (the planner had it right). B–D run after D-045 (fewer planner calls), see the note there.
+Results (2026-11-15, all new games, 48 calls, planner nemotron-3-ultra; B–D and A2 after D-045):
+
+| Run | dir | picker answered by | starter (decision) | first in lab | map 39 visits | invalid replies | plan calls (after a conversation) |
+|---|---|---|---|---|---|---|---|
+| A | `20261115-192856` | ling-flash 27, super-vl 3 (429) | CHARMANDER #71 (wanted Squirtle) | #38 | 0 | 0 | 18 (13) |
+| A2 | `20261115-201315` | ling-flash 28, super-vl 3 (429) | SQUIRTLE #76 | #31 | 0 | 0 | 17 (12) |
+| B no image | `20261115-194858` | ling-flash 32 | SQUIRTLE #80 | #41 | 0 | 0 | 16 (12) |
+| C | `20261115-195440` | super-vl 31 | BULBASAUR #76 | #40 | 0 | 0 | 17 (13) |
+| D | `20261115-200038` | particle-1 23, super-vl 12 (429) | none (54 actions) | #26, before Oak, left again | 2 | 4 (GO off the map or to unseen cells) | 13 (7) |
+
+Findings: on this stretch ling-flash, with or without the screenshot, and super-vl do equally well; the screenshot adds nothing measurable for ling-flash (B ≈ A). particle-1 is slow (often 12–17 s), rate-limited and guesses buildings ("the lab is likely the large building to the south"). Keep ling-flash with the screenshot; `vision=false` is a valid cheaper option. The planner, not the picker, is now the main cost (16–18 of 48 calls) and the main source of wrong beliefs: its LEARNED notes included "Middle Poké Ball (7,3) contains Bulbasaur…" (C, written 3×) and "Interacting with the Poké Balls … does not select the starter" (A2), both wrong.
 Then, if the planner is the weak link: E = `--set roles.plan.model=particle-ai/particle-1:free`.
