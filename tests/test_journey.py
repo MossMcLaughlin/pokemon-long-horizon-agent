@@ -36,3 +36,16 @@ def test_the_trail_shows_walking_in_and_out_of_the_same_houses():
     assert text.startswith("Where you have been (map entries, oldest first):\n#34 map 0 (PALLET TOWN) -> #35 map 37")
     assert "Entered most often: map 37 x3, map 0 x3" in text
     assert AgentState.from_dict(st.to_dict()).visits == st.visits
+
+
+def test_a_sign_names_the_building_whose_door_is_nearest_to_it():
+    """RUN007 (20261116-120635): Pewter's gym sign stands 5 cells from the gym door, so with a 3-cell reach the gym
+    was "a small room with a man in cap and no gym"; the agent beat the gym trainer and never walked up to BROCK."""
+    st = AgentState()
+    st.places = {2: "PEWTER CITY (outdoors)", 54: "PEWTER CITY (indoors: a building)",
+                 56: "PEWTER CITY (indoors: a building)"}
+    st.memory.map(2).warps[(16, 18, "up")] = (54, 4, 13)  # gym door (16,17)
+    st.memory.map(2).warps[(23, 18, "up")] = (56, 3, 7)  # Mart door (23,17)
+    st.sign_texts[2] = {"11,17": "PEWTER CITY / POKéMON GYM / LEADER: BROCK", "24,17": "All your item / POKéMON MART"}
+    assert journey.door_sign(st, 54) == "PEWTER CITY / POKéMON GYM / LEADER: BROCK"
+    assert journey.door_sign(st, 56) == "All your item / POKéMON MART"  # the Mart sign is nearer the Mart door

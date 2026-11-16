@@ -39,3 +39,9 @@ def test_a_battle_with_no_result_text_and_no_hp_left_was_lost():
     rec = _record("trainer", ["RED wants / to fight!", "RED sent / out SQUIRTLE!", "CHARMANDER / fainted!"])
     assert battles.outcome(rec, fainted) == "lost (whole party fainted)"
     assert battles.outcome(rec, MON) == "ended (no result text seen)"
+
+
+def test_a_trainer_name_with_a_gender_sign_is_read():
+    """RUN007: "JR.TRAINER♂ wants to fight!" was recorded as "trainer battle vs DIGLETT, SANDSHREW"."""
+    from pokemon_agent.battles import TRAINER
+    assert TRAINER.search("JR.TRAINER♂ wants to fight!").group(1) == "JR.TRAINER♂"

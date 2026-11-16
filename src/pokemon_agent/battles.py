@@ -19,7 +19,7 @@ OUTCOMES = (("was caught", "caught it"), ("blacked out", "lost (whole party fain
 EFFECTS = ("super effective", "not very effective", "doesn't affect", "critical hit", "missed", "can't escape",
            "broke free", "appeared to be caught", "so close")
 ENEMY = re.compile(r"(?:Wild|sent out|Enemy)\s+([A-Z][A-Z0-9'.é♂♀ -]*?[A-Z0-9'.é♂♀])\s*(?:appeared|!|fainted)")
-TRAINER = re.compile(r"([A-Z][A-Za-z0-9.' é]*?)\s+wants\s+to\s+fight")
+TRAINER = re.compile(r"([A-Z][A-Za-z0-9.' é♂♀]*?)\s+wants\s+to\s+fight")
 
 
 def start(kind: str, n: int) -> dict:

@@ -39,19 +39,26 @@ def home(state) -> set[int]:
     return seen
 
 
+SIGN_REACH = 6  # cells from a door to the sign that names it (Pewter's gym sign is 5 cells from the gym door)
+
+
 def door_sign(state, mid: int) -> str:
-    """The text of a sign read beside the outdoor door that leads into `mid` (signs usually name the building)."""
+    """The text of a sign read near the outdoor door that leads into `mid` (signs usually name the building): the
+    nearest sign within SIGN_REACH whose own nearest door is this one, so a sign names one building only."""
     for outer, m in list(state.memory.maps.items()):
         signs = state.sign_texts.get(outer, {})
-        for (x, y, d), (to, _, _) in m.warps.items():
-            if to != mid or not signs:
-                continue
-            door = (x + DELTAS[d][0], y + DELTAS[d][1])
-            near = [(abs(int(k.split(",")[0]) - door[0]) + abs(int(k.split(",")[1]) - door[1]), t)
-                    for k, t in signs.items()]
-            near = [t for dist, t in sorted(near) if dist <= 3]
-            if near:
-                return near[0].split(" / ")[0]
+        doors = {(x + DELTAS[d][0], y + DELTAS[d][1]): to for (x, y, d), (to, _, _) in m.warps.items()}
+        if mid not in doors.values() or not signs:
+            continue
+        dist = lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])  # noqa: E731
+        near = []
+        for k, text in signs.items():
+            cell = tuple(int(v) for v in k.split(","))
+            door = min(doors, key=lambda c: dist(c, cell))
+            if doors[door] == mid and dist(door, cell) <= SIGN_REACH:
+                near.append((dist(door, cell), text))
+        if near:
+            return min(near)[1]  # every page kept (state.SIGN_CHARS): "PEWTER CITY / POKéMON GYM / LEADER: BROCK"
     return ""
 
 
