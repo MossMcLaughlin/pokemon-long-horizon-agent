@@ -115,11 +115,7 @@ class Models:
         self.env = dict(os.environ) | (env or {})
         self.transport = transport or UrllibTransport()
         self.clock, self.sleep = clock, sleep
-        budget = config.get("budget", {})
-        self.max_spend = float(budget.get("max_spend_usd", 0))
-        self.max_calls = int(budget.get("max_calls_per_run", 0))
-        rpm = float(budget.get("requests_per_minute", 0))
-        self.min_interval = 60.0 / rpm if rpm > 0 else 0.0
+        self._read_budget()
         self.calls = 0
         self.spent_usd = 0.0
         self.cost_unknown = False
@@ -187,6 +183,13 @@ class Models:
                 errors.append(str(e))
         raise ModelError(" | ".join(errors))
 
+    def _read_budget(self) -> None:
+        budget = self.config.get("budget", {})
+        self.max_spend = float(budget.get("max_spend_usd", 0))
+        self.max_calls = int(budget.get("max_calls_per_run", 0))
+        rpm = float(budget.get("requests_per_minute", 0))
+        self.min_interval = 60.0 / rpm if rpm > 0 else 0.0
+
     def override(self, setting: str) -> None:
         """Apply one `dotted.key=value` setting (value as a TOML literal, else a string), e.g. for comparison runs:
         `roles.choose.model=particle-ai/particle-1:free`, `roles.choose.vision=false`, `roles.choose.fallback=[]`."""
@@ -202,6 +205,7 @@ class Models:
         for part in path:
             node = node.setdefault(part, {})
         node[last] = value
+        self._read_budget()  # budget.max_spend_usd=0.5 must change the cap, not only the config
 
     def _headers(self, provider: dict) -> dict:
         headers = {"Content-Type": "application/json"}

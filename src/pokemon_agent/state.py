@@ -43,6 +43,7 @@ class AgentState:
     places: dict = field(default_factory=dict)  # map id -> Town Map location text (A13)
     plan_mark: dict = field(default_factory=dict)  # planner.progress_mark when the current plan was made
     people_seen: dict = field(default_factory=dict)  # map id -> appearances of people/objects ever seen there
+    last_seen: dict = field(default_factory=dict)  # map id -> {appearance: [x, y, decision]} when last on screen
     sign_texts: dict = field(default_factory=dict)  # map id -> {"x,y": first words the sign showed}
     reading: list | None = None  # [map id, x, y] of the sign whose text is being read now
     plan_failed_at: int = 0  # decision of the last failed planner call (planner.RETRY_AFTER)
@@ -79,6 +80,7 @@ class AgentState:
                 "heard": dict(self.heard), "heard_on": {str(k): list(v) for k, v in self.heard_on.items()},
                 "places": {str(k): v for k, v in self.places.items()}, "plan_mark": copy.deepcopy(self.plan_mark),
                 "people_seen": {str(k): list(v) for k, v in self.people_seen.items()},
+                "last_seen": {str(k): copy.deepcopy(v) for k, v in self.last_seen.items()},
                 "sign_texts": {str(k): dict(v) for k, v in self.sign_texts.items()}, "reading": self.reading,
                 "plan_failed_at": self.plan_failed_at, "entered_at": {str(k): v for k, v in self.entered_at.items()},
                 "plan_parts": copy.deepcopy(self.plan_parts), "move_at": self.move_at,
@@ -104,6 +106,7 @@ class AgentState:
                    heard_on={int(k): v for k, v in d.get("heard_on", {}).items()},
                    places={int(k): v for k, v in d.get("places", {}).items()}, plan_mark=d.get("plan_mark", {}),
                    people_seen={int(k): v for k, v in d.get("people_seen", {}).items()},
+                   last_seen={int(k): v for k, v in d.get("last_seen", {}).items()},
                    sign_texts={int(k): v for k, v in d.get("sign_texts", {}).items()}, reading=d.get("reading"),
                    plan_failed_at=d.get("plan_failed_at", 0),
                    entered_at={int(k): v for k, v in d.get("entered_at", {}).items()},
@@ -126,15 +129,19 @@ PEOPLE_PER_MAP = 6
 SIGN_CHARS = 60
 
 
-def note_screen(state: AgentState, obs: Observation) -> None:
-    """Remember who and what was seen on this map (appearance only; people move, so no positions)."""
+def note_screen(state: AgentState, obs: Observation, n: int = 0) -> None:
+    """Remember who and what was seen on this map, and where and when each was last on screen (people move, so a
+    position is only where it was then: a player remembers where Oak stood the last time)."""
     if obs.screen_map is None or obs.nav.status != "current":
         return
     seen = state.people_seen.setdefault(obs.nav.map_id, [])
-    for look in obs.screen_map.looks.values():
+    where = state.last_seen.setdefault(obs.nav.map_id, {})
+    for (x, y), look in obs.screen_map.looks.items():
         what = look.split(",")[0]
         if what not in seen and len(seen) < PEOPLE_PER_MAP:
             seen.append(what)
+        if what in seen:
+            where[what] = [x, y, n]
 
 
 def end_talk(state: AgentState, n: int, map_id) -> bool:

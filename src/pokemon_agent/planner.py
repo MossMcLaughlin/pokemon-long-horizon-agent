@@ -126,6 +126,12 @@ def moves(parts: dict) -> list[str]:
     return out
 
 
+def current_cmd(state) -> str:
+    """The plan's current move command, or "" when the plan has none left."""
+    queue = state.plan_parts.get("moves", [])
+    return queue[state.move_at] if state.move_at < len(queue) else ""
+
+
 def current_move(state, options: list, obs, memory) -> dict | None:
     """The plan's current move resolved against what can be done now: {"cmd", "step", "of", "key", "answer",
     "label"} when it is possible here, with "why" instead of key/answer/label when it is not. None when the plan

@@ -69,11 +69,25 @@ def _about(state: AgentState, map_id: int) -> str:
     if state.memory.map(map_id).fully_seen():
         facts.append("fully seen")
     if state.people_seen.get(map_id):
-        talked = state.talked.get(map_id, [])
-        facts.append("seen there: " + ", ".join(p + " (talked)" * (p in talked) for p in state.people_seen[map_id]))
+        facts.append("seen there: " + _seen_list(state, map_id))
     if state.heard_on.get(map_id):
         facts.append(f'heard there: "{state.heard_on[map_id][0]}"')
     return f" ({'; '.join(facts)})" if facts else ""
+
+
+def _seen_list(state: AgentState, mid: int, skip=()) -> str:
+    """People and objects remembered on a map: talked to or not, and where and when each was last on screen."""
+    talked, where = state.talked.get(mid, []), state.last_seen.get(mid, {})
+    out = []
+    for p in state.people_seen.get(mid, []):
+        if p in skip:
+            continue
+        tags = ["talked"] * (p in talked)
+        if p in where:
+            x, y, at = where[p]
+            tags.append(f"last seen at ({x},{y}), #{at}")
+        out.append(p + (f" ({'; '.join(tags)})" if tags else ""))
+    return ", ".join(out)
 
 
 def _sign_by(smap, door, read: dict) -> str:
@@ -118,9 +132,8 @@ def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) ->
     if unused := state.memory.unused_doors(mid):
         facts.append("doors seen but never entered: " + ", ".join(f"({x},{y})" for x, y in unused))
     if state.people_seen.get(mid):
-        talked = state.talked.get(mid, [])
-        facts.append("seen here: " + ", ".join(p + " (talked)" * (p in talked) for p in state.people_seen[mid])
-                     + (": nobody and nothing else is here" if m.fully_seen() else ""))
+        facts.append("seen here: " + _seen_list(state, mid)
+                     + (": nobody and nothing else is here (people may have moved since)" if m.fully_seen() else ""))
     if state.sign_texts.get(mid):
         facts.append("signs: " + "; ".join(f'({x},{y}) "{t}"' for (x, y), t in sorted(_signs(state, mid).items())))
     if said := state.heard_on.get(mid, []):
@@ -315,6 +328,10 @@ def _screen(obs, state, withheld) -> str:
     if smap.looks:
         parts.append("People and objects on screen: " + "; ".join(
             f"({x},{y}) {look}" for (x, y), look in sorted(smap.looks.items())))
+    here = {look.split(",")[0] for look in smap.looks.values()}
+    if state and (gone := _seen_list(state, n.map_id, skip=here)):
+        parts.append("Seen on this map before but not on screen now (walk toward where they were to look): "
+                     + gone)
     used = door_targets(state, n.map_id) if state else {}
     back = state.arrived[1] if state and state.arrived and state.arrived[0] == n.map_id else None
     doors = [f"({x},{y}) " + (f"leads to map {used[(x, y)]}" + (" (you came out of it)" if used[(x, y)] == back else "")

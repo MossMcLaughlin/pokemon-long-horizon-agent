@@ -314,7 +314,8 @@ def test_signs_read_and_people_seen_are_remembered_per_map():
     inside = ScreenMap(2, 2, {(2, 2): "."}, {(3, 3): "young woman, facing down", (4, 3): "red device on a table, facing up"})
     note_screen(st, Observation((0, 0), 0, "overworld", Nav("current", 39, 2, 2, "up", "none"), None, inside))
     st.memory.map(39).arrivals = 1
-    assert _about(st, 39) == " (seen there: young woman, red device on a table)"
+    assert _about(st, 39) == (" (seen there: young woman (last seen at (3,3), #0), "
+                              "red device on a table (last seen at (4,3), #0))")
 
     st.reading, st.talk = [0, 11, 5], ["RED's house"]  # the talk skill opened the sign at (11,5) on map 0
     end_talk(st, 5, 0)
@@ -698,3 +699,46 @@ def test_go_past_a_known_edge_leaves_the_map_that_way():
     for target in ("ANSWER: GO 11 38", "ANSWER: GO 23 36"):
         opt, _ = resolve(target, opts, obs, mem)
         assert opt.kind == "go" and opt.target[1] == 36 and opt.target[0] in (20, 21)
+
+
+def test_people_off_screen_are_shown_where_they_were_last_seen():
+    """RUN005 (20261116-084620): back in the lab with the parcel, the screen showed only the aides near the door
+    (Oak stands at the top of the room); the picker said "Professor Oak is not here" and left, five times."""
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.prompt import describe, maps_summary
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen_map import ScreenMap
+    from pokemon_agent.state import note_screen
+
+    st = AgentState()
+    top = ScreenMap(5, 4, {(5, 4): "."}, {(5, 2): "PROF.OAK (old man in lab coat), facing down"})
+    note_screen(st, Observation((0, 0), 0, "overworld", Nav("current", 40, 5, 4, "up", "none"), None, top), 120)
+    door = ScreenMap(5, 11, {(x, y): "." for x in range(1, 11) for y in range(7, 16)}, {(2, 10): "scientist, facing up"})
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 40, 5, 11, "up", "none"), None, door)
+    note_screen(st, obs, 454)
+    st.memory.map(40).arrivals = 2
+    text = describe(obs, st)
+    assert ("Seen on this map before but not on screen now (walk toward where they were to look): "
+            "PROF.OAK (old man in lab coat) (last seen at (5,2), #120)") in text
+    assert "scientist (last seen at (2,10), #454)" in maps_summary(st)
+    assert st.last_seen == AgentState.from_dict(st.to_dict()).last_seen
+
+
+def test_the_plans_move_is_never_withheld_as_a_repeat():
+    """RUN005: with the parcel in the bag, "take known exit ... (leads to map 40)" was withheld as picked twice
+    without getting anywhere new, while the planner's move was that exit."""
+    from collections import Counter
+
+    from pokemon_agent.agent import offered
+    from pokemon_agent.options import REPEAT_LIMIT, pick_key
+
+    lab, step = Option("warp", target=(12, 11, "up", 40)), Option("step", "left")
+    st = AgentState()
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 0, 12, 12, "up", "none"), None, None)
+    spot = ("overworld", 0, 12, 12)
+    picks = Counter({pick_key(spot, lab): REPEAT_LIMIT, pick_key(spot, step): REPEAT_LIMIT})
+    assert offered([lab, step], picks, spot, st, obs) == [lab, step]  # everything withheld: offer all
+    picks[pick_key(spot, step)] = 0
+    assert offered([lab, step], picks, spot, st, obs) == [step]
+    st.plan_parts, st.move_at = {"moves": ["EXIT 12 11"]}, 0
+    assert offered([lab, step], picks, spot, st, obs) == [lab, step]

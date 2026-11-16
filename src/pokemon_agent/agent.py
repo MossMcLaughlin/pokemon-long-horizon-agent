@@ -32,6 +32,13 @@ TRANSITION_AUTO_WAITS = 3  # a blank, fading or unreadable screen: wait this man
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
 
 
+def offered(options: list, picks, spot: tuple, state: AgentState, obs) -> list:
+    """Overworld options minus those already picked REPEAT_LIMIT times here without getting anywhere new. The plan's
+    current move stays offered (RUN005: entering the lab was withheld when the planner had sent it there)."""
+    planned, _ = planner.next_option(planner.current_cmd(state), options, obs, state.memory)
+    return [o for o in options if picks[pick_key(spot, o)] < REPEAT_LIMIT or o == planned] or options
+
+
 def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], state: AgentState,
            step: int = 0, observers=(), withheld: list[str] = (), image=None) -> tuple[Option | None, str]:
     """Ask the `choose` role; one retry on a malformed reply. Returns (option or None, last reply).
@@ -139,7 +146,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     for n in range(first, state.decisions + max_actions + 1):
         started = time.monotonic()
         obs = observe(runner)
-        note_screen(state, obs)
+        note_screen(state, obs, n)
         if obs.nav.status == "current":
             journey.note_visit(state, obs.nav.map_id, n)
         for mid in memory.maps:  # every map walked on, including those from a resumed checkpoint (A13)
@@ -154,6 +161,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         if state.evidence and state.evidence[-1] is not evidence_seen:  # code wrote new evidence (battle, bag, text)
             evidence_seen = state.evidence[-1]
             log.event("evidence", decision=n, text=evidence_seen["text"])
+            picks.clear()  # a new item or battle result can make an old door worth taking again
             verify_pending(runner, log, state, n, on_checkpoint)
         if obs.mode not in ("dialogue", "choice", "transition") and end_talk(state, n - 1, obs.nav.map_id):
             if state.last_talk["times"] == 1:  # a repeat says nothing new: no replan
@@ -163,7 +171,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         all_options = legal_options(obs, memory, state.start_map)
         options = all_options
         if obs.mode == "overworld":  # dialogue/menus legitimately repeat the same option in place
-            options = [o for o in all_options if picks[pick_key(spot, o)] < REPEAT_LIMIT] or all_options
+            options = offered(all_options, picks, spot, state, obs)
         withheld = [o.label for o in all_options if o not in options]
         if withheld:
             log.count("options_withheld", len(withheld))

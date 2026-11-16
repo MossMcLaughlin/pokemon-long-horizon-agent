@@ -170,6 +170,9 @@ def test_override_sets_config_values_for_one_run():
     assert (c["model"], c["vision"], c["fallback"]) == ("particle-ai/particle-1:free", False, [])
     with pytest.raises(ModelError):
         m.override("no-equals-sign")
+    m.override("budget.max_spend_usd=0.5")  # the cap itself, not only the config dict
+    m.override("budget.max_calls_per_run=1200")
+    assert (m.max_spend, m.max_calls) == (0.5, 1200)
 
 
 def test_paid_spend_cap_counts_every_reported_cost_and_stops_at_the_cap():
