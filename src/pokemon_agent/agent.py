@@ -11,7 +11,7 @@ rejects anything from a stale epoch.
 from __future__ import annotations
 
 
-from pokemon_agent import planner
+from pokemon_agent import goals, planner
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.milestones import note_milestone, verify_pending
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
@@ -87,6 +87,7 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
         state.plan, state.plan_at, state.plan_mark = planner.clean(reply), n, planner.progress_mark(state)
         parts = planner.parse(reply)
         planner.apply_notes(state, parts, n, obs.nav.map_id)
+        goals.apply(state, parts, n)
         nxt, why_not = planner.next_option(parts["next"], list(options), obs, state.memory)
         if nxt is not None:
             parts["next_key"] = [nxt.kind, nxt.arg, list(nxt.target)]
@@ -115,6 +116,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     party_seen = read_party_count(runner)
     verify_pending(runner, log, state, state.decisions + 1, on_checkpoint)  # e.g. resumed right after a claim
     model_errors = waits = 0
+    goals.ensure(state)  # the generic explore goal; one goal active
     pending: dict = {}  # planner triggers seen since the last plan (planner.reason_to_plan)
     evidence_seen = state.evidence[-1] if state.evidence else None
     first = state.decisions + 1

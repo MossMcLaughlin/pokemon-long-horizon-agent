@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pokemon_agent import goals
 from pokemon_agent.environment import Observation
 from pokemon_agent.memory import DELTAS
 from pokemon_agent.models import image_part
@@ -188,6 +189,14 @@ def _plan_steps(obs, state, withheld) -> str:
     return "\n".join(lines)
 
 
+def _goals(obs, state, withheld) -> str:
+    return goals.describe(state, full=True) if state else ""
+
+
+def _goals_short(obs, state, withheld) -> str:
+    return goals.describe(state, full=False) if state else ""
+
+
 def _notes(obs, state, withheld) -> str:
     """Planner view: every game note, numbered for FORGET; a note no recorded text supports is marked a guess."""
     if not (state and state.knowledge):
@@ -299,13 +308,12 @@ def _withheld(obs, state, withheld) -> str:
             + "; ".join(withheld)) if withheld else ""
 
 
-CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("bag", _bag), ("notes", _notes_checked),
-                   ("ruled_out", _ruled_out), ("arrival", _arrival), ("plan", _plan_steps), ("maps", _maps_nearby),
+CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("bag", _bag),
+                   ("goals", _goals_short), ("notes", _notes_checked), ("ruled_out", _ruled_out), ("arrival", _arrival), ("plan", _plan_steps), ("maps", _maps_nearby),
                    ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
                    ("screen_text", _screen_text), ("history", _history), ("withheld", _withheld))
 PLAN_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("bag", _bag), ("story", _story),
-                 ("notes", _notes), ("battles", _battles),
-                 ("ruled_out", _ruled_out), ("maps", _maps_all), ("arrival", _arrival), ("plan", _plan),
+                 ("goals", _goals), ("notes", _notes), ("battles", _battles), ("ruled_out", _ruled_out), ("maps", _maps_all), ("arrival", _arrival), ("plan", _plan),
                  ("events", _events), ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
                  ("screen_text", _screen_text), ("history", _history))
 

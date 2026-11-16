@@ -61,6 +61,8 @@ class AgentState:
     bag_seen: list | None = None  # [[item, qty], ...] at the last decision (to notice items gained or lost)
     evidence: list = field(default_factory=list)  # code-written facts a milestone claim can rest on: {"at", "text"}
     evidence_used: int = 0  # evidence[:evidence_used] already backs a confirmed milestone
+    goals: list = field(default_factory=list)  # the to-do list (goals.py): {"id", "text", "status", "since", ...}
+    progress: int = 0  # code-counted progress: story lines and evidence added so far (goals: worth retrying?)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -80,7 +82,8 @@ class AgentState:
                 "story": list(self.story), "talked": {str(k): list(v) for k, v in self.talked.items()},
                 "stall_mark": list(self.stall_mark), "stall_since": self.stall_since, "battle_seen": self.battle_seen,
                 "battle": copy.deepcopy(self.battle), "battles": list(self.battles), "bag_seen": self.bag_seen,
-                "evidence": copy.deepcopy(self.evidence), "evidence_used": self.evidence_used}
+                "evidence": copy.deepcopy(self.evidence), "evidence_used": self.evidence_used,
+                "goals": copy.deepcopy(self.goals), "progress": self.progress}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -103,7 +106,8 @@ class AgentState:
                    talked={int(k): v for k, v in d.get("talked", {}).items()}, stall_mark=d.get("stall_mark", []),
                    stall_since=d.get("stall_since", 0), battle_seen=d.get("battle_seen", "none"),
                    battle=d.get("battle"), battles=d.get("battles", []), bag_seen=d.get("bag_seen"),
-                   evidence=d.get("evidence", []), evidence_used=d.get("evidence_used", 0))
+                   evidence=d.get("evidence", []), evidence_used=d.get("evidence_used", 0),
+                   goals=d.get("goals", []), progress=d.get("progress", 0))
 
 
 def _tuples(v):
@@ -170,10 +174,12 @@ def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) ->
 STORY_MAX = 30  # code-written story lines kept (the planner sees the last prompt.STORY_SHOWN)
 
 
-def _story(state: AgentState, text: str) -> None:
+def add_story(state: AgentState, text: str) -> None:
+    """A code-written story line (each one counts as progress)."""
     if text not in state.story:
         state.story.append(text)
         del state.story[:-STORY_MAX]
+        state.progress += 1
 
 
 def note_changes(state: AgentState, obs: Observation, n: int, party: int | None, party_before: int | None,
@@ -189,7 +195,7 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
             state.battles = (state.battles + [line])[-battles.BATTLES_KEPT:]
             result = battles.outcome(record)
             if record["kind"] == "trainer" or not result.startswith(("won", "ran")):
-                _story(state, line)
+                add_story(state, line)
             routine = record["kind"] == "wild" and result == "won" and any(
                 "wild battle" in b and ": won;" in b for b in state.battles[:-1])  # only the first wild win counts
             if result.startswith(("won", "caught")) and not routine:
@@ -199,10 +205,10 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
         state.battle_seen = obs.nav.in_battle
         text = state.places.get(obs.nav.map_id, "")
         if text.endswith("(outdoors)") and not any(s.endswith(f"reached {text.split(' (')[0]}") for s in state.story):
-            _story(state, f"#{n} reached {text.split(' (')[0]}")
+            add_story(state, f"#{n} reached {text.split(' (')[0]}")
     if party is not None and party_before is not None and party != party_before:
         names = ", ".join(m.name for m in obs.party)
-        _story(state, f"#{n} party size {party_before} -> {party}" + (f" ({names})" if names else ""))
+        add_story(state, f"#{n} party size {party_before} -> {party}" + (f" ({names})" if names else ""))
         pending["party"] = f"your party changed: {party_before} -> {party} Pokémon"
     bag = [list(item) for item in obs.bag]
     if state.bag_seen is not None and obs.mode != "unknown":
@@ -213,7 +219,7 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
             add_evidence(state, n, f"bag no longer has {name}")
     state.bag_seen = bag
     if obs.party and all(m.hp == 0 for m in obs.party):
-        _story(state, f"#{n} the whole party fainted")
+        add_story(state, f"#{n} the whole party fainted")
     mark = [sum(len(m.visited) for m in state.memory.maps.values()), len(state.memory.maps), len(state.heard)]
     if mark != state.stall_mark:
         state.stall_mark, state.stall_since = mark, n
@@ -225,6 +231,7 @@ RECEIVED = re.compile(r"\b(received|obtained|got)\b.+!|\bBADGE\b", re.IGNORECASE
 
 def add_evidence(state: AgentState, n: int, text: str) -> None:
     state.evidence.append({"at": n, "text": text})
+    state.progress += 1
     drop = max(0, len(state.evidence) - EVIDENCE_KEPT)
     del state.evidence[:drop]
     state.evidence_used = max(0, state.evidence_used - drop)

@@ -10,7 +10,7 @@ from pokemon_agent.environment import Observation
 from pokemon_agent.rom_profile import read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
-from pokemon_agent.state import AgentState
+from pokemon_agent.state import AgentState, add_story
 
 LATE_VERIFY_WINDOW = 10  # decisions between a claim and the evidence for it (either order)
 
@@ -49,7 +49,7 @@ def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observat
     state.events.append(f"#{n} claimed milestone \"{text}\": {status}")
     log.count("milestones_confirmed" if status == "confirmed" else "milestones_pending")
     if status == "confirmed":
-        state.story.append(f"#{n} milestone: {text}")
+        add_story(state, f"#{n} milestone: {text}")
     if on_checkpoint is not None:
         try:
             rec = rec | {"checkpoint": str(on_checkpoint(f"m{len(state.milestones):02d}"))}
@@ -84,7 +84,7 @@ def verify_pending(runner: Runner, log: RunLog, state: AgentState, n: int, on_ch
            "claimed_at": claim["decision"], "evidence": claim["evidence"]}
     state.milestones.append(rec)
     state.events.append(f"#{n} milestone \"{claim['text']}\" confirmed (party grew)")
-    state.story.append(f"#{n} milestone: {claim['text']}")
+    add_story(state, f"#{n} milestone: {claim['text']}")
     log.count("milestones_confirmed")
     if on_checkpoint is not None:
         try:
