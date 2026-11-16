@@ -71,6 +71,7 @@ history; the picker sees the active goal and what is checked or blocked.
 
 ## Big decisions so far (newest first)
 
+- **D-053, D-055** The party screen and the bag over the START menu are menus (switching, using a Potion: R15).
 - **D-052, D-054** Goal system (owner's design): the agent's own to-do list in a required GOALS section (active /
   open / done / checked / blocked / dropped), with code-counted progress that tells when a checked or blocked goal is
   worth retrying. Code writes no goals.
@@ -98,13 +99,13 @@ history; the picker sees the active goal and what is checked or blocked.
 |---|---|
 | M00–M05 runner, observation, controller, agent loop, navigation, building-to-building test | done |
 | M06 broad goal, starter, milestone checkpoints | done (GATE-STARTER) |
-| M07 battles, NPCs, resource readers, first win, Oak's parcel | readers, battle records and evidence done; live parcel check: see STATUS |
-| M08 catch, heal, nested interruptions | catch (R13) and heal (R14) work through existing options; shop quantity chooser not yet tested |
-| M09 Brock | see STATUS |
+| M07 battles, NPCs, resource readers, first win, Oak's parcel | readers, battle records and evidence done; first wins seen live (rival, wild); parcel not yet reached live (see STATUS) |
+| M08 catch, heal, nested interruptions | catch (R13), heal (R14), Potion from the menu (R15), switching (party menu) work through existing options; shop quantity chooser not yet tested live |
+| M09 Brock | not attempted live (budget); code ready: battles, switching, items, healing, goals |
 
 ## How to check things yourself
 
-- Tests: `uv run pytest -q` (no ROM, ~1 s) and `uv run pytest -q -m rom` (ROM regression set R01–R14, ~1 min).
+- Tests: `uv run pytest -q` (no ROM, ~1 s) and `uv run pytest -q -m rom` (ROM regression set R01–R15, ~1 min).
 - A run: `uv run pokemon-agent run --max-actions 600 --max-calls 200 --record --verbose`; resume with
   `--resume checkpoints/<run>-<tag>`. Summary: `uv run python -m pokemon_agent.tools.summarize_run runs/<run>`.
 - Every run writes `runs/<id>/transcript.md` (each prompt and reply), `events.jsonl`, `milestones.jsonl` and a video.

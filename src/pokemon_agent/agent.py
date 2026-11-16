@@ -24,7 +24,7 @@ from pokemon_agent.runner import Runner
 from pokemon_agent.state import AgentState, end_talk, journal, note_changes, note_result, note_screen
 
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
-TRANSITION_AUTO_WAITS = 3  # a blank or fading screen: wait this many decisions in a row before asking the picker
+TRANSITION_AUTO_WAITS = 3  # a blank, fading or unreadable screen: wait this many decisions in a row before asking
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
 
 
@@ -153,8 +153,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                    if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
             if why and make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path, all_options):
                 pending.clear()  # on failure the reasons stay, for the retry
-            waits = waits + 1 if obs.mode == "transition" else 0
-            if obs.mode == "transition" and waits <= TRANSITION_AUTO_WAITS:  # nothing to decide yet: no call
+            waits = waits + 1 if obs.mode in ("transition", "unknown") else 0
+            if waits and waits <= TRANSITION_AUTO_WAITS:  # fading or still being drawn: nothing to decide yet, no call
                 option, reply = Option("wait"), ""
             else:
                 option, reply = (choose(models, log, obs, options, state, n, observers, withheld, image)

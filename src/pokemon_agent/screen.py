@@ -345,8 +345,8 @@ def classify_mode(screen: ScreenRead, frame: np.ndarray | None = None, in_battle
         return inner if inner in ("dialogue", "menu", "choice") else "battle"
     if any(b.is_keyboard for b in screen.boxes):
         return "naming"
-    if screen.issues and any(i.startswith("broken_box") for i in screen.issues):
-        return "unknown"
+    if screen.issues and any(i.startswith("broken_box") for i in screen.issues) and not screen.menus:
+        return "unknown"  # (a box partly covered by the menu on top, e.g. START menu under the bag, is fine)
     dialogue, menus = screen.dialogue, screen.menus
     # An empty non-dialogue box is still being drawn (e.g. YES/NO before its text); it
     # carries no information yet, so it does not change the mode.

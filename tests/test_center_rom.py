@@ -40,3 +40,29 @@ def test_r14_heal_at_a_pokemon_center():
             execute(r, pick or opts[0], o.ref[0], mem)  # otherwise advance / wait
         (mon,) = read_party(r)
         assert answered and mon.hp == mon.max_hp
+
+
+LOW_HP = ROOT / "fixtures" / "states" / "route22_low_hp.state"  # from checkpoints/20261115-211551-end: SQUIRTLE 2/27
+
+
+@pytest.mark.skipif(not LOW_HP.exists(), reason="state missing")
+def test_r15_use_a_potion_from_the_start_menu():
+    """R15 (M08): START -> ITEM -> POTION -> USE -> SQUIRTLE through the agent's options. The bag list partly covers
+    the START menu's border; that screen is still a menu (it was "unknown", and a live run pressed buttons blindly)."""
+    plan = ["press start", "select ITEM", "select POTION", "select USE", "select SQUIRTLE"]
+    mem = SpatialMemory()
+    with Runner.open(ROM) as r:
+        r.load_state(LOW_HP)
+        r.wait(60, epoch=r.epoch)
+        assert read_party(r)[0].hp == 2
+        for _ in range(30):
+            if not plan:
+                break
+            o = observe(r)
+            want = next((x for x in legal_options(o, mem) if x.label.startswith(plan[0])), None)
+            if want is not None and execute(r, want, o.ref[0], mem).termination == "completed":
+                plan.pop(0)
+            else:
+                r.wait(20, epoch=r.epoch)
+        r.wait(120, epoch=r.epoch)
+        assert not plan and read_party(r)[0].hp > 2

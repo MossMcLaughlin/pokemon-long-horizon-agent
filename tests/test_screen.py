@@ -192,3 +192,11 @@ def test_party_screen_is_a_menu_of_names_with_hp():
     tiles[1 * WIDTH] = CURSOR
     (menu,) = decode(bytes(tiles)).menus
     assert menu.options == ("CHARMANDER 21/21", "RATTATA 15/15") and menu.selected == 0
+
+
+def test_a_menu_over_a_partly_covered_box_is_still_a_menu():
+    from pokemon_agent.screen import Box, Line, ScreenRead, classify_mode
+    bag = Box(2, 4, 12, 19, "", (Line(4, " POTION", False), Line(5, "         × 1", False), Line(6, " CANCEL", False)),
+              cursor_row=4, inactive_cursor_row=None, prompt=False, inline_cursor=False, cursor_col=5)
+    assert classify_mode(ScreenRead((bag,), (), ("broken_box_at_0_10",))) == "menu"  # START menu under the bag
+    assert classify_mode(ScreenRead((), (), ("broken_box_at_0_10",))) == "unknown"

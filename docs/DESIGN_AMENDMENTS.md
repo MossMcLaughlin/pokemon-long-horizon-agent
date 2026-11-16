@@ -49,6 +49,7 @@ Regression set (each becomes a named test with a saved state fixture):
 | R12 | Agent/memory checkpoint restore resumes coherently | M06 |
 | R13 | Catch a wild Pokémon: ITEM lists the bag, a ball is thrown by menu selection, the battle record says "caught it" (balls put in the bag by a labelled test-fixture write) | M08 |
 | R14 | Heal at a Pokémon Center through the agent's own options (state from an agent run) | M08 |
+| R15 | Use a Potion from the START menu (START → ITEM → POTION → USE → the Pokémon) through the agent's options | M08 |
 
 ## A8 ROM access (C8)
 Values are read through `rom_profile.py`: one table of addresses (see `docs/ROM_PROFILE.md`), checked against the ROM's SHA-1 at startup. No use of PyBoy's game wrapper in gameplay code (it exposes mutating methods). If the ROM hash is unknown, readers return `unavailable`.
