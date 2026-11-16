@@ -224,6 +224,23 @@ def _grid_column(interiors: list[list[int]]) -> int | None:
     return None
 
 
+PARTY_ROWS = range(0, 12, 2)  # party screen: a name every other row from the top, ▶ at column 0 of the row below
+
+
+def _party_list(g: np.ndarray, r: int) -> Box | None:
+    """The party screen (switch in battle, "Choose a POKéMON.", "Use item on which POKéMON?"): names at column 3 of
+    rows 0, 2, 4..., each with its HP below; the ▶ for an entry is at column 0 of that HP row."""
+    entries = []
+    for row in PARTY_ROWS:
+        name = _decode(g[row, 3:13])[0].replace("?", " ").strip()
+        hp = _decode(g[row + 1, 13:WIDTH])[0].replace(" ", "")
+        if sum(ch.isalpha() for ch in name) >= 2 and "/" in hp:
+            entries.append(Line(row + 1, f"{name} {hp}", False))
+    if not entries or r not in {ln.row for ln in entries}:
+        return None
+    return Box(-1, -1, entries[-1].row + 1, WIDTH, "", tuple(entries), r, None, False, False, None, None, 0)
+
+
 def _cursor_list(g: np.ndarray, r: int, c: int) -> Box | None:
     """A vertical option list around a ▶ whose box corners are drawn over (battle move list):
     rows where column c is a cursor slot followed by text, up to the next border tile."""
@@ -264,7 +281,7 @@ def decode(tiles: bytes) -> ScreenRead:
 
     for r, c in zip(*np.nonzero(g == CURSOR)):
         if not covered[r, c]:
-            box = _cursor_list(g, int(r), int(c))
+            box = _cursor_list(g, int(r), int(c)) or (_party_list(g, int(r)) if c == 0 else None)
             if box is not None:
                 boxes.append(box)
                 covered[box.top + 1 : box.bottom, box.left : box.right + 1] = True

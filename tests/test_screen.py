@@ -178,3 +178,17 @@ def test_item_quantity_and_price_lines_belong_to_the_item_above():
     shop = Box(2, 4, 12, 19, "", (Line(4, " POKé BALL", False), Line(5, "        ¥200", False)), cursor_row=None,
                inactive_cursor_row=None, prompt=False, inline_cursor=False)
     assert shop.options == ("POKé BALL ¥200",)
+
+
+def test_party_screen_is_a_menu_of_names_with_hp():
+    """Rows as dumped from the real party screen (switching in battle): names on even rows from column 3, the HP bar
+    and HP on the row below, ▶ at column 0 of that row."""
+    from pokemon_agent.screen import CHARMAP, CURSOR, WIDTH, decode
+    enc = {v: k for k, v in CHARMAP.items() if len(v) == 1}
+    rows = [" " * 20 for _ in range(18)]
+    rows[0], rows[1] = "   CHARMANDER  6    ", "    ......... 21/ 21"
+    rows[2], rows[3] = "   RATTATA     3    ", "    ......... 15/ 15"
+    tiles = bytearray(b"".join(bytes(enc.get(ch, 0x7F) for ch in row) for row in rows))
+    tiles[1 * WIDTH] = CURSOR
+    (menu,) = decode(bytes(tiles)).menus
+    assert menu.options == ("CHARMANDER 21/21", "RATTATA 15/15") and menu.selected == 0
