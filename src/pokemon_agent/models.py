@@ -154,6 +154,10 @@ class Models:
             return None
         return (payload.get("data") or {}).get("free_model_daily_requests")
 
+    def reply_limit(self, role: str, default: int = 300) -> int:
+        """Tokens a reply of `role` may use before it is cut off (the role's `max_tokens` in config)."""
+        return int(self.config["roles"][role].get("max_tokens", default))
+
     def call(self, role: str, messages: list[dict], *, max_tokens: int = 300,
              temperature: float = 0.2) -> tuple[str, Usage]:
         """One logical model call. Retries only HTTP 429 (with backoff); never game actions.
@@ -166,7 +170,7 @@ class Models:
         """
         provider, model = self.model_for(role)
         fallbacks = list(self.config["roles"][role].get("fallback", []))
-        max_tokens = int(self.config["roles"][role].get("max_tokens", max_tokens))
+        max_tokens = self.reply_limit(role, max_tokens)
         for m in [model] + fallbacks:
             self.check_spend(m)
         if self.max_calls and self.calls >= self.max_calls:

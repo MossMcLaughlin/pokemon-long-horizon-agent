@@ -48,7 +48,8 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
     parts = sections(obs, state, "choose", withheld)
     context = "\n".join(text for _, text in parts)
     messages = build_messages(context, options, state.goal,
-                              image if models.config["roles"]["choose"].get("vision") else None)
+                              image if models.config["roles"]["choose"].get("vision") else None,
+                              models.reply_limit("choose"))
     for ob in observers:
         ob.thinking(step, obs.mode, context, [o.label for o in options], models.model_for("choose")[1])
     for attempt in (1, 2):
@@ -82,7 +83,7 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
     text = "\n\n".join(t for _, t in parts)
     content = ([{"type": "text", "text": text}, image_part(image)]
                if image is not None and models.config["roles"]["plan"].get("vision") else text)
-    messages = [{"role": "system", "content": planner.system_prompt(state.goal)}, {"role": "user", "content": content}]
+    messages = [{"role": "system", "content": planner.system_prompt(state.goal, models.reply_limit("plan"))}, {"role": "user", "content": content}]
     try:
         reply, usage = models.call("plan", messages)
     except (SpendRefused, CallBudgetExhausted):
@@ -103,6 +104,7 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
         planner.apply_notes(state, parts, n, obs.nav.map_id)
         goals.apply(state, parts["goals"], n, cut_off=usage.cut_off)
         parts["moves"] = planner.moves(parts)
+        parts["cut_off"] = usage.cut_off  # shown with the plan next time, so the planner writes less
         state.plan_parts, state.move_at = parts, 0
         first = planner.current_move(state, list(options), obs, state.memory)
         if first and "why" in first:

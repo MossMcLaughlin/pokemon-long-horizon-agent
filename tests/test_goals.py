@@ -133,3 +133,12 @@ def test_tried_none_yet_is_not_an_approach():
     _plan(st, 1, "active: Deliver the parcel | tried: none yet; go to (4,10)")
     _plan(st, 2, "active: Deliver the parcel | tried: (none yet)")
     assert st.goals[0]["tried"] == ["go to (4,10)"]
+
+
+def test_both_roles_are_told_their_reply_limit_and_the_planner_when_it_was_cut_off():
+    from pokemon_agent import prompt
+    assert "cut off after 1000 tokens (about 600 words)" in planner.system_prompt("g", 1000)
+    assert "cut off after 300 tokens (about 180 words)" in prompt.build_messages("ctx", [], "g", None, 300)[0]["content"]
+    st = AgentState()
+    st.plan, st.plan_at, st.plan_parts = "CHECK: yes\nGOALS:\n- active: Deli", 3, {"cut_off": True}
+    assert "This reply was cut off at your length limit" in prompt._plan(None, st, [])

@@ -29,7 +29,7 @@ STORY_SHOWN = 15
 BATTLES_SHOWN = 5
 
 
-def system_prompt(goal: str) -> str:
+def system_prompt(goal: str, max_tokens: int = 300) -> str:
     return (f"You are playing Pokémon Blue on a Game Boy. Your goal: {goal}. "
             "Each turn you get a screenshot with a red coordinate grid (numbers on top are x, numbers on the "
             "left are y; you stand in the cell given by your Position), a text summary with your plan and "
@@ -45,7 +45,9 @@ def system_prompt(goal: str) -> str:
             "ANSWER: followed by an action number, or ANSWER: GO x y. Only if the screen text confirms a lasting "
             "achievement (something obtained, won or completed), add a last line MILESTONE: and a few words; a menu "
             "step, a move or an unfinished battle is not one. "
-            "If what you see contradicts the plan, or the plan is finished, add a last line REPLAN: and a few words.")
+            "If what you see contradicts the plan, or the plan is finished, add a last line REPLAN: and a few words. "
+            f"Your reply is cut off after {max_tokens} tokens (about {int(max_tokens * 0.6)} words): a reply "
+            "without its ANSWER line is wasted, so write the ANSWER line right after your one sentence.")
 
 
 def _edges(smap) -> str:
@@ -205,7 +207,10 @@ def _plan(obs, state, withheld) -> str:
     """Planner view: its previous reply as written (it checks its EXPECT against the facts)."""
     if not (state and state.plan):
         return ""
-    return f"Current plan (from the planner, decision {state.plan_at}, {state.decisions + 1 - state.plan_at} decisions ago):\n{state.plan}"
+    cut = ("\n(This reply was cut off at your length limit: everything after the cut was lost. Write a shorter "
+           "reply.)" if state.plan_parts.get("cut_off") else "")
+    return (f"Current plan (from the planner, decision {state.plan_at}, {state.decisions + 1 - state.plan_at} "
+            f"decisions ago):\n{state.plan}{cut}")
 
 
 def _plan_steps(obs, state, withheld) -> str:
@@ -392,12 +397,12 @@ def sizes(parts: list[tuple[str, str]]) -> dict:
     return {name: len(text) for name, text in parts}
 
 
-def build_messages(context: str, options: list[Option], goal: str, image=None) -> list[dict]:
+def build_messages(context: str, options: list[Option], goal: str, image=None, max_tokens: int = 300) -> list[dict]:
     """The exact `choose` request: system prompt, then text (+ screenshot with grid when given)."""
     numbered = "\n".join(f"{i + 1}. {o.label}" for i, o in enumerate(options))
     text = f"{context}\n\nActions:\n{numbered}"
     content = [{"type": "text", "text": text}, image_part(image)] if image is not None else text
-    return [{"role": "system", "content": system_prompt(goal)}, {"role": "user", "content": content}]
+    return [{"role": "system", "content": system_prompt(goal, max_tokens)}, {"role": "user", "content": content}]
 
 
 def door_targets(state: AgentState, map_id: int) -> dict:

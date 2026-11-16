@@ -27,7 +27,7 @@ model = "nvidia/nemotron-3-ultra-550b-a55b:free"  # best reasoner in the probe; 
 fallback = []      # none: in run 20261115-111128 ultra timed out and super-vl silently wrote 10 of 11 plans.
 # A failed plan keeps the previous one and retries 3 decisions later (planner.RETRY_AFTER), so the planner is always ultra.
 # no vision: the super-vl planner invented place names from the image (full-game run 3); the text grid is reliable
-max_tokens = 700        # CHECK / SITUATION / OBJECTIVE / PLAN / NEXT / EXPECT + optional notes (D-043)
+max_tokens = 1000       # CHECK / SITUATION / OBJECTIVE / PLAN / NEXT / EXPECT / GOALS + notes (D-043, D-069)
 extra = { reasoning = { enabled = false } }       # reasoning on ran past 2000 tokens (M05 attempt 1)
 
 [roles.choose]      # pick one option from a given list
@@ -36,7 +36,7 @@ model = "inclusionai/ling-3.2-flash:free"   # M05 comparison 2026-11-14: reached
 # gemma-4 :free returned 429 on every probe call (2026-11-14); these vision models answered
 fallback = ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
 vision = true       # attach the current screenshot (allowed by A2)
-max_tokens = 200    # one short reason sentence + "ANSWER: n" or "ANSWER: GO x y" (150 cut some replies off)
+max_tokens = 300    # one short reason sentence + "ANSWER: n" or "ANSWER: GO x y" (200 cut 21 of 611 off in RUN006)
 # Reasoning off: with it on, nemotron reasoned past 2000 tokens on a 210-token prompt and
 # returned no answer (M05 attempt 1). Off + a one-sentence visible reason instead (attempt 3 lesson).
 extra = { reasoning = { enabled = false } }

@@ -24,7 +24,12 @@ NOTES_MAX = 20  # the agent's own game notes (LEARNED)
 RULED_OUT_MAX = 8
 
 
-def system_prompt(goal: str) -> str:
+def limit_words(max_tokens: int) -> int:
+    """Words that fit in `max_tokens` (Pokémon text is full of coordinates and names: ~0.6 words per token)."""
+    return int(max_tokens * 0.6)
+
+
+def system_prompt(goal: str, max_tokens: int = 1000) -> str:
     return (f"You are the planner for an agent playing Pokémon Blue on a Game Boy. Goal: {goal}. "
             "You never press buttons. An action picker reads your plan every turn and chooses moves: it can "
             "walk straight to a cell (GO x y), talk to a person or read a sign (TALK x y), explore a direction, "
@@ -59,7 +64,9 @@ def system_prompt(goal: str) -> str:
             "FORGET: <note number> drops one of your game notes that turned out wrong. "
             "If what you are looking for is not where you expected, go where you have not been yet (ground never seen, "
             "exits never used, ways out of town) instead of revisiting places that are fully seen. "
-            "Trust the Screen grid and the code-written facts over guesses. Stay under 200 words.")
+            "Trust the Screen grid and the code-written facts over guesses. "
+            f"Length: your reply is cut off after {max_tokens} tokens (about {limit_words(max_tokens)} words) and "
+            "everything after the cut is lost, so stay well under that: short sentences, no repeated facts.")
 
 
 def reason_to_plan(state, n: int, pending: dict | None = None, resumed: bool = False) -> str | None:
