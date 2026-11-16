@@ -105,7 +105,7 @@ def apply(state, block: str, n: int, cut_off: bool = False) -> None:
                  "at": n, "since": n, "level": state.progress, "note": "", "tried": []}
             state.goals.append(g)
         if status != g["status"]:
-            g.update(status=status, since=n, level=state.progress, heard=len(state.heard))
+            g.update(status=status, since=n, level=state.progress, heard=_talks(state))
         if note:
             g["note"] = " ".join(note.split()[:20])
         for t in tried:  # cumulative: what was tried stays tried (already cut to WORDS_MAX by `approach`)
@@ -130,7 +130,7 @@ def advance(state, n: int) -> None:
     if not any(g["status"] == "active" for g in state.goals):
         nxt = next((g for g in state.goals if g["status"] == "open"), None)
         if nxt is not None:
-            nxt.update(status="active", since=n, level=state.progress, heard=len(state.heard))
+            nxt.update(status="active", since=n, level=state.progress, heard=_talks(state))
 
 
 def stuck(state, n: int) -> str | None:
@@ -138,10 +138,10 @@ def stuck(state, n: int) -> str | None:
     g = next((g for g in state.goals if g["status"] == "active"), None)
     if g is None:
         return None
-    if state.progress > g.get("mark", g["level"]) or len(state.heard) > g.get("heard", len(state.heard)):
+    if state.progress > g.get("mark", g["level"]) or _talks(state) > g.get("heard", _talks(state)):
         # progress or new conversations (a cutscene): the clock starts again (RUN008: one new map early on kept a
         # goal from ever being reviewed again, for 170 decisions)
-        g.update(mark=state.progress, heard=len(state.heard), reviewed=n)
+        g.update(mark=state.progress, heard=_talks(state), reviewed=n)
         return None
     last = max(g["since"], g.get("reviewed", 0))
     if n - last < STUCK_AFTER:
@@ -150,6 +150,11 @@ def stuck(state, n: int) -> str | None:
     places = ", ".join(f"map {mid} x{k}" for mid, k in _entered(state, last).most_common(4)) or "none"
     return (f'your active goal "{g["text"]}" has had no progress for {n - last} decisions (maps entered '
             f"meanwhile: {places}): note what you tried, then mark it checked or blocked, or change your approach")
+
+
+def _talks(state) -> int:
+    from pokemon_agent.state import conversations
+    return conversations(state)
 
 
 def _entered(state, since: int):

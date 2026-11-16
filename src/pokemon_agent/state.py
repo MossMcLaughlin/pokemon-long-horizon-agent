@@ -193,6 +193,12 @@ def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) ->
 STORY_MAX = 30  # code-written story lines kept (the planner sees the last prompt.STORY_SHOWN)
 
 
+def conversations(state: AgentState) -> int:
+    """Distinct conversations and signs heard, battle pages left out (each battle's pages are new text: counting them
+    made every wild battle look like progress, RUN008)."""
+    return sum(len(v) for v in state.heard_on.values())
+
+
 def add_story(state: AgentState, text: str) -> None:
     """A code-written story line (each one counts as progress)."""
     if text not in state.story:
@@ -242,7 +248,7 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
     alive = [m for m in obs.party if m.level > 0]  # a new Pokémon's data is written a moment after the count
     if alive and all(m.hp == 0 for m in alive) and not any("party fainted" in s for s in state.story[-3:]):
         add_story(state, f"#{n} the whole party fainted")  # once: it stays true for several decisions (RUN008)
-    mark = [sum(len(m.visited) for m in state.memory.maps.values()), len(state.memory.maps), len(state.heard)]
+    mark = [sum(len(m.visited) for m in state.memory.maps.values()), len(state.memory.maps), conversations(state)]
     if mark != state.stall_mark:
         state.stall_mark, state.stall_since = mark, n
 

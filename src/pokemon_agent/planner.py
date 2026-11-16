@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 
 from pokemon_agent import goals
+from pokemon_agent.state import conversations
 
 PLAN_EVERY = 20  # backstop only: plans come from events (see reason_to_plan)
 STUCK_AFTER = 3  # decisions in a row without a step or map change
@@ -250,7 +251,7 @@ def nearby_places(rom_path, place) -> str:
 def progress_mark(state) -> dict:
     """What has been reached so far: compared at the next plan to say whether the plan is working."""
     return {"cells": sum(len(m.visited) for m in state.memory.maps.values()),
-            "maps": sorted(state.memory.maps), "talks": len(state.heard), "decision": state.decisions}
+            "maps": sorted(state.memory.maps), "talks": conversations(state), "decision": state.decisions}
 
 
 def progress_since(state) -> str:

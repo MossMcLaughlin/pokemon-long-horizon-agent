@@ -93,7 +93,10 @@ def test_tried_approaches_accumulate_and_a_stuck_goal_is_reviewed():
             "no progress since]\n    kept by code, do not copy: note: Mom said he is next door | tried: house at "
             "(13,5); my house (5,5)") in text
     assert goals.stuck(st, 30) is None
-    st.heard["OAK: Hey! Wait!"] = 1  # a cutscene's conversation while the goal was active: not stuck yet
+    st.heard["SQUIRTLE / used TACKLE!"] = 1  # battle pages are not conversations (RUN008 session 4)
+    assert goals.stuck(st, 40) is not None
+    st.goals[0]["reviewed"] = 0
+    st.heard_on[0] = ["OAK: Hey! Wait!"]  # a cutscene's conversation while the goal was active: not stuck yet
     assert goals.stuck(st, 41) is None
     st.goals[0]["reviewed"] = 0
     why = planner.reason_to_plan(st, 41)
