@@ -94,7 +94,8 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
         return _fight_options(obs, labels) + [Option("select", label) for label in labels] + [Option("press", "b")]
     if obs.mode == "battle":  # animations / HP bars between battle texts and menus: nothing to decide
         return [Option("wait")]
-    return [Option("press", "a"), Option("press", "b"), Option("wait")]
+    # anything else (a quantity chooser such as "×01 ¥200", a Pokédex page, a fade): buttons; up/down change amounts
+    return [Option("press", "a"), Option("press", "b"), Option("press", "up"), Option("press", "down"), Option("wait")]
 
 
 def _fight_options(obs: Observation, labels: list[str]) -> list[Option]:

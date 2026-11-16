@@ -1,8 +1,8 @@
 # Status
 
-**Current milestone:** M06 broad goal (M05 complete)
-**Next task:** M07 (rest) — M06 GATE-STARTER passed 2026-11-15
-**Last updated:** 2026-11-14 (decision-quality work, A11, M07 battle screens)
+**Current milestone:** M07–M09 (owner asked 2026-11-15 to implement M07 → M09 with ≤ 300 requests of live testing)
+**Next task:** M07 live check (parcel) → M08 (shop) → M09 Brock; see "Next task" below
+**Last updated:** 2026-11-15 (D-048–D-050; owner brief in docs/OWNER_BRIEF.md)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -40,13 +40,13 @@
 - **M06c GATE-STARTER passed (2026-11-15)**: main goal only, own play — Oak triggered at the town's north edge, fire Pokémon chosen, no nickname (`runs/20261114-235206`, decision 95); claim confirmed (party 0→1) with milestone checkpoint `checkpoints/20261115-000213-m02`. Then **won the rival battle** live (`runs/20261115-000213`).
 - M07 so far: party reader, battle text/menus/move list, enemy HP bar, level-up page (D-028, D-031); **R11 passes** (wild battle interrupts go_to on Route 1, RUN, route resumes).
 
-## Next task: M07 rest → M08
-- Perception pass (A13, D-033, D-034): Town Map location names + nearby places (planner), people's appearance, `talk` skill, replan on resume. Plus D-035: remembered screens (routes + planner sketch), plan-progress feedback, GO-to-wall refusal, agent.py split. Untested live.
-- Quality brief (`claude/AGENT_QUALITY_TASKS.md`) done 2026-11-15: D-042 two views, D-043 readable plans + event triggers, D-044 evidence / ruled out / game notes / story. Rotation A (`runs/20261115-192856`) got the starter at #71 with no rival's-house loop; D-045 cut conversation replans and turns GO onto a person/sign into TALK. Rotation done (A, A2, B, C, D; table in docs/MODELS.md): ling-flash (with or without screenshot) and super-vl all get a starter by #71–80 with no rival's-house loop; particle-1 does not. Picker stays ling-flash + screenshot.
-- Live, after the free quota resets at 00:00 UTC (19:00 EST; 995/1000 used on 2026-11-15 UTC): first a new game (`uv run pokemon-agent run --max-actions 120 --record --verbose`) to compare perception with run 4, then `--resume checkpoints/20261115-080850-end` toward Viridian (Oak's parcel).
-- Done in D-046 (repeat counts cleared on a new conversation): **owner note, run `20261115-192856`:** the agent planned Squirtle (middle ball, x 7 y 3) but got CHARMANDER. Cause: it picked the middle ball at #56 and #59, but each time the rival/Oak cutscene talked instead of the ball, and the repeat limit (`options.REPEAT_LIMIT`, picks per spot in `agent.run_episode`) then withheld the middle ball at #62. The picker read its absence as "the middle ball is done" and took the left one. Fix idea: don't count a pick toward the repeat limit when it opened someone else's conversation (or reset the counts when new text appears), and say why an option is withheld instead of silently dropping it.
-- Done in D-046 (settle before planning; quoted notes): **rotation runs:** (1) conversation replans still take 12–13 of 16–18 planner calls per run (D-045's 3-decision wait barely helps, since walking to a sign and reading it takes 3+ decisions); idea: one plan per conversation burst, i.e. wait until the overworld has had no new text for a few decisions, or let a conversation replan only if it named a person/place not seen before. (2) LEARNED notes can be wrong guesses that then persist ("middle ball contains Bulbasaur", "the balls do not select the starter"); idea: a note must quote recorded text or an event, like the brief's NOTE-with-quote, otherwise it is shown as a guess.
-- M08: catch, heal at a Center, nested interruptions. M09 Brock.
+## Next task: M07 → M09
+- Best run so far `runs/20261115-204852` (new game, 200 calls): starter, rival battle won, Route 1, Viridian City and its Center; no Mart, no parcel.
+- M07 code done: bag/money readers, battle records, milestone evidence (D-048). Live check: resume of 204852 in Viridian (100 calls), results in RUN_LOG.
+- M08 code: catching works through ITEM (R13), healing at a Center (R14), "× 5" / "¥200" lines join their item, up/down presses on unrecognised screens (quantity chooser, untested on a real Mart). One-step fight options and auto-wait on fading screens to save calls (D-050).
+- M09 Brock: needs the parcel errand (Viridian Mart → Oak → Pokédex, balls), Route 2, Viridian Forest, Pewter Gym; Squirtle learns Water Gun at L8 (prior game knowledge is the model's, nothing scripted).
+- Request budget for M07–M09 live tests: 300 (see RUN_LOG for what each run used).
+- Open questions for later: a claim is confirmed by any fresh evidence, not evidence of its kind (D-048); the ball count did not drop after a catch in the fixture-made bag (D-049).
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
