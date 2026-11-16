@@ -67,13 +67,14 @@ def test_go_answers_resolve_only_to_visible_cells():
     assert parse_go("ANSWER: go x 4, y 9") == (4, 9) and parse_go("ANSWER: 3") is None
     obs = _overworld()
     opts = legal_options(obs, SpatialMemory())
-    assert opts[0] == Option("go")
+    assert Option("go") in opts and opts[0] != Option("go")  # the free GO is not the first number
     assert resolve("ANSWER: GO 5 5", opts, obs) == (Option("go", target=(5, 5)), "")
     assert "already standing" in resolve("ANSWER: GO 5 6", opts, obs)[1]  # where you stand
     assert resolve("ANSWER: GO 12 6", opts, obs)[0] == Option("go", target=(12, 6))  # off screen but near
     assert "too far" in resolve("ANSWER: GO 40 6", opts, obs)[1]
     assert parse_go("ANSWER: GO x y 12 y 14") == (12, 14)
-    assert resolve("ANSWER: 1", opts, obs) == (None, "Give the cell: ANSWER: GO x y.")  # template only
+    n = opts.index(Option("go")) + 1
+    assert resolve(f"ANSWER: {n}", opts, obs) == (None, "Give the cell: ANSWER: GO x y.")  # template only
     assert resolve("ANSWER: 2", opts, obs) == (opts[1], "")  # explore up, with its reach note
     assert resolve("ANSWER: explore up", opts, obs)[0].key == Option("explore", "up").key
     mem = SpatialMemory()

@@ -63,7 +63,6 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
         if memory is not None and obs.nav.status == "current":
             here = (obs.nav.x, obs.nav.y)
             memory.note_position(obs.nav, obs.screen_map)
-            opts.append(Option("go"))
             if obs.screen_map is not None:
                 opts += [Option("talk", look.split(",")[0], c) for c, look in sorted(obs.screen_map.looks.items())]
                 opts += [Option("talk", "sign", c) for c in obs.screen_map.signs()]
@@ -92,7 +91,10 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
                     if to_map == start_map:
                         facts.insert(0, "where this run started")
                     opts.append(Option("warp", target=(x, y, d, to_map), note=f"(map {to_map}: {'; '.join(facts)})"))
-        return opts + [Option("step", d) for d in controller.DIRECTIONS] + [Option("press", "a"), Option("press", "start")]
+        # the free GO comes after the concrete moves: listed first, "ANSWER: 1" picked the bare template (RUN007)
+        free = [Option("go")] if memory is not None and obs.nav.status == "current" else []
+        return (opts + free + [Option("step", d) for d in controller.DIRECTIONS]
+                + [Option("press", "a"), Option("press", "start")])
     if obs.mode == "dialogue":
         return [Option("advance")] + _amount_options(obs)
     if obs.mode in ("choice", "menu"):
