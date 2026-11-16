@@ -797,3 +797,7 @@ def test_a_fainted_party_is_one_story_line():
         note_changes(st, Observation((0, 0), 0, "dialogue", Nav("current", 40, 4, 6, "up", "trainer"), None,
                                      party=out), n, 1, 1, {})
     assert st.story == ["#177 the whole party fainted"] and st.progress == 1
+    st = AgentState()  # RUN008 #115: the starter's data is not written yet (level 0, HP 0)
+    note_changes(st, Observation((0, 0), 0, "dialogue", Nav("current", 40, 7, 4, "up", "none"), None,
+                                 party=(PartyMon("SQUIRTLE", 0, 0, 0, "OK", ()),)), 115, 1, 0, {})
+    assert not any("fainted" in s for s in st.story)

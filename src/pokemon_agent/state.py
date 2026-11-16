@@ -239,7 +239,8 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
         for name in sorted(names(state.bag_seen) - names(bag)):
             add_evidence(state, n, f"bag no longer has {name}")
     state.bag_seen = bag
-    if obs.party and all(m.hp == 0 for m in obs.party) and not any("party fainted" in s for s in state.story[-3:]):
+    alive = [m for m in obs.party if m.level > 0]  # a new Pokémon's data is written a moment after the count
+    if alive and all(m.hp == 0 for m in alive) and not any("party fainted" in s for s in state.story[-3:]):
         add_story(state, f"#{n} the whole party fainted")  # once: it stays true for several decisions (RUN008)
     mark = [sum(len(m.visited) for m in state.memory.maps.values()), len(state.memory.maps), len(state.heard)]
     if mark != state.stall_mark:
