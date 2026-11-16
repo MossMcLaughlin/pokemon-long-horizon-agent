@@ -170,3 +170,25 @@ def test_override_sets_config_values_for_one_run():
     assert (c["model"], c["vision"], c["fallback"]) == ("particle-ai/particle-1:free", False, [])
     with pytest.raises(ModelError):
         m.override("no-equals-sign")
+
+
+def test_paid_spend_cap_counts_every_reported_cost_and_stops_at_the_cap():
+    empty = (200, {}, {"choices": [{"message": {"content": ""}}], "usage": {"prompt_tokens": 9, "cost": 0.4}})
+    t = FakeTransport(ok(cost=0.9), empty, ok(cost=0.8), ok())
+    m, _ = models(t, model="vendor/paid", spend=2.0)
+    m.call("choose", [])
+    with pytest.raises(ModelError):
+        m.call("choose", [])  # an empty reply still cost money
+    assert m.spent_usd == pytest.approx(1.3)
+    m.call("choose", [])
+    with pytest.raises(SpendRefused):  # 2.1 >= 2.0
+        m.call("choose", [])
+
+
+def test_a_paid_call_without_a_reported_cost_stops_paid_calls():
+    no_cost = (200, {}, {"choices": [{"message": {"content": "2"}}], "usage": {"prompt_tokens": 9}})
+    t = FakeTransport(no_cost, ok())
+    m, _ = models(t, model="vendor/paid", spend=2.0)
+    m.call("choose", [])
+    with pytest.raises(SpendRefused):
+        m.call("choose", [])

@@ -74,6 +74,14 @@ door, the people met inside. Exits are listed by their door cell. Goals can list
 shows the maps entered and the progress made since it became active; 30 decisions without progress ask the planner
 to review it.
 
+## Official runs and statistics (D-062)
+
+Official runs (RUN001, ...) record, for every milestone code can check by itself (starter, first wins, first catch,
+six in the party, levels 20/30/40/50, the parcel, Pokédex, badges, towns, Hall of Fame), the run's numbers at that
+moment: decision, game and wall time, calls and tokens per role, cost, errors, battles, party levels. Each session
+writes `benchmark.json` / `benchmark.md`; results are collected in `docs/BENCHMARK.md`. Paid models run under a
+spend cap that covers the whole run across resumes.
+
 ## Modules (one job each)
 
 | Layer | Modules |
@@ -84,7 +92,7 @@ to review it.
 | Acting | `controller` (one checked press/step/menu choice), `navigation` (walk, talk, explore skills) |
 | Memory | `memory` (cells walked/seen, exits, paths), `state` (everything the agent carries; checkpointed) |
 | Deciding | `options` (legal actions, answer parsing, execution), `prompt` (what each model reads), `planner`, `agent` (the loop) |
-| Game facts | `battles` (battle record from battle text), `milestones` (claims + evidence + checkpoints), `goals` (to-do list), `journey` (trail of map visits, map names) |
+| Game facts | `battles` (battle record from battle text), `milestones` (claims + evidence + checkpoints), `goals` (to-do list), `journey` (trail of map visits, map names), `benchmark` (official run statistics) |
 | Plumbing | `models` (API, fallbacks, spend guard), `runlog`, `recording` (video), `checkpoint`, `cli`, `tools/` |
 
 ## Big decisions so far (newest first)

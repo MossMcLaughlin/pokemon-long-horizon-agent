@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 from collections import Counter
 from pathlib import Path
 
@@ -29,6 +30,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--state", type=Path, default=DEFAULT_NEWGAME)
     run.add_argument("--max-actions", type=int, default=50)
     run.add_argument("--max-calls", type=int, help="model call cap (also capped by the provider's free quota)")
+    run.add_argument("--run-name", help="official run name (e.g. RUN001): kept in the state across resumes and in the "
+                                        "benchmark report")
     run.add_argument("--resume", type=Path, help="continue from a checkpoint folder (emulator + agent memory)")
     run.add_argument("--checkpoints-dir", type=Path, default=Path("checkpoints"))
     run.add_argument("--label", help="episode label (default AUTONOMOUS-NEW, or AUTONOMOUS-CHECKPOINT with --resume)")
@@ -41,6 +44,17 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--record", action="store_true", help="save video frames + decision panel (video.mp4 if ffmpeg)")
     run.add_argument("--verbose", action="store_true", help="print each model decision live")
     return parser
+
+
+def _commit() -> str:
+    """The code version a run used (for the benchmark report)."""
+    try:
+        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5)
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], capture_output=True,
+                               text=True, timeout=5).stdout.strip()
+        return out.stdout.strip() + ("+uncommitted" if dirty else "") or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -69,7 +83,7 @@ MIN_FREE_DISK_RECORD = 1 << 30  # a 60-decision recording is ~200 MB of frames
 
 
 def _run(args, Runner) -> int:
-    from pokemon_agent import checkpoint
+    from pokemon_agent import benchmark, checkpoint
     from pokemon_agent.agent import DIRECTED_LABEL, run_episode
     from pokemon_agent.state import GOAL, AgentState
     from pokemon_agent.models import Models
@@ -86,7 +100,9 @@ def _run(args, Runner) -> int:
         models.override(setting)
     if args.max_calls:
         models.max_calls = args.max_calls
-    quota = models.free_quota()
+    all_free = all(cfg["model"].endswith(":free") and all(f.endswith(":free") for f in cfg.get("fallback", []))
+                   for cfg in models.config["roles"].values())
+    quota = models.free_quota() if all_free else None  # the free daily quota only limits free models
     if quota:
         models.max_calls = min(models.max_calls or 10**9, quota["remaining"] - QUOTA_MARGIN)
         if models.max_calls <= 0:
@@ -97,6 +113,7 @@ def _run(args, Runner) -> int:
             agent_d, metrics, _ = checkpoint.load(args.resume, runner)
             state = AgentState.from_dict(agent_d)
             base = metrics.get("cumulative", {})
+            models.spent_usd = float(base.get("cost_usd", 0.0))  # the spend cap covers the whole run, not one session
             if args.goal and args.goal != state.goal:
                 raise SystemExit("--goal differs from the checkpoint's goal")
             start = {"resumed_from": str(args.resume)}
@@ -104,10 +121,13 @@ def _run(args, Runner) -> int:
             runner.load_state(args.state)
             state = AgentState(goal=args.goal or GOAL)
             start = {"start_state": str(args.state)}
+        if args.run_name:
+            state.run_name = args.run_name
         if state.goal != GOAL and label != DIRECTED_LABEL:
             raise SystemExit(f"checkpoint has a directed goal; use --label {DIRECTED_LABEL}")
         goal = state.goal
-        manifest = {"label": label, "goal": goal, **start, "counters_before": base,
+        manifest = {"label": label, "goal": goal, "run_name": state.run_name, "code_commit": _commit(), **start,
+                    "counters_before": base, "max_spend_usd": models.max_spend,
                     "rom_sha1": runner.rom_sha1, "observation_policy": "O1-NAV v1.3",
                     "text_speed": "from checkpoint" if args.resume else "FAST (newgame fixture)" if args.state == DEFAULT_NEWGAME
                     else "from state",
@@ -135,7 +155,7 @@ def _run(args, Runner) -> int:
 
         try:
             summary = run_episode(runner, models, log, args.max_actions, state=state, observers=observers,
-                                  on_checkpoint=milestone_checkpoint)
+                                  on_checkpoint=milestone_checkpoint, counters_before=base)
         except Exception as e:
             log.close("crashed", f"{type(e).__name__}: {e}")
             raise
@@ -148,6 +168,7 @@ def _run(args, Runner) -> int:
                     print("recording:", recorder.error)
         # the episode returned between decisions: a safe boundary for the end-of-run checkpoint
         ckpt = checkpoint.write(args.checkpoints_dir, f"{log.run_id}-end", runner, state.to_dict(), metrics())
+        benchmark.write(log.dir, manifest | {"run_id": log.run_id}, state, metrics()["cumulative"])
         print(json.dumps(summary))
         print(log.dir)
         print("checkpoint:", ckpt)

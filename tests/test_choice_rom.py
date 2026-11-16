@@ -123,7 +123,9 @@ def test_starter_milestone_pending_then_confirmed_with_checkpoint(yes_no_state, 
         log = RunLog(tmp_path / "runs", {}, run_id="s")
         run_episode(r, Models(cfg, transport=Claimer(), sleep=lambda s: None), log, max_actions=6, state=state,
                     on_checkpoint=lambda tag: checkpoint.write(tmp_path / "ck", tag, r, state.to_dict(), {}))
-    recs = [json.loads(x) for x in (log.dir / "milestones.jsonl").read_text().splitlines()]
+    every = [json.loads(x) for x in (log.dir / "milestones.jsonl").read_text().splitlines()]
+    assert [x["id"] for x in every if x.get("source") == "code"] == ["starter"]  # benchmark.py, no model needed
+    recs = [x for x in every if x.get("source") != "code"]  # the model's own claims
     assert [x["status"] for x in recs] == ["pending_review", "confirmed"]
     assert recs[1]["verified_by"].startswith("party count 0 -> 1")  # confirmed by the party increase (late check or claim)
     with Runner.open(ROM) as r:

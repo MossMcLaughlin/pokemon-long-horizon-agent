@@ -10,8 +10,10 @@ rejects anything from a stale epoch.
 
 from __future__ import annotations
 
+import time
+from collections import Counter
 
-from pokemon_agent import goals, journey, planner
+from pokemon_agent import benchmark, goals, journey, planner
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.milestones import note_milestone, verify_pending
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
@@ -42,8 +44,7 @@ def choose(models: Models, log: RunLog, obs: Observation, options: list[Option],
         ob.thinking(step, obs.mode, context, [o.label for o in options], models.model_for("choose")[1])
     for attempt in (1, 2):
         reply, usage = models.call("choose", messages)
-        log.count("model_calls")
-        log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
+        count_usage(log, "choose", usage)
         log.event("model_call", reply=reply[:300], sections=sizes(parts), **usage.__dict__)
         option, why = resolve(reply, options, obs, state.memory)
         for ob in observers:
@@ -79,9 +80,8 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
         log.event("plan_error", detail=str(e)[:300])
         state.plan_failed_at = n
         return False
-    log.count("model_calls")
     log.count("plan_calls")
-    log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
+    count_usage(log, "plan", usage)
     log.event("model_call", reply=reply[:2000], trigger=reason, sections=sizes(parts), **usage.__dict__)
     if reply.strip():
         state.plan, state.plan_at, state.plan_mark = planner.clean(reply), n, planner.progress_mark(state)
@@ -98,8 +98,21 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
     return True
 
 
+def count_usage(log: RunLog, role: str, usage) -> None:
+    """Per-call numbers for the official run statistics (benchmark.snapshot)."""
+    log.count("model_calls")
+    log.count(f"calls_{role}")
+    log.count("model_tokens", (usage.prompt_tokens or 0) + (usage.completion_tokens or 0))
+    log.count("prompt_tokens", usage.prompt_tokens or 0)
+    log.count("completion_tokens", usage.completion_tokens or 0)
+    log.count("cost_usd", float(usage.cost_usd or 0.0))
+    if usage.skipped:  # answered by a fallback model
+        log.count("fallback_answers")
+
+
 def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
-                state: AgentState | None = None, goal: str | None = None, observers=(), on_checkpoint=None) -> dict:
+                state: AgentState | None = None, goal: str | None = None, observers=(), on_checkpoint=None,
+                counters_before: dict | None = None) -> dict:
     """Run up to `max_actions` decisions. `state` (new if None) is updated in place, so the
     caller can checkpoint it afterwards together with the emulator. `on_checkpoint(tag)` is
     called at a safe boundary when a new milestone candidate is recorded."""
@@ -118,6 +131,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     evidence_seen = state.evidence[-1] if state.evidence else None
     first = state.decisions + 1
     for n in range(first, state.decisions + max_actions + 1):
+        started = time.monotonic()
         obs = observe(runner)
         note_screen(state, obs)
         if obs.nav.status == "current":
@@ -204,6 +218,16 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             pending["new_map"] = "arrived on a map for the first time"  # revisits wait for the other triggers
         for ob in observers:
             ob.outcome(n, option.label, history[-1].split(" -> ", 1)[1], dict(log.counters))
+        log.count("wall_ms", int((time.monotonic() - started) * 1000))
+        totals = dict(Counter(counters_before or {}) + Counter(log.counters))
+        for rec in benchmark.check(state, observe(runner), n, totals):  # code-checked milestones: no model call
+            state.events.append(f"#{n} milestone (checked by code): {rec['title']}")
+            if on_checkpoint is not None:
+                try:
+                    rec["checkpoint"] = str(on_checkpoint(f"b-{rec['id']}"))
+                except OSError as e:
+                    rec["checkpoint"], rec["checkpoint_error"] = None, str(e)
+            log.milestone(rec)
         del state.events[:-50]  # the journal and the action history keep their last 50 entries
         del history[:-50]
         if res.termination == "emulator_stopped":

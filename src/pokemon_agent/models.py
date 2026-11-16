@@ -122,6 +122,7 @@ class Models:
         self.min_interval = 60.0 / rpm if rpm > 0 else 0.0
         self.calls = 0
         self.spent_usd = 0.0
+        self.cost_unknown = False
         self._last_request = None
 
     @classmethod
@@ -140,6 +141,8 @@ class Models:
     def check_spend(self, model: str) -> None:
         if self.max_spend <= 0 and not model.endswith(":free"):
             raise SpendRefused(f"{model} is not ':free' and max_spend_usd is 0")
+        if self.cost_unknown and not model.endswith(":free"):
+            raise SpendRefused("a paid call reported no cost, so the spend cap cannot be kept: no more paid calls")
         if self.max_spend > 0 and self.spent_usd >= self.max_spend:
             raise SpendRefused(f"spend cap reached: {self.spent_usd:.4f} >= {self.max_spend}")
 
@@ -226,6 +229,12 @@ class Models:
         if status != 200:
             msg = (payload.get("error") or {}).get("message", "") if isinstance(payload, dict) else ""
             raise ModelError(f"HTTP {status} from {model}: {msg[:200]}")
+        u = (payload.get("usage") or {}) if isinstance(payload, dict) else {}
+        cost = u.get("cost")
+        if isinstance(cost, (int, float)):  # counted before any check below: an empty paid reply still costs
+            self.spent_usd += float(cost)
+        elif not model.endswith(":free"):
+            self.cost_unknown = True  # a paid call without a reported cost: the cap cannot be kept, stop paying
         try:
             text = payload["choices"][0]["message"]["content"] or ""
         except (KeyError, IndexError, TypeError):
@@ -233,10 +242,6 @@ class Models:
         if not text.strip():
             raise ModelError(f"empty reply from {model}")
 
-        u = payload.get("usage") or {}
-        cost = u.get("cost")
-        if isinstance(cost, (int, float)):
-            self.spent_usd += float(cost)
         usage = Usage(role, model, round(self.clock() - start, 3), u.get("prompt_tokens"),
                       u.get("completion_tokens"), float(cost) if isinstance(cost, (int, float)) else None,
                       "reported" if isinstance(cost, (int, float)) else "unknown", attempt)

@@ -64,6 +64,9 @@ class AgentState:
     goals: list = field(default_factory=list)  # the to-do list (goals.py): {"id", "text", "status", "since", ...}
     progress: int = 0  # code-counted progress: story lines and evidence added so far (goals: worth retrying?)
     visits: list = field(default_factory=list)  # [map id, decision] of every map entered, in order (journey.py)
+    benchmark: dict = field(default_factory=dict)  # milestone id -> record with stats (benchmark.py, code-checked)
+    battle_counts: dict = field(default_factory=dict)  # battle outcome -> how many (won, ran away, caught it, lost)
+    run_name: str = ""  # the official run this state belongs to (e.g. RUN001), kept across resumes
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -85,7 +88,8 @@ class AgentState:
                 "battle": copy.deepcopy(self.battle), "battles": list(self.battles), "bag_seen": self.bag_seen,
                 "evidence": copy.deepcopy(self.evidence), "evidence_used": self.evidence_used,
                 "goals": copy.deepcopy(self.goals), "progress": self.progress,
-                "visits": copy.deepcopy(self.visits)}
+                "visits": copy.deepcopy(self.visits), "benchmark": copy.deepcopy(self.benchmark),
+                "battle_counts": dict(self.battle_counts), "run_name": self.run_name}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -110,7 +114,8 @@ class AgentState:
                    battle=d.get("battle"), battles=d.get("battles", []), bag_seen=d.get("bag_seen"),
                    evidence=d.get("evidence", []), evidence_used=d.get("evidence_used", 0),
                    goals=d.get("goals", []), progress=d.get("progress", 0),
-                   visits=d.get("visits", []))
+                   visits=d.get("visits", []), benchmark=d.get("benchmark", {}),
+                   battle_counts=d.get("battle_counts", {}), run_name=d.get("run_name", ""))
 
 
 def _tuples(v):
@@ -197,6 +202,8 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
             line = battles.summary(record, n - 1, obs.party)
             state.battles = (state.battles + [line])[-battles.BATTLES_KEPT:]
             result = battles.outcome(record)
+            key = result.split(" (")[0]
+            state.battle_counts[key] = state.battle_counts.get(key, 0) + 1
             if record["kind"] == "trainer" or not result.startswith(("won", "ran")):
                 add_story(state, line)
             routine = record["kind"] == "wild" and result == "won" and any(

@@ -1,0 +1,40 @@
+# Benchmark: official runs
+
+Official runs (RUN001, RUN002, ...) are full games from the new-game state under one fixed setup each, recorded for
+publishing model performance as the agent improves. A run may take several sessions (`--resume`); its name, its
+counters and its spend cap carry across them.
+
+## Milestones (checked by code, no model call; `src/pokemon_agent/benchmark.py`)
+
+| Id | Milestone | How code knows |
+|---|---|---|
+| starter | Got a starter Pokémon | party has a Pokémon |
+| first_wild_win | Won a wild battle | battle record (battle text) |
+| first_trainer_win | Won a trainer battle | battle record |
+| first_catch | Caught a Pokémon | battle record ("… was caught!") |
+| party_6 | Six Pokémon in the party | party |
+| level_20 / 30 / 40 / 50 | A Pokémon reached level 20 / 30 / 40 / 50 | party levels |
+| parcel_received / parcel_delivered | OAK's PARCEL in the bag, then gone | bag |
+| pokedex | Received the POKéDEX | game text |
+| badge_* | Each of the 8 badges | game text "received the …BADGE" |
+| town_* | First arrival in each town or city | Town Map location |
+| hall_of_fame | Entered the HALL OF FAME | game text |
+
+Each milestone is recorded once, with a snapshot of the run's cumulative numbers at that moment: decision, game time
+(frames / 60), wall time, model calls (by role), prompt and completion tokens, cost (USD, as reported by the
+provider), fallback answers, invalid replies, model errors, actions, steps, maps known, battles by outcome, party with
+levels, money. A milestone checkpoint is saved with it. The model's own milestone claims (`MILESTONE:` lines) are kept
+separately in the same `milestones.jsonl` and are not part of the benchmark.
+
+## Where the numbers are
+
+- `runs/<session>/benchmark.json`: run name, session, code commit, models per role, vision, config overrides, every
+  milestone with its snapshot, and the cumulative counters at the end of the session.
+- `runs/<session>/benchmark.md`: the same as one table.
+- `runs/<session>/manifest.json`: label, run name, code commit, models, spend cap, start state or checkpoint.
+
+## Results
+
+| Run | Picker | Planner | Sessions | Furthest milestone | Calls | Cost (USD) | Notes |
+|---|---|---|---|---|---|---|---|
+| RUN001 | (to be chosen) | (to be chosen) | | | | | $2 cap |
