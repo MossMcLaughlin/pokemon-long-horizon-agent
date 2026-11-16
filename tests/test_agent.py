@@ -78,7 +78,7 @@ def test_go_answers_resolve_only_to_visible_cells():
     assert resolve("ANSWER: explore up", opts, obs)[0].key == Option("explore", "up").key
     mem = SpatialMemory()
     mem.map(obs.nav.map_id).seen[(12, 6)] = "#"  # remembered wall off screen
-    assert "TALK 12 6" in resolve("ANSWER: GO 12 6", opts, obs, mem)[1]
+    assert "is blocked" in resolve("ANSWER: GO 12 6", opts, obs, mem)[1]
 
 
 def test_describe_includes_arrival_maps_plan_and_events():
@@ -185,6 +185,7 @@ def test_conversation_is_collected_shown_and_triggers_planner():
     assert "#3-4 conversation (2 pages)" in text
     st.plan, st.plan_at = "x", 1
     assert "conversation just ended" in planner.reason_to_plan(st, 6, {"talk": "a new conversation just ended"})
+    assert planner.reason_to_plan(st, 2, {"talk": "a new conversation just ended"}) is None  # too soon: it waits
     assert AgentState.from_dict(st.to_dict()).last_talk == st.last_talk
 
 
@@ -257,7 +258,7 @@ def test_signs_are_offered_to_read_and_not_as_go_targets():
     opts = legal_options(obs, SpatialMemory())
     read = [o for o in opts if o.kind == "talk"]
     assert [o.label.split(" (")[0] for o in read] == ["read the sign at x 4, y 1"]
-    assert "is a sign" in resolve("ANSWER: GO 4 1", opts, obs)[1]
+    assert resolve("ANSWER: GO 4 1", opts, obs)[0] == read[0]  # walking onto a sign means reading it
     assert resolve("ANSWER: TALK 4 1", opts, obs)[0] == read[0]
 
 

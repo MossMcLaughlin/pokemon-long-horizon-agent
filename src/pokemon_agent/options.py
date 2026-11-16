@@ -214,10 +214,11 @@ def resolve(reply: str, options: list[Option], obs: Observation,
             return None, f"x {go[0]}, y {go[1]} is too far; pick a cell within {GO_MAX_DISTANCE} steps."
         seen = memory.map(obs.nav.map_id).seen if memory is not None else {}
         cell = (obs.screen_map.cells if obs.screen_map is not None else {}).get(go) or seen.get(go)
-        if cell in ("#", "P", "S"):
-            what = {"P": "a person", "S": "a sign"}.get(cell, "blocked (a wall, counter or object)")
-            return None, (f"x {go[0]}, y {go[1]} is {what}, so you cannot stand there. To talk to it or read it, "
-                          f"answer TALK {go[0]} {go[1]}; otherwise GO to a walkable cell.")
+        if cell in ("P", "S"):  # nobody can stand on a person or sign: walking to one means talking to it
+            return resolve(f"ANSWER: TALK {go[0]} {go[1]}", options, obs, memory)
+        if cell == "#":
+            return None, (f"x {go[0]}, y {go[1]} is blocked (a wall, counter or object), so you cannot stand "
+                          "there. GO to a walkable cell.")
         return Option("go", target=go), ""
     idx = parse_choice(reply, len(options))
     if idx is None:  # some models name the action instead of its number

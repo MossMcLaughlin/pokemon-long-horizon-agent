@@ -86,4 +86,5 @@ One new-game run per variant, same start, `--max-actions 100 --max-calls 48 --re
 | D | particle-ai/particle-1:free | yes | `--set roles.choose.model=particle-ai/particle-1:free` |
 
 A vs B answers "how much does the picker rely on the screenshot". Compare per run (by reading the transcript, no extra calls): did it leave the house; entries into the rival's house (map 39) after hearing "RED is out at Grandpa's lab"; signs read; reached the north edge / Oak's cutscene (map 12 or the lab, map 40); steps and frames; invalid replies; share of calls answered by fallbacks.
+Results: A `runs/20261115-192856`: left the house, 0 rival's-house entries, 4 signs read, Oak's cutscene at #24, starter at #71; 3 of 30 picker calls answered by super-vl after HTTP 429; the picker once called the bedroom "the lab interior" (the planner had it right). B–D run after D-045 (fewer planner calls), see the note there.
 Then, if the planner is the weak link: E = `--set roles.plan.model=particle-ai/particle-1:free`.

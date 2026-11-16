@@ -14,6 +14,7 @@ STUCK_AFTER = 3  # decisions in a row without a step or map change
 STALLED_AFTER = 6  # decisions with no new cell, map or conversation (walking back and forth counts as stalled)
 RETRY_AFTER = 3  # decisions to wait after a failed planner call (a slow or overloaded model) before trying again
 REPLAN_MIN_GAP = 3  # a picker's REPLAN within this many decisions of the last plan is ignored
+TALK_MIN_GAP = 3  # a conversation this soon after a plan waits (reading signs one by one replanned each time)
 MAX_PLAN_CHARS = 1400
 PARTS = ("CHECK", "SITUATION", "OBJECTIVE", "PLAN", "NEXT", "EXPECT", "LEARNED", "FORGET", "RULED OUT")
 LISTS = ("LEARNED", "FORGET", "RULED OUT")  # may appear several times
@@ -57,7 +58,7 @@ def reason_to_plan(state, n: int, pending: dict | None = None, resumed: bool = F
     if resumed:
         return "the run was resumed from a checkpoint (check the old plan against the facts)"
     for kind in ("replan", "talk", "battle", "party", "new_map"):
-        if kind in pending:
+        if kind in pending and (kind != "talk" or n - state.plan_at >= TALK_MIN_GAP):
             return pending[kind]
     if n - state.stall_since >= STALLED_AFTER and n - state.plan_at >= STALLED_AFTER:
         return f"nothing new reached for {n - state.stall_since} decisions (no new cell, map or conversation)"
@@ -184,6 +185,9 @@ def extra_sections(state, reason: str, nearby: str = "", sketch: str = "") -> li
         parts.append(("nearby", nearby))
     if progress := progress_since(state):  # the previous plan itself is in the context ("Current plan")
         parts.append(("progress", progress))
+    if not state.knowledge:  # the notes section is empty, so nothing else reminds the planner it can keep notes
+        parts.append(("notes", "You have no game notes yet. Add a LEARNED line for anything worth remembering "
+                               "for the rest of the game."))
     return parts
 
 
