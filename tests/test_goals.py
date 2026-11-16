@@ -95,3 +95,9 @@ def test_tried_approaches_accumulate_and_a_stuck_goal_is_reviewed():
     why = planner.reason_to_plan(st, 41)
     assert why.startswith('your active goal "Find Professor Oak" has had no progress for 31 decisions')
     assert planner.reason_to_plan(st, 45) != why  # asked once per stretch
+
+
+def test_tried_none_is_not_an_approach():
+    st = AgentState()
+    _plan(st, 1, "active: Exit the house | find the door | tried: none")
+    assert st.goals[0]["tried"] == []

@@ -133,3 +133,15 @@ def test_a_claim_needs_evidence_of_its_kind(tmp_path):
     add_evidence(st, 50, "wild battle won")
     assert note_milestone(r, log, st, OBS, "Got OAK's PARCEL", 51)["status"] == "pending_review"  # a battle win
     assert note_milestone(r, log, st, OBS, "Won my first battle", 52)["status"] == "confirmed"
+
+
+def test_text_evidence_must_name_what_the_claim_is_about(tmp_path):
+    """Run 20261115-223426: "Received Charmander as starter Pokémon" was confirmed by "RED received a SQUIRTLE!"."""
+    from pokemon_agent.state import add_evidence
+    emu, r, log, st = _setup(tmp_path, party=1)
+    for n in (73, 74, 75):
+        add_evidence(st, n, 'read "RED received / a SQUIRTLE!"')
+    assert len(st.evidence) == 1  # the same page over three actions is one piece of evidence
+    assert note_milestone(r, log, st, OBS, "Received Charmander as starter Pokémon", 76)["status"] == "pending_review"
+    add_evidence(st, 80, 'read "BLUE got / OAK\'s PARCEL!"')
+    assert note_milestone(r, log, st, OBS, "Got OAK's PARCEL from the clerk", 81)["status"] == "confirmed"

@@ -229,10 +229,13 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
 
 
 EVIDENCE_KEPT = 30
+EVIDENCE_REPEAT = 10  # decisions within which the same evidence text is not added again
 RECEIVED = re.compile(r"\b(received|obtained|got)\b.+!|\bBADGE\b", re.IGNORECASE)
 
 
 def add_evidence(state: AgentState, n: int, text: str) -> None:
+    if any(e["text"] == text and n - e["at"] <= EVIDENCE_REPEAT for e in state.evidence):
+        return  # the same page read again over a few actions is one piece of evidence
     state.evidence.append({"at": n, "text": text})
     state.progress += 1
     drop = max(0, len(state.evidence) - EVIDENCE_KEPT)

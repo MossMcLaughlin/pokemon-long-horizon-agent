@@ -6,6 +6,8 @@ LATE_VERIFY_WINDOW decisions (a battle won, an item gained or lost from the bag,
 
 from __future__ import annotations
 
+import re
+
 from pokemon_agent.environment import Observation
 from pokemon_agent.rom_profile import read_party_count
 from pokemon_agent.runlog import RunLog
@@ -22,6 +24,10 @@ KINDS = ((("beat", "defeat", "won", "win ", "victory"), ("battle won",)),
           ("bag ", "read ")))
 
 
+GENERIC = {"received", "receive", "obtained", "starter", "pokémon", "pokemon", "from", "with", "item", "first",
+           "chose", "choose", "professor", "prof", "after", "battle", "rival", "lab"}  # words that name nothing
+
+
 def _fresh(state: AgentState, n: int, claim: str = "") -> list[dict]:
     """Evidence not yet used by a confirmed milestone, from the last LATE_VERIFY_WINDOW decisions, of a kind that
     fits the claim ("beat my rival" needs a battle won; "got the parcel" a bag change or a "received" text). A claim
@@ -31,7 +37,11 @@ def _fresh(state: AgentState, n: int, claim: str = "") -> list[dict]:
     kinds = [ev for said, ev in KINDS if any(w in words for w in said)]
     if not kinds:
         return fresh
-    return [e for e in fresh if any(k in e["text"] for ev in kinds for k in ev)]
+    fits = [e for e in fresh if any(k in e["text"] for ev in kinds for k in ev)]
+    named = {w.lower() for w in re.findall(r"[A-Za-zé']{4,}", claim) if w.lower() not in GENERIC}
+    # text evidence must name what the claim is about ("Received Charmander" is not backed by "RED received a
+    # SQUIRTLE!"); a bag change or a battle result stands on its own
+    return [e for e in fits if not e["text"].startswith("read ") or any(w in e["text"].lower() for w in named)]
 
 
 def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observation, text: str, n: int,

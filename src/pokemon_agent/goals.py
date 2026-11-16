@@ -24,6 +24,7 @@ LINE = re.compile(r"^\s*[-*]?\s*(?:\[?\d+\]?[.):]?\s*)?\[?(active|open|done|chec
 NOTE = re.compile(r"\s+(?:\||—|--)\s+")  # "<goal> | <note or reason> | tried: a; b"
 TRIED = re.compile(r"^\s*tried\s*:\s*", re.IGNORECASE)
 TRIED_MAX = 8  # approaches remembered per goal
+NOTHING = ("none", "nothing", "nothing yet", "-", "n/a")  # "tried: none" is not an approach
 STUCK_AFTER = 30  # decisions an active goal may go without progress before the planner is asked to review it
 
 
@@ -35,7 +36,8 @@ def parse(block: str) -> list[tuple[str, str, str, list[str]]]:
         m = LINE.match(line)
         if m:
             text, *rest = NOTE.split(m.group(2).strip())
-            tried = [t.strip() for part in rest if TRIED.match(part) for t in TRIED.sub("", part).split(";") if t.strip()]
+            tried = [t.strip() for part in rest if TRIED.match(part) for t in TRIED.sub("", part).split(";")
+                     if t.strip() and t.strip().lower() not in NOTHING]
             note = " | ".join(part for part in rest if not TRIED.match(part)).strip()
             out.append((m.group(1).lower(), " ".join(text.split()[:20]), note, tried))
     return out
