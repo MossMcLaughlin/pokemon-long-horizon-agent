@@ -385,3 +385,24 @@ def test_one_step_fight_option_uses_the_move(yes_no_state):
                 pages.append(" ".join(ln.text for ln in o.screen.dialogue.lines))
             r.wait(4, epoch=r.epoch)
         assert "used SCRATCH!" in " ".join(pages)
+
+
+def test_r17_finish_naming_keeps_the_usual_name(yes_no_state):
+    """R17: RUN004 said YES to "give a nickname?" and spent 190 decisions on the keyboard pressing A, B, up and down;
+    START was not offered. "finish naming" (START) leaves the keyboard and keeps the Pokémon's own name."""
+    from pokemon_agent.options import execute, legal_options
+    with Runner.open(ROM) as r:
+        r.load_state(yes_no_state)
+        select_visible_option(r, "YES", epoch=r.epoch)
+        advance_until_not_dialogue(r)
+        select_visible_option(r, "YES", epoch=r.epoch)  # yes, give a nickname
+        obs = wait_mode(r, leave=("dialogue", "choice", "transition", "unknown"))
+        assert obs.mode == "naming"
+        finish = legal_options(obs)[0]
+        assert finish.label.startswith("press start (finish naming")
+        execute(r, finish, r.epoch)
+        for _ in range(10):
+            if observe(r).mode != "transition":
+                break
+            r.wait(10, epoch=r.epoch)
+        assert observe(r).mode != "naming" and [m.name for m in read_party(r)] == ["CHARMANDER"]

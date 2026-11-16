@@ -99,6 +99,11 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
         labels = [o for m in obs.screen.menus if not m.inline_cursor for o in m.options]
         return (_fight_options(obs, labels) + [Option("select", label) for label in labels] + _amount_options(obs)
                 + [Option("press", "b")])
+    if obs.mode == "naming":  # the letter keyboard: START finishes at once (with the letters typed so far, or the
+        # Pokémon's own name when none); A types the letter under the cursor, B deletes one
+        return ([Option("press", "start", note="(finish naming: keeps the letters typed, or the usual name if none)")]
+                + [Option("press", "a", note="(type the letter under the cursor)"), Option("press", "b", note="(delete a letter)")]
+                + [Option("press", d) for d in controller.DIRECTIONS])
     if obs.mode == "battle":  # animations / HP bars between battle texts and menus: nothing to decide
         return [Option("wait")]
     # anything else (a quantity chooser such as "×01 ¥200", a Pokédex page, a fade): buttons; up/down change amounts

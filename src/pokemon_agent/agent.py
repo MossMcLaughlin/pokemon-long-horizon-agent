@@ -26,6 +26,8 @@ from pokemon_agent.runner import Runner
 from pokemon_agent.state import AgentState, end_talk, journal, note_changes, note_result, note_screen
 
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
+SCREEN_STUCK_MODES = ("naming", "menu", "choice", "unknown")  # screens a picker can get lost in (not battle/text)
+SCREEN_STUCK_AFTER = 12  # decisions on the same such screen before the planner is asked about it
 TRANSITION_AUTO_WAITS = 3  # a blank, fading or unreadable screen: wait this many decisions in a row before asking
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
 
@@ -126,7 +128,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         state.party_verified = read_party_count(runner)
     party_seen = read_party_count(runner)
     verify_pending(runner, log, state, state.decisions + 1, on_checkpoint)  # e.g. resumed right after a claim
-    model_errors = waits = 0
+    model_errors = waits = same_screen = 0
+    last_mode = None
     pending: dict = {}  # planner triggers seen since the last plan (planner.reason_to_plan)
     evidence_seen = state.evidence[-1] if state.evidence else None
     first = state.decisions + 1
@@ -163,8 +166,15 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             log.count("options_withheld", len(withheld))
         try:
             image = grid_image(runner, obs, state)
+            same_screen = same_screen + 1 if obs.mode == last_mode else 0
+            last_mode = obs.mode
             why = (planner.reason_to_plan(state, n, pending, resumed=n == first and state.plan != "")
-                   if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
+                   if obs.mode == "overworld" else
+                   f"you have been on the same {obs.mode} screen for {same_screen} decisions: say how to finish it"
+                   if obs.mode in SCREEN_STUCK_MODES and same_screen >= SCREEN_STUCK_AFTER
+                   and n - state.plan_at >= SCREEN_STUCK_AFTER else None)
+            if "plan" not in models.config["roles"]:
+                why = None  # no role: no planner
             if why and make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path, all_options):
                 pending.clear()  # on failure the reasons stay, for the retry
             # the plan's current move, as the option or answer that carries it out here; walking moves mean nothing

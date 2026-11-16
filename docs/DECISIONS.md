@@ -319,3 +319,7 @@ Why: RUN001 (Claude Haiku 5.5): 13 of 27 invalid replies were GO at the town's n
 ## D-064 2026-11-16 M07 gate passed live; TALK/GO to a remembered sign off screen walks next to it
 What: TALK x y (or GO onto a sign) naming a sign or door the agent remembers but cannot see now goes to the nearest reachable walkable cell next to it ("next to x 13, y 13, off screen: TALK it from there") instead of being refused.
 Why: the shelved M07 test (`runs/20261116-004058`, 150 calls, DeepSeek V4 Flash) found the Viridian Mart, got OAK's PARCEL, delivered it and received the POKéDEX (all confirmed by code checks). 5 of its invalid replies were GO/TALK 13 13, Oak's lab sign while it was off screen.
+
+## D-065 2026-11-16 The naming keyboard can be finished; the planner helps on a screen the picker is stuck on
+What: on the naming keyboard the options are "press start (finish naming: keeps the letters typed, or the usual name if none)", A (type the letter under the cursor), B (delete a letter) and the four directions (it had fallen through to press a/b/up/down/wait, without START or left/right; R17). After 12 decisions on the same naming, menu, choice or unreadable screen, the planner is asked "you have been on the same <mode> screen for N decisions: say how to finish it" (it was only ever asked in the overworld).
+Why: RUN004 (DeepSeek V4 Flash) said YES to "give a nickname to SQUIRTLE?" and spent 190 of its 300 decisions on the keyboard, with no planner call to get it out.

@@ -51,6 +51,7 @@ Regression set (each becomes a named test with a saved state fixture):
 | R14 | Heal at a Pokémon Center through the agent's own options (state from an agent run) | M08 |
 | R15 | Use a Potion from the START menu (START → ITEM → POTION → USE → the Pokémon) through the agent's options | M08 |
 | R16 | Exploring along a map's edge does not cross a known exit sideways into the next map (Viridian/Route 1 border) | M07 |
+| R17 | On the naming keyboard, "finish naming" (START) leaves it and keeps the Pokémon's own name | M06 |
 
 ## A8 ROM access (C8)
 Values are read through `rom_profile.py`: one table of addresses (see `docs/ROM_PROFILE.md`), checked against the ROM's SHA-1 at startup. No use of PyBoy's game wrapper in gameplay code (it exposes mutating methods). If the ROM hash is unknown, readers return `unavailable`.
