@@ -131,6 +131,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         if obs.mode not in ("dialogue", "choice", "transition") and end_talk(state, n - 1, obs.nav.map_id):
             if state.last_talk["times"] == 1:  # a repeat says nothing new: no replan
                 pending["talk"] = "a new conversation just ended (read it: it may change the plan)"
+                picks.clear()  # something new happened: earlier repeats no longer mean "this gets nowhere"
         spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
         all_options = legal_options(obs, memory, state.start_map)
         options = all_options

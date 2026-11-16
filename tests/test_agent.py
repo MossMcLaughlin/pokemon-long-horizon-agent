@@ -93,7 +93,7 @@ def test_describe_includes_arrival_maps_plan_and_events():
     plan_view = describe(_overworld(), st, role="plan")
     assert "You came onto map 0 from map 37 at decision 4" in plan_view and "first visit" in plan_view
     assert "map 37: 0 cells walked, entered 0 times; exits: (3,7) down -> map 0" in plan_view
-    assert "Current plan (from the planner, decision 4, 2 decisions ago):\nNEXT: the house to the right" in plan_view
+    assert "Current plan (from the planner, decision 4, 3 decisions ago):\nNEXT: the house to the right" in plan_view
     assert "Recent events:\n#4 map 37 -> map 0" in plan_view
     pick_view = describe(_overworld(), st)  # the picker: no journal, and only the maps here / behind visible doors
     assert "Recent events" not in pick_view and "\nmap 37:" not in pick_view and "\nmap 0:" in pick_view
@@ -185,7 +185,7 @@ def test_conversation_is_collected_shown_and_triggers_planner():
     assert "#3-4 conversation (2 pages)" in text
     st.plan, st.plan_at = "x", 1
     assert "conversation just ended" in planner.reason_to_plan(st, 6, {"talk": "a new conversation just ended"})
-    assert planner.reason_to_plan(st, 2, {"talk": "a new conversation just ended"}) is None  # too soon: it waits
+    assert planner.reason_to_plan(st, 5, {"talk": "a new conversation just ended"}) is None  # it may go on: wait
     assert AgentState.from_dict(st.to_dict()).last_talk == st.last_talk
 
 
@@ -379,7 +379,7 @@ PLAN: 1) Read the sign at (11,5)
 NEXT: GO 5 3
 EXPECT: the sign names the building
 RULED OUT: map 39 is Oak's lab
-LEARNED: RED is my rival, he lives in this town
+LEARNED: RED is my rival, he lives in this town | because: "RED is out at Grandpa's lab"
 """
 
 
@@ -388,7 +388,7 @@ def test_plan_reply_is_parsed_tolerantly():
     p = planner.parse(GOOD_PLAN)
     assert p["check"].startswith("no:") and p["objective"] == "Find Prof. Oak" and p["next"] == "GO 5 3"
     assert p["plan"] == "1) Read the sign at (11,5)\n2) Head north" and p["ruled_out"] == ["map 39 is Oak's lab"]
-    assert p["learned"] == ["RED is my rival, he lives in this town"] and p["forget"] == []
+    assert p["learned"][0].startswith("RED is my rival, he lives in this town | because:") and p["forget"] == []
     old = planner.parse("SITUATION: x\nPLAN: 1. y\nNEXT: z")  # an old three-part plan
     assert (old["situation"], old["next"], old["objective"], old["expect"]) == ("x", "z", "", "")
     assert planner.parse("just some text")["next"] == ""
@@ -429,13 +429,17 @@ def test_notes_and_ruled_out_are_kept_shown_and_forgotten():
     from pokemon_agent import planner
     from pokemon_agent.prompt import describe
     st = AgentState()
+    st.heard = {"Hi BLUE! / RED is out at / Grandpa's lab.": 1}
     planner.apply_notes(st, planner.parse(GOOD_PLAN), 7, 0)
     planner.apply_notes(st, planner.parse(GOOD_PLAN + "LEARNED: Water beats fire\n"), 9, 0)  # repeats are not added
     assert [k["text"] for k in st.knowledge] == ["RED is my rival, he lives in this town", "Water beats fire"]
+    assert [k["checked"] for k in st.knowledge] == [True, False]  # the quote spans a page break; no quote: a guess
     assert [r["text"] for r in st.ruled_out] == ["map 39 is Oak's lab"]
-    for role in ("choose", "plan"):
-        text = describe(_overworld(), st, role=role)
-        assert "1. RED is my rival, he lives in this town (#7)" in text
+    plan_view, pick_view = describe(_overworld(), st, role="plan"), describe(_overworld(), st)
+    assert "1. RED is my rival, he lives in this town (#7)" in plan_view
+    assert "2. Water beats fire (#9; guess: no recorded text says this)" in plan_view
+    assert "- RED is my rival, he lives in this town" in pick_view and "Water beats fire" not in pick_view
+    for text in (plan_view, pick_view):
         assert "Already ruled out, do not retry:\n- map 39 is Oak's lab (#7)" in text
     planner.apply_notes(st, planner.parse("FORGET: 1"), 10, 0)
     assert [k["text"] for k in st.knowledge] == ["Water beats fire"]

@@ -14,7 +14,7 @@ STUCK_AFTER = 3  # decisions in a row without a step or map change
 STALLED_AFTER = 6  # decisions with no new cell, map or conversation (walking back and forth counts as stalled)
 RETRY_AFTER = 3  # decisions to wait after a failed planner call (a slow or overloaded model) before trying again
 REPLAN_MIN_GAP = 3  # a picker's REPLAN within this many decisions of the last plan is ignored
-TALK_MIN_GAP = 3  # a conversation this soon after a plan waits (reading signs one by one replanned each time)
+TALK_SETTLE = 2  # a conversation replans only after a decision with no new text (cutscenes: one plan, not one per box)
 MAX_PLAN_CHARS = 1400
 PARTS = ("CHECK", "SITUATION", "OBJECTIVE", "PLAN", "NEXT", "EXPECT", "LEARNED", "FORGET", "RULED OUT")
 LISTS = ("LEARNED", "FORGET", "RULED OUT")  # may appear several times
@@ -40,10 +40,11 @@ def system_prompt(goal: str) -> str:
             "NEXT: one of GO x y | TALK x y | EXPLORE up/down/left/right | EXIT x y, or a short sentence if none "
             "fits.\n"
             "EXPECT: one line: what should be seen or happen if this plan is right.\n"
-            "Optional lines after those: RULED OUT: <up to 12 words> when CHECK is no or a guess was disproved (it "
-            "is kept and shown as 'do not retry'); LEARNED: <up to 20 words> for lasting game knowledge you just "
-            "learned from what people said or what happened (who someone is, how something works, a battle "
-            "lesson); FORGET: <note number> to drop one of your game notes that turned out wrong. "
+            "When CHECK is no, add RULED OUT: <up to 12 words> naming the guess that was wrong (it is kept and shown "
+            "as 'do not retry'). Optional: LEARNED: <up to 20 words> | because: \"<words quoted exactly from a "
+            "conversation, sign or battle text you read>\" for lasting game knowledge (who someone is, how "
+            "something works, a battle lesson); a note without a matching quote is kept only as a guess. "
+            "FORGET: <note number> drops one of your game notes that turned out wrong. "
             "Trust the Screen grid and the code-written facts over guesses. Stay under 200 words.")
 
 
@@ -58,7 +59,7 @@ def reason_to_plan(state, n: int, pending: dict | None = None, resumed: bool = F
     if resumed:
         return "the run was resumed from a checkpoint (check the old plan against the facts)"
     for kind in ("replan", "talk", "battle", "party", "new_map"):
-        if kind in pending and (kind != "talk" or n - state.plan_at >= TALK_MIN_GAP):
+        if kind in pending and (kind != "talk" or not state.last_talk or n - state.last_talk["to"] >= TALK_SETTLE):
             return pending[kind]
     if n - state.stall_since >= STALLED_AFTER and n - state.plan_at >= STALLED_AFTER:
         return f"nothing new reached for {n - state.stall_since} decisions (no new cell, map or conversation)"
@@ -114,15 +115,32 @@ def next_option(next_text: str, options: list, obs, memory):
     return resolve(f"ANSWER: {verb} {cell[0]} {cell[1]}", options, obs, memory)
 
 
+BECAUSE = re.compile(r"\s*\|?\s*because\s*:?\s*(.*)$", re.IGNORECASE)
+
+
+def _words(text: str) -> str:
+    return " ".join(re.sub(r"[^\w']+", " ", text.lower()).split())
+
+
+def supported(state, quote: str) -> bool:
+    """True if `quote` (two words or more; case, spacing and punctuation ignored) is in text the code recorded."""
+    q = _words(quote)
+    return len(q.split()) >= 2 and any(q in _words(t) for t in state.heard)
+
+
 def apply_notes(state, parts: dict, n: int, map_id) -> None:
-    """Keep the planner's lasting notes: LEARNED (game notes, numbered for FORGET) and RULED OUT lines."""
+    """Keep the planner's lasting notes: LEARNED (game notes, numbered for FORGET; `checked` when the quote after
+    "because:" is in recorded game text, otherwise a guess) and RULED OUT lines."""
     for k in sorted({int(x) for f in parts["forget"] for x in re.findall(r"\d+", f)}, reverse=True):
         if 1 <= k <= len(state.knowledge):
             del state.knowledge[k - 1]
-    for text in parts["learned"]:
-        text = " ".join(text.split()[:20])
+    for line in parts["learned"]:
+        m = BECAUSE.search(line)
+        quote = m.group(1).strip().strip('"\u201c\u201d\'') if m else ""
+        text = " ".join((line[:m.start()] if m else line).split()[:20]).rstrip(" |")
         if text and all(text.lower() != k["text"].lower() for k in state.knowledge):
-            state.knowledge.append({"text": text, "at": n, "map": map_id})
+            state.knowledge.append({"text": text, "at": n, "map": map_id, "quote": quote,
+                                    "checked": supported(state, quote)})
     del state.knowledge[:-NOTES_MAX]
     for text in parts["ruled_out"]:
         text = " ".join(text.split()[:12])
@@ -186,8 +204,8 @@ def extra_sections(state, reason: str, nearby: str = "", sketch: str = "") -> li
     if progress := progress_since(state):  # the previous plan itself is in the context ("Current plan")
         parts.append(("progress", progress))
     if not state.knowledge:  # the notes section is empty, so nothing else reminds the planner it can keep notes
-        parts.append(("notes", "You have no game notes yet. Add a LEARNED line for anything worth remembering "
-                               "for the rest of the game."))
+        parts.append(("notes", "You have no game notes yet. Add a LEARNED line (with its because: quote) for "
+                               "anything worth remembering for the rest of the game."))
     return parts
 
 

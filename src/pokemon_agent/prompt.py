@@ -150,7 +150,7 @@ def _plan(obs, state, withheld) -> str:
     """Planner view: its previous reply as written (it checks its EXPECT against the facts)."""
     if not (state and state.plan):
         return ""
-    return f"Current plan (from the planner, decision {state.plan_at}, {state.decisions - state.plan_at} decisions ago):\n{state.plan}"
+    return f"Current plan (from the planner, decision {state.plan_at}, {state.decisions + 1 - state.plan_at} decisions ago):\n{state.plan}"
 
 
 def _plan_steps(obs, state, withheld) -> str:
@@ -163,17 +163,27 @@ def _plan_steps(obs, state, withheld) -> str:
         nxt += f" (done at decision {state.next_reached}: continue with the plan steps)"
     elif p.get("next_refused"):
         nxt = f"none: the planner's {nxt!r} is not possible here ({p['next_refused']})"
-    lines = [f"Plan (from the planner, decision {state.plan_at}, {state.decisions - state.plan_at} decisions ago):"]
+    lines = [f"Plan (from the planner, decision {state.plan_at}, {state.decisions + 1 - state.plan_at} decisions ago):"]
     lines += [f"OBJECTIVE: {p['objective']}"] * bool(p.get("objective"))
     lines += [f"PLAN: {p['plan']}"] * bool(p.get("plan")) + [f"NEXT: {nxt}"] * bool(nxt)
     return "\n".join(lines)
 
 
 def _notes(obs, state, withheld) -> str:
+    """Planner view: every game note, numbered for FORGET; a note no recorded text supports is marked a guess."""
     if not (state and state.knowledge):
         return ""
     return ("Your game notes (lasting knowledge you wrote down as you learned it; numbered):\n"
-            + "\n".join(f"{i}. {k['text']} (#{k['at']})" for i, k in enumerate(state.knowledge, 1)))
+            + "\n".join(f"{i}. {k['text']} (#{k['at']}" + ("" if k.get("checked") else
+                                                         "; guess: no recorded text says this") + ")"
+                        for i, k in enumerate(state.knowledge, 1)))
+
+
+def _notes_checked(obs, state, withheld) -> str:
+    """Picker view: only the notes backed by a quote from the game."""
+    notes = [k for k in (state.knowledge if state else []) if k.get("checked")]
+    return ("Your game notes (each backed by text you read in the game):\n"
+            + "\n".join(f"- {k['text']}" for k in notes)) if notes else ""
 
 
 def _ruled_out(obs, state, withheld) -> str:
@@ -270,7 +280,7 @@ def _withheld(obs, state, withheld) -> str:
             + "; ".join(withheld)) if withheld else ""
 
 
-CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("notes", _notes),
+CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("notes", _notes_checked),
                    ("ruled_out", _ruled_out), ("arrival", _arrival), ("plan", _plan_steps), ("maps", _maps_nearby),
                    ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
                    ("screen_text", _screen_text), ("history", _history), ("withheld", _withheld))
