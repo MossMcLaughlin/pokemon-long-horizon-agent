@@ -54,7 +54,7 @@ def _check_frames(name: str, value: int, low: int, high: int) -> None:
 
 class Runner:
     def __init__(self, emulator, *, watch: bool = False, rom_sha1: str | None = None,
-                 rom_path: str | Path | None = None) -> None:
+                 rom_path: str | Path | None = None, fixture: bool = False) -> None:
         """Wrap an already-built emulator. Use `Runner.open` for a real ROM."""
         self._emu = emulator
         self.watch = watch
@@ -63,11 +63,12 @@ class Runner:
         self.frame_sink = None  # optional callable(frame, frame_count) for recording
         self.record_every = 2  # sink sees every Nth frame (30 fps)
         self._closed = False
+        self._fixture = fixture  # TEST FIXTURES ONLY: allows fixture_write (gameplay never opens a fixture runner)
         self.epoch = 0
         self.step = 0
 
     @classmethod
-    def open(cls, rom_path: str | Path, *, watch: bool = False) -> Runner:
+    def open(cls, rom_path: str | Path, *, watch: bool = False, fixture: bool = False) -> Runner:
         """Boot the ROM headless at unlimited speed, or in a real-time window if `watch`."""
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # pysdl2-dll prints a UserWarning on import
@@ -75,7 +76,7 @@ class Runner:
         emu = PyBoy(str(rom_path), window="SDL2" if watch else "null", sound_emulated=watch)
         emu.set_emulation_speed(1 if watch else 0)
         return cls(emu, watch=watch, rom_sha1=hashlib.sha1(Path(rom_path).read_bytes()).hexdigest(),
-                   rom_path=rom_path)
+                   rom_path=rom_path, fixture=fixture)
 
     def close(self) -> None:
         """Release every button and stop without writing a .ram/.sav next to the ROM."""
@@ -197,6 +198,15 @@ class Runner:
             raise ValueError(f"range {address:#x}+{length} outside 0x0000-0xFFFF")
         self._require_open()
         return bytes(self._emu.memory[address + i] for i in range(length))
+
+    def fixture_write(self, address: int, data: bytes) -> None:
+        """TEST FIXTURES ONLY (CLAUDE.md): set RAM to build a test state, e.g. items in the bag. Refused unless
+        the runner was opened with `fixture=True`; the agent and the CLI never do that."""
+        if not self._fixture:
+            raise PermissionError("fixture_write is for test fixtures only (Runner.open(..., fixture=True))")
+        self._require_open()
+        for i, b in enumerate(data):
+            self._emu.memory[address + i] = b
 
     def _tick(self, frames: int) -> bool:
         """Advance `frames`; with a frame sink, frame by frame so every Nth frame is recorded."""

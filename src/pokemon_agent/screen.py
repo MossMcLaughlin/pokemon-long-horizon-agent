@@ -7,6 +7,7 @@ a menu without a visible ▶ has `selected = None`, never "the first option".
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -63,6 +64,9 @@ class Line:
     partial: bool  # contains a tile outside the character map
 
 
+AMOUNT_LINE = re.compile(r"×\s*\d+|¥\s*\d+")  # a quantity or price line under an item in bag and shop lists
+
+
 @dataclass(frozen=True)
 class Box:
     top: int
@@ -99,6 +103,9 @@ class Box:
         """(option, line index, column index) in reading order; column 1 only in grid menus."""
         out = []
         for i, ln in enumerate(self.lines):
+            if self.grid_col is None and out and AMOUNT_LINE.fullmatch(ln.text.strip()):
+                out[-1] = (f"{out[-1][0]} {ln.text.strip()}", *out[-1][1:])  # "× 5" / "¥200" belong to the item above
+                continue
             if self.grid_col is None:
                 out.append((ln.text.strip(), i, 0))
                 continue

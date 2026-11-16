@@ -291,3 +291,56 @@ def test_r11_wild_battle_interrupts_navigation_and_route_resumes(yes_no_state):
         assert (back.map_id, back.x, back.y) == (map_id, at.x, at.y)  # same cell after the battle
         res = go_to(r, mem, goal)  # the route resumes
         assert res.steps > 0 and res.reason in ("arrived", "battle_started", "no_way_closer_found", "max_steps")
+
+
+def test_r13_catch_a_wild_pokemon_with_a_ball_from_the_bag(yes_no_state):
+    """R13 (M08): in a wild battle, ITEM lists the bag ("POKé BALL × 5" is one option), throwing a ball is
+    a menu selection, and the battle record says how it ended. The balls are put in the bag by a TEST FIXTURE
+    RAM write (Runner.fixture_write); the game itself gives them later, after the parcel."""
+    from pokemon_agent import battles
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.navigation import go_to
+    from pokemon_agent.options import Option, legal_options
+    from pokemon_agent.rom_profile import BAG_COUNT, BAG_ITEMS, read_bag
+
+    with Runner.open(ROM, fixture=True) as r:
+        r.load_state(yes_no_state)
+        _play_rival_battle(r)
+        r.fixture_write(BAG_COUNT, bytes([1]))
+        r.fixture_write(BAG_ITEMS, bytes([4, 5, 0xFF]))  # 5 POKé BALLs
+        assert read_bag(r) == [("POKé BALL", 5)]
+        mem = SpatialMemory()
+        for _ in range(80):  # north into the Route 1 grass until a wild battle starts
+            o = observe(r)
+            if o.nav.in_battle == "wild":
+                break
+            if o.mode == "dialogue":
+                advance_one_page(r, epoch=r.epoch)
+            elif o.mode != "overworld":
+                r.wait(10, epoch=r.epoch)
+            elif o.nav.map_id == 40:
+                go_to(r, mem, o.screen_map.doors()[0] if o.screen_map.doors() else (o.nav.x, o.nav.y + 6))
+            else:
+                go_to(r, mem, (10, -1) if o.nav.map_id == 0 else (o.nav.x, o.nav.y - 8))
+        assert observe(r).nav.in_battle == "wild", "no wild battle in the grass"
+        record, offered = battles.start("wild", 1), []
+        for _ in range(120):
+            o = observe(r)
+            if o.nav.in_battle == "none" and o.mode == "overworld":
+                break
+            labels = [opt.label for opt in legal_options(o, mem)]
+            offered += labels
+            if "select ITEM" in labels:
+                res = select_visible_option(r, "ITEM", epoch=r.epoch)
+            elif ball := next((lb[len("select "):] for lb in labels if lb.startswith("select POKé BALL")), None):
+                res = select_visible_option(r, ball, epoch=r.epoch)
+                battles.note(record, Option("select", "ITEM"), (), set())
+            elif o.mode == "dialogue":
+                res = advance_one_page(r, epoch=r.epoch)
+            else:
+                r.wait(10, epoch=r.epoch)
+                continue
+            battles.note(record, Option("advance"), [" / ".join(p.lines) for p in res.text_pages], set())
+        assert "select POKé BALL × 5" in offered and "select × 5" not in offered
+        assert battles.outcome(record) == "caught it"
+        assert read_party_count(r) == 2  # (the ball count stayed 5 in this fixture-made bag; not checked)

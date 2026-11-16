@@ -167,3 +167,14 @@ def test_dialogue_beside_info_panel_is_dialogue():
     page = decode(dialogue("grew to level 6!").tiles())
     panel = page.boxes[0].__class__(2, 9, 11, 19, "", (), None, None, False, False)
     assert classify_mode(ScreenRead(page.boxes + (panel,), ()), in_battle="trainer") == "dialogue"
+
+
+def test_item_quantity_and_price_lines_belong_to_the_item_above():
+    from pokemon_agent.screen import Box, Line
+    box = Box(2, 4, 12, 19, "", (Line(4, " POKé BALL", False), Line(5, "         × 5", False),
+                                  Line(6, " CANCEL", False)), cursor_row=4, inactive_cursor_row=None,
+              prompt=False, inline_cursor=False, cursor_col=5)
+    assert box.options == ("POKé BALL × 5", "CANCEL") and box.selected == 0
+    shop = Box(2, 4, 12, 19, "", (Line(4, " POKé BALL", False), Line(5, "        ¥200", False)), cursor_row=None,
+               inactive_cursor_row=None, prompt=False, inline_cursor=False)
+    assert shop.options == ("POKé BALL ¥200",)
