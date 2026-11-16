@@ -203,6 +203,8 @@ def _plan_steps(obs, state, withheld) -> str:
     elif now:
         lines.append(f"Planner's next move (step {now['step']} of {now['of']}) {now['cmd']} is not possible here: "
                      f"{now['why']}. Choose what serves the OBJECTIVE, or add REPLAN:.")
+    elif obs.mode != "overworld":
+        pass  # the plan's walking moves wait until this screen is over
     elif queue and state.move_at >= len(queue):
         lines.append("The planner's moves are all done: continue toward the OBJECTIVE.")
     elif p.get("next"):

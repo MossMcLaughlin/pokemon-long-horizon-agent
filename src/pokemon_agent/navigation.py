@@ -110,6 +110,10 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
         if not route:
             return _finish(out, "completed" if out.steps else ("blocked" if out.actions else "failed"),
                            "no_more_ground_that_way")
+        if route[0] != direction and (obs.nav.x, obs.nav.y, route[0]) in memory.map(obs.nav.map_id).warps:
+            # the next step would leave this map through a known exit sideways (e.g. down into Route 1 while
+            # exploring left along Viridian's bottom row): exploring stays on the map
+            return _finish(out, "completed" if out.steps else "blocked", "next_step_leaves_the_map")
         res = _move(runner, memory, route[0], out)
         if res.reason in ("position_changed", "no_progress"):
             continue

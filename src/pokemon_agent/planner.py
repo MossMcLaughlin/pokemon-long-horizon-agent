@@ -40,8 +40,9 @@ def system_prompt(goal: str) -> str:
             "'- <status>: <goal> | <note> | tried: <approach>; <approach>'. Statuses: active (the one you pursue now), open (to try later), done, "
             "checked (you looked and it was not there), blocked (the way is closed for now), dropped (forget it). "
             "Copy a goal's wording exactly to keep it (new wording is a new goal). Update the list with what you just "
-            "learned or did: under tried, the places you checked and people you asked for that goal, so you do not "
-            "repeat them. A finished goal gets the status done (not a note). A checked or blocked goal is shown as "
+            "learned or did: under tried, only the approaches new since your last plan (code keeps the earlier ones), so "
+            "you do not repeat them. A finished goal gets the status done (not a note), and the next goal becomes "
+            "active. A checked or blocked goal is shown as "
             "worth trying again once something has changed.\n"
             "OBJECTIVE: one line, the next step toward your active goal. Repeat it unchanged unless it was achieved "
             "or disproved.\n"
@@ -162,6 +163,12 @@ def next_option(next_text: str, options: list, obs, memory):
         found = [o for o in options if o.kind == "warp" and tuple(o.target[:2]) == cell]
         if found:
             return found[0], ""
+        here = obs.nav.map_id
+        elsewhere = sorted({mid for mid, m in memory.maps.items() for (x, y, _) in m.warps if (x, y) == cell
+                            and mid != here}) if memory is not None else []
+        if elsewhere and not any((x, y) == cell for (x, y, _) in memory.map(here).warps):
+            return None, (f"the known exit at x {cell[0]}, y {cell[1]} is on map {elsewhere[0]}, and you are on map "
+                          f"{here}")
         verb = "GO"  # an exit not used yet: walking onto it is the same as GO
     return resolve(f"ANSWER: {verb} {cell[0]} {cell[1]}", options, obs, memory)
 

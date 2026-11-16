@@ -259,8 +259,11 @@ def resolve(reply: str, options: list[Option], obs: Observation,
         if go == here:
             return None, (f"You are already standing on x {go[0]}, y {go[1]}. If an exit is there, step through it "
                           "toward the edge (a step action), or pick another target.")
-        if abs(go[0] - here[0]) + abs(go[1] - here[1]) > GO_MAX_DISTANCE:
-            return None, f"x {go[0]}, y {go[1]} is too far; pick a cell within {GO_MAX_DISTANCE} steps."
+        if abs(go[0] - here[0]) + abs(go[1] - here[1]) > GO_MAX_DISTANCE and (
+                memory is None or memory.seen_path(obs.nav.map_id, here, go,
+                                                   obs.screen_map.cells if obs.screen_map else None) is None):
+            return None, (f"x {go[0]}, y {go[1]} is too far and no remembered path leads there; pick a cell within "
+                          f"{GO_MAX_DISTANCE} steps.")
         seen = memory.map(obs.nav.map_id).seen if memory is not None else {}
         cell = (obs.screen_map.cells if obs.screen_map is not None else {}).get(go) or seen.get(go)
         if cell in ("P", "S"):  # nobody can stand on a person or sign: walking to one means talking to it

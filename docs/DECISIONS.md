@@ -290,3 +290,13 @@ What:
 - `MapMemory.ways_off`: remembered walkable cells just past the top or left edge are ways to the next area. They count only if reachable from walked ground, because the border past the edge can look walkable but is cut off. Map facts say "the map continues north at x 10, 11", and when that edge is off screen the picker is offered "go to x 10, y -1 (off screen: the way off this map to the north, seen before…)".
 - A goal is not "stuck" while new conversations keep happening (the review had fired during Oak's lab cutscene).
 Replaced: `state.next_reached` and the plan-time `next_key` / `next_refused` (the current move is resolved each decision). Old checkpoints load (the move queue starts empty until the next plan).
+
+## D-061 2026-11-15 Fixes from run 225724: moves only in the overworld, explore stays on the map, long remembered walks
+What:
+- The planner's current move is resolved and shown only in the overworld (it had been shown during battle menus, where the picker rightly chose FIGHT instead: 10 of the 16 "differed" answers).
+- `navigation.explore` stops ("next_step_leaves_the_map") before its next step would take a known exit sideways, i.e. in another direction than the one explored (R16).
+- GO beyond 20 cells is allowed when a remembered path leads there.
+- EXIT x y names the map that has that exit when it is not on the current map ("the known exit at x 39, y 9 is on map 33, and you are on map 1").
+- "Got away safely!" is not evidence of something received.
+- Prompt: under tried, only the approaches new since the last plan (code keeps the earlier ones). A finished goal gets the status done, and the next goal becomes active.
+Why: run `20261115-225724`. The picker followed the planner's move 15 of 21 times in the overworld. It ping-ponged between Viridian (map 1) and Route 1 (map 12) three times at (21,35): explore left took its first step down across the edge, and the next explore up came back. EXIT 39 9 was refused as too far although remembered.

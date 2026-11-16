@@ -597,3 +597,40 @@ def test_a_remembered_way_off_the_map_is_a_fact_and_an_option():
     ways = [o for o in legal_options(obs, st.memory) if o.kind == "go" and o.target == (10, -1)]
     assert ways and "the way off this map to the north" in ways[0].label
     assert "the map continues north at x 10, 11" in describe(obs, st, role="plan")
+
+
+def test_fixes_from_run_225724():
+    """Run 20261115-225724: an old walking move was shown in battle menus; EXIT 39 9 was "too far" though the path
+    was remembered, and was named while on another map; "Got away safely!" counted as receiving something."""
+    from pokemon_agent import planner
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.options import Outcome, Option, resolve
+    from pokemon_agent.prompt import describe
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+    from pokemon_agent.state import note_result
+    st = AgentState()
+    st.plan, st.plan_at = "OBJECTIVE: north\nNEXT: EXPLORE up", 1
+    st.plan_parts = planner.parse(st.plan) | {"moves": ["EXPLORE up"]}
+    battle = Observation((0, 0), 0, "menu", Nav("current", 12, 10, 32, "up", "wild"), decode(bytes([0x7F] * 360)))
+    assert "Planner's next move" not in describe(battle, st) and "NEXT:" not in describe(battle, st)
+    # a long walk along remembered ground is fine; without a remembered path it is still refused
+    mem = st.memory
+    mem.map(33).seen.update({(x, 9): "." for x in range(10, 40)})
+    cells = {(x, y): "." if y == 9 else "#" for x in range(6, 16) for y in range(5, 14)}
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 33, 10, 9, "right", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(10, 9, cells))
+    opts = legal_options(obs, mem)
+    assert resolve("ANSWER: GO 39 9", opts, obs, mem)[0] == Option("go", target=(39, 9))
+    assert "too far" in resolve("ANSWER: GO 10 40", opts, obs, mem)[1]
+    mem.map(33).warps[(39, 9, "right")] = (1, 0, 17)
+    viridian = Observation((0, 0), 0, "overworld", Nav("current", 1, 5, 17, "up", "none"), obs.screen,
+                           ScreenMap(5, 17, {(x, y): "." for x in range(1, 11) for y in range(13, 22)}))
+    why = planner.next_option("EXIT 39 9", legal_options(viridian, mem), viridian, mem)[1]
+    assert why == "the known exit at x 39, y 9 is on map 33, and you are on map 1"
+    note_result(st, Option("advance"), Outcome("completed", "dialogue_closed", 1, (), pages=("Got away safely!",)),
+                obs, 266)
+    note_result(st, Option("advance"), Outcome("completed", "page_advanced", 1, (), pages=("BLUE got / POTION!",)),
+                obs, 267)
+    assert [e["text"] for e in st.evidence] == ['read "BLUE got / POTION!"']

@@ -230,7 +230,7 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
 
 EVIDENCE_KEPT = 30
 EVIDENCE_REPEAT = 10  # decisions within which the same evidence text is not added again
-RECEIVED = re.compile(r"\b(received|obtained|got)\b.+!|\bBADGE\b", re.IGNORECASE)
+RECEIVED = re.compile(r"\b(received|obtained|got)\b(?!\s+away).+!|\bBADGE\b", re.IGNORECASE)
 
 
 def add_evidence(state: AgentState, n: int, text: str) -> None:

@@ -153,8 +153,10 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                    if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
             if why and make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path, all_options):
                 pending.clear()  # on failure the reasons stay, for the retry
-            if obs.mode == "overworld":  # the plan's current move, as the option or answer that carries it out here
-                state.plan_parts["now"] = planner.current_move(state, options, obs, memory)
+            # the plan's current move, as the option or answer that carries it out here; walking moves mean nothing
+            # in a battle or a menu, so none is shown there
+            state.plan_parts["now"] = (planner.current_move(state, options, obs, memory) if obs.mode == "overworld"
+                                       else None)
             waits = waits + 1 if obs.mode in ("transition", "unknown") else 0
             if waits and waits <= TRANSITION_AUTO_WAITS:  # fading or still being drawn: nothing to decide yet, no call
                 option, reply = Option("wait"), ""
