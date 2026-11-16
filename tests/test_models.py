@@ -192,3 +192,10 @@ def test_a_paid_call_without_a_reported_cost_stops_paid_calls():
     m.call("choose", [])
     with pytest.raises(SpendRefused):
         m.call("choose", [])
+
+
+def test_no_credits_stops_at_once():
+    t = FakeTransport((402, {}, {"error": {"message": "Insufficient credits."}}))
+    m, _ = models(t, model="vendor/paid", spend=2.0)
+    with pytest.raises(SpendRefused, match="402"):
+        m.call("choose", [])

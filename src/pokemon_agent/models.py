@@ -228,6 +228,8 @@ class Models:
             break
         if status != 200:
             msg = (payload.get("error") or {}).get("message", "") if isinstance(payload, dict) else ""
+            if status == 402:  # no credits on the account: no other model or retry can help, stop the run
+                raise SpendRefused(f"HTTP 402 from {model}: {msg[:200]}")
             raise ModelError(f"HTTP {status} from {model}: {msg[:200]}")
         u = (payload.get("usage") or {}) if isinstance(payload, dict) else {}
         cost = u.get("cost")
