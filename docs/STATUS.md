@@ -1,7 +1,7 @@
 # Status
 
 **Current milestone:** M07–M09 (owner asked 2026-11-15 to implement M07 → M09 with ≤ 300 requests of live testing)
-**Next task:** continue RUN008 (Viridian, parcel in bag): deliver, shop, catch (M08 live), then Brock (M09); M07 gate passed 2026-11-16
+**Next task:** continue RUN008 from `checkpoints/20261116-171158-end` (Viridian Forest, mid wild battle, SQUIRTLE L11, Pokédex): forest north exit (D-076) → Pewter → Brock (M09); Mart/catch (M08 live) only if the agent chooses to
 **Last updated:** 2026-11-16 (D-048–D-074; owner brief in docs/OWNER_BRIEF.md; RUN001–RUN006 in docs/BENCHMARK.md)
 
 ## Done

@@ -184,8 +184,8 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
         smap = obs.screen_map
         route = None
         if smap is not None:
-            route = ((smap.path(goal, avoid_doors=True) if goal in smap.cells
-                      else memory.seen_path(obs.nav.map_id, here, goal, smap.cells)) or smap.toward(goal))
+            route = ((smap.path(goal, avoid_doors=True) if goal in smap.cells else None)
+                     or memory.seen_path(obs.nav.map_id, here, goal, smap.cells) or smap.toward(goal))
         if route:  # visible (A11) or remembered walkable cells give a route: take its first step, then look again
             res = _move(runner, memory, route[0], out)
             if res.reason in ("position_changed", "no_progress"):
@@ -218,7 +218,8 @@ FOLLOW_RADIUS = 2
 
 def _talk_spot(smap, target, here):
     """(cell to stand on, direction to face) for talking to `target`, nearest by visible route.
-    Next to it first; across one blocked cell (a shop counter) only when no cell next to it is reachable."""
+    Next to it first; across one blocked cell (a shop counter) only when no cell next to it is reachable; then a
+    free cell next to it with no route on screen (the way round is off screen: `go_to` finds it from memory)."""
     for gap in (1, 2):
         best = None
         for d, (dx, dy) in DELTAS.items():
@@ -231,7 +232,9 @@ def _talk_spot(smap, target, here):
                 best = (len(route), cell, d)
         if best:
             return best[1:]
-    return None
+    free = [(abs(target[0] - dx - here[0]) + abs(target[1] - dy - here[1]), (target[0] - dx, target[1] - dy), d)
+            for d, (dx, dy) in DELTAS.items() if smap.cells.get((target[0] - dx, target[1] - dy)) == "."]
+    return min(free)[1:] if free else None
 
 
 def talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_steps: int = 40) -> SkillResult:
@@ -263,6 +266,8 @@ def talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_
             out.steps += sub.steps
             if sub.status == "interrupted":
                 return _finish(out, sub.status, sub.reason)
+            if sub.status != "completed" and not sub.steps:  # no way there at all
+                return _finish(out, "blocked", "no_reachable_cell_next_to_target")
             continue  # look again: the person may have moved meanwhile
         if obs.nav.facing != facing:
             res = controller.step(runner, facing, epoch=runner.epoch)  # turns in place: the target cell is blocked

@@ -801,3 +801,15 @@ def test_a_fainted_party_is_one_story_line():
     note_changes(st, Observation((0, 0), 0, "dialogue", Nav("current", 40, 7, 4, "up", "none"), None,
                                  party=(PartyMon("SQUIRTLE", 0, 0, 0, "OK", ()),)), 115, 1, 0, {})
     assert not any("fainted" in s for s in st.story)
+
+
+def test_talking_to_something_whose_way_round_is_off_screen_still_picks_a_cell_next_to_it():
+    """RUN008 session 7 (#1272): in Viridian Forest, the sign at (2,1) beside the north exit (2,0) was reached by
+    column x 2, which joins the player's column only off screen; the talk skill gave up at once."""
+    from pokemon_agent.navigation import _talk_spot
+    from pokemon_agent.screen_map import ScreenMap
+
+    cells = {(x, y): "#" for x in range(2, 12) for y in range(-3, 6)}
+    cells |= {(x, y): "." for x in range(6, 12) for y in range(1, 6)} | {(2, y): "." for y in range(2, 6)}
+    cells[(2, 0)], cells[(2, 1)] = "D", "S"
+    assert _talk_spot(ScreenMap(6, 1, cells), (2, 1), (6, 1)) == ((2, 2), "up")
