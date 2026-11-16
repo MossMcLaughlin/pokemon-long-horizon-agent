@@ -181,3 +181,23 @@ def test_goals_saved_before_cleaning_are_tidied_on_load():
     assert g["note"] == ""
     assert g["tried"] == ["go to x 34, y 32 via x 21, y 31", "talk to girl again (nine times)",
                           "only after the BOULDERBADGE"]
+
+
+def test_progress_restarts_the_stuck_clock_instead_of_ending_it():
+    """RUN008 session 3 (20261116-154904): "Explore Viridian City and find the way on toward Route 2" stayed active
+    for 170 decisions with the parcel undelivered; reaching Route 22 once (#456) meant it was never reviewed again."""
+    st = AgentState()
+    _plan(st, 369, "active: Explore Viridian City toward Route 2\nopen: Deliver OAK's PARCEL to Professor Oak")
+    st.progress += 1  # #456 reached ROUTE 22
+    assert goals.stuck(st, 456) is None
+    assert goals.stuck(st, 480) is None
+    why = goals.stuck(st, 486)
+    assert why and "no progress for 30 decisions" in why
+
+
+def test_code_status_text_copied_into_a_goal_is_removed():
+    """RUN008: "Pokémon Center is behind door (21,9)?: changed since: ROUTE 22 reached: worth trying again"."""
+    assert goals.parse("- checked: Pokémon Center is behind door (21,9)?: changed since: ROUTE 22 reached: worth "
+                       "trying again | tried: door (21,9)") == [
+        ("checked", "Pokémon Center is behind door (21,9)?", "", ["door (21,9)"])]
+    assert goals.parse("- active: Find the gym active since #12; no progress since")[0][1] == "Find the gym"

@@ -27,6 +27,8 @@ TRIED_MAX = 8  # approaches remembered per goal
 TRIED_SHOWN = 4  # the newest ones shown to the planner (it copied whole lists into every reply: D-068, D-070)
 NOTHING = ("none", "nothing", "nothing yet", "none yet", "(none yet)", "(none)", "-", "n/a")  # "tried: none" is not an approach
 TAGS = re.compile(r"\[[^\]]*\]?|[\[\]]|\(and \d+ earlier\)|kept by code, do not copy:?", re.IGNORECASE)  # code's
+STATUS = re.compile(r"\b(?:changed since|progress since|maps entered since|(?:checked|blocked|active|open) "
+                    r"(?:at|since) #\d+)\b.*$", re.IGNORECASE)  # code's status line copied without its brackets
 LABEL = re.compile(r"^\s*(?:(?:note|tried)\s*:\s*)+", re.IGNORECASE)  # "note: note: ..." copied from the view
 CODE_PHRASES = ("nothing has changed since", "worth trying again", "no progress since")
 WORDS_MAX = 12  # per tried approach
@@ -36,7 +38,7 @@ STUCK_AFTER = 30  # decisions an active goal may go without progress before the 
 def clean(text: str) -> str:
     """The agent's own words without what it copied from code's view: [bracketed] status tags, "(and N earlier)",
     "kept by code", repeated "note:" labels, and code's phrases ("nothing has changed since")."""
-    text = " ".join(LABEL.sub("", TAGS.sub(" ", text or "")).split()).strip(" ;,.:|-")
+    text = " ".join(STATUS.sub("", LABEL.sub("", TAGS.sub(" ", text or ""))).split()).strip(" ;,.:|-")
     return "" if any(p.startswith(text.lower()) for p in CODE_PHRASES) else text  # a code phrase, or part of one
 
 
@@ -68,6 +70,7 @@ def tidy(state) -> None:
     """Clean goals saved before `clean` existed (checkpoints from RUN006 and earlier): notes and tried approaches
     without code's copied text, duplicates and half phrases."""
     for g in state.goals:
+        g["text"] = clean(g["text"]) or g["text"]
         g["note"] = clean(g.get("note", ""))
         tried = []
         for t in g.get("tried", []):
@@ -133,14 +136,19 @@ def advance(state, n: int) -> None:
 def stuck(state, n: int) -> str | None:
     """The active goal has gone STUCK_AFTER decisions without code-counted progress (asked once per stretch)."""
     g = next((g for g in state.goals if g["status"] == "active"), None)
-    if g is None or state.progress > g["level"] or n - max(g["since"], g.get("reviewed", 0)) < STUCK_AFTER:
+    if g is None:
         return None
-    if len(state.heard) > g.get("heard", len(state.heard)):  # new conversations meanwhile (a cutscene): not stuck
-        g["heard"] = len(state.heard)
+    if state.progress > g.get("mark", g["level"]) or len(state.heard) > g.get("heard", len(state.heard)):
+        # progress or new conversations (a cutscene): the clock starts again (RUN008: one new map early on kept a
+        # goal from ever being reviewed again, for 170 decisions)
+        g.update(mark=state.progress, heard=len(state.heard), reviewed=n)
+        return None
+    last = max(g["since"], g.get("reviewed", 0))
+    if n - last < STUCK_AFTER:
         return None
     g["reviewed"] = n
-    places = ", ".join(f"map {mid} x{k}" for mid, k in _entered(state, g["since"]).most_common(4)) or "none"
-    return (f'your active goal "{g["text"]}" has had no progress for {n - g["since"]} decisions (maps entered '
+    places = ", ".join(f"map {mid} x{k}" for mid, k in _entered(state, last).most_common(4)) or "none"
+    return (f'your active goal "{g["text"]}" has had no progress for {n - last} decisions (maps entered '
             f"meanwhile: {places}): note what you tried, then mark it checked or blocked, or change your approach")
 
 
