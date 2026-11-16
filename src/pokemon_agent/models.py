@@ -43,6 +43,7 @@ class Usage:
     cost_source: str  # reported | unknown
     attempts: int  # HTTP attempts, including 429 retries
     skipped: tuple[str, ...] = ()  # fallback: earlier models tried for this call and why each failed
+    cut_off: bool = False  # the reply stopped at max_tokens (finish_reason "length"): its last part is missing
 
 
 class UrllibTransport:
@@ -245,6 +246,7 @@ class Models:
             self.cost_unknown = True  # a paid call without a reported cost: the cap cannot be kept, stop paying
         try:
             text = payload["choices"][0]["message"]["content"] or ""
+            cut_off = payload["choices"][0].get("finish_reason") == "length"
         except (KeyError, IndexError, TypeError):
             raise ModelError(f"malformed response from {model}") from None
         if not text.strip():
@@ -252,7 +254,7 @@ class Models:
 
         usage = Usage(role, model, round(self.clock() - start, 3), u.get("prompt_tokens"),
                       u.get("completion_tokens"), float(cost) if isinstance(cost, (int, float)) else None,
-                      "reported" if isinstance(cost, (int, float)) else "unknown", attempt)
+                      "reported" if isinstance(cost, (int, float)) else "unknown", attempt, cut_off=cut_off)
         return text, usage
 
     def _pace(self) -> None:

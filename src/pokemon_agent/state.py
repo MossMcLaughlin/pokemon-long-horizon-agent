@@ -152,7 +152,9 @@ def end_talk(state: AgentState, n: int, map_id) -> bool:
     start = state.talk_from
     times = state.heard[text] = state.heard.get(text, 0) + 1
     said = state.heard_on.setdefault(map_id, []) if map_id is not None else []
-    if times == 1 and len(said) < HEARD_PER_MAP:
+    flat = text.replace(" / ", " ")
+    fight = state.battle is not None or battles.ENEMY.search(flat) or " used " in flat  # kept in battle records
+    if times == 1 and len(said) < HEARD_PER_MAP and not fight:
         said.append(text[:HEARD_CHARS])
     if state.reading and state.reading[0] == map_id:  # the conversation was a sign: remember what it says there
         state.sign_texts.setdefault(map_id, {})[f"{state.reading[1]},{state.reading[2]}"] = text[:SIGN_CHARS]

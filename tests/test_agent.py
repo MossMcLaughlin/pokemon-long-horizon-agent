@@ -742,3 +742,14 @@ def test_the_plans_move_is_never_withheld_as_a_repeat():
     assert offered([lab, step], picks, spot, st, obs) == [step]
     st.plan_parts, st.move_at = {"moves": ["EXIT 12 11"]}, 0
     assert offered([lab, step], picks, spot, st, obs) == [lab, step]
+
+
+def test_battle_pages_are_not_what_was_heard_on_a_map():
+    """RUN006: Route 1's "heard here" was six battle pages ("Wild PIDGEY / appeared!", "Go! BULBASAUR!", ...)."""
+    from pokemon_agent.state import end_talk
+
+    st = AgentState()
+    for pages in (["Wild PIDGEY", "appeared!"], ["BULBASAUR", "used TACKLE!"], ["ROUTE 1", "PALLET TOWN -"]):
+        st.talk = pages
+        end_talk(st, 5, 12)
+    assert st.heard_on[12] == ["ROUTE 1 / PALLET TOWN -"]

@@ -89,8 +89,9 @@ def test_tried_approaches_accumulate_and_a_stuck_goal_is_reviewed():
     for mid, at in ((0, 21), (37, 25), (0, 28), (39, 30), (0, 33), (37, 36)):
         journey.note_visit(st, mid, at)
     text = goals.describe(st)
-    assert "- active: Find Professor Oak | Mom said he is next door | tried: house at (13,5); my house (5,5)" in text
-    assert "[active since #10; maps entered since: map 0 x3, map 37 x2, map 39 x1; no progress since]" in text
+    assert ("- active: Find Professor Oak [active since #10; maps entered since: map 0 x3, map 37 x2, map 39 x1; "
+            "no progress since]\n    kept by code, do not copy: note: Mom said he is next door | tried: house at "
+            "(13,5); my house (5,5)") in text
     assert goals.stuck(st, 30) is None
     st.heard["OAK: Hey! Wait!"] = 1  # a cutscene's conversation while the goal was active: not stuck yet
     assert goals.stuck(st, 41) is None
@@ -104,3 +105,31 @@ def test_tried_none_is_not_an_approach():
     st = AgentState()
     _plan(st, 1, "active: Exit the house | find the door | tried: none")
     assert st.goals[0]["tried"] == []
+
+
+def test_a_cut_off_reply_keeps_the_goals_it_did_not_reach():
+    """RUN006 (20261116-085942): 117 of 129 planner replies stopped at max_tokens inside GOALS, because the planner
+    copied every goal's tried list each time; goals after the cut were dropped and the last line was half a goal."""
+    st = AgentState()
+    _plan(st, 1, "active: Deliver the parcel | tried: Route 1\nopen: Explore Route 22\nopen: Find the blackboard")
+    _plan(st, 5, "active: Deliver the parcel | tried: Route 1; Viridian west\nopen: Explore Rou")  # whole: drops
+    assert [g["text"] for g in st.goals] == ["Deliver the parcel", "Explore Route 22"]  # the blackboard dropped
+    st = AgentState()
+    _plan(st, 1, "active: Deliver the parcel\nopen: Explore Route 22\nopen: Find the blackboard")
+    goals.apply(st, "- active: Deliver the parcel | tried: Viridian west\n- open: Explore Rou", 5, cut_off=True)
+    assert [g["text"] for g in st.goals] == ["Deliver the parcel", "Explore Route 22", "Find the blackboard"]
+    assert st.goals[0]["tried"] == ["Viridian west"]
+
+
+def test_the_planner_writes_goals_after_its_plan():
+    p = planner.parse("CHECK: yes\nOBJECTIVE: go south\nPLAN:\n1. GO 10 35 south edge\nNEXT: GO 10 35\n"
+                      "EXPECT: Pallet Town\nGOALS:\n- active: Deliver the parcel\nLEARNED: x | because: \"y\"")
+    assert p["next"] == "GO 10 35" and goals.parse(p["goals"]) == [("active", "Deliver the parcel", "", [])]
+    assert planner.system_prompt("g").index("NEXT:") < planner.system_prompt("g").index("GOALS (last")
+
+
+def test_tried_none_yet_is_not_an_approach():
+    st = AgentState()
+    _plan(st, 1, "active: Deliver the parcel | tried: none yet; go to (4,10)")
+    _plan(st, 2, "active: Deliver the parcel | tried: (none yet)")
+    assert st.goals[0]["tried"] == ["go to (4,10)"]

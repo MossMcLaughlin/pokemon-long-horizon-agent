@@ -24,7 +24,7 @@ LINE = re.compile(r"^\s*[-*]?\s*(?:\[?\d+\]?[.):]?\s*)?\[?(active|open|done|chec
 NOTE = re.compile(r"\s+(?:\||—|--)\s+")  # "<goal> | <note or reason> | tried: a; b"
 TRIED = re.compile(r"^\s*tried\s*:\s*", re.IGNORECASE)
 TRIED_MAX = 8  # approaches remembered per goal
-NOTHING = ("none", "nothing", "nothing yet", "-", "n/a")  # "tried: none" is not an approach
+NOTHING = ("none", "nothing", "nothing yet", "none yet", "(none yet)", "(none)", "-", "n/a")  # "tried: none" is not an approach
 STUCK_AFTER = 30  # decisions an active goal may go without progress before the planner is asked to review it
 
 
@@ -48,10 +48,13 @@ def _same(a: str, b: str) -> bool:
     return words(a) == words(b) or words(a).startswith(words(b)) or words(b).startswith(words(a))
 
 
-def apply(state, block: str, n: int) -> None:
+def apply(state, block: str, n: int, cut_off: bool = False) -> None:
     """Merge the planner's GOALS section into `state.goals`: update statuses (recording when and at which progress
-    level), add new goals, drop dropped ones, and keep the agent's order."""
+    level), add new goals, drop dropped ones, and keep the agent's order. A reply `cut_off` at max_tokens is only
+    part of the list: its last line may be half a goal, and goals it did not reach are kept, not dropped."""
     lines = parse(block)
+    if cut_off:
+        lines = lines[:-1]
     if not lines:
         return
     order = []
@@ -75,7 +78,8 @@ def apply(state, block: str, n: int) -> None:
                 g["tried"].append(t)
         del g["tried"][:-TRIED_MAX]
         order.append(g)
-    kept = [g for g in state.goals if g not in order and g["status"] in ("checked", "blocked")]  # keep their history
+    kept = [g for g in state.goals if g not in order
+            and (cut_off or g["status"] in ("checked", "blocked"))]  # keep their history
     state.goals[:] = order + kept
     active = [g for g in state.goals if g["status"] == "active"]
     for g in active[1:]:  # one at a time: the first one named
@@ -141,9 +145,9 @@ def describe(state, full: bool = True) -> str:
     for g in sorted(state.goals, key=lambda g: STATUSES.index(g["status"])):  # stable: the agent's order within
         if not full and g["status"] in ("open", "done"):
             continue
-        row = f"- {g['status']}: {g['text']}" + (f" | {g['note']}" if g["note"] else "")
-        if g.get("tried"):
-            row += " | tried: " + "; ".join(g["tried"])
+        row = f"- {g['status']}: {g['text']}"
+        kept = ([f"note: {g['note']}"] if g["note"] else []) + (["tried: " + "; ".join(g["tried"])]
+                                                                 if g.get("tried") else [])
         if g["status"] in ("checked", "blocked"):
             since = changed_since(state, g)
             row += (f" [{g['status']} at #{g['since']}; changed since: {'; '.join(since)}: worth trying again]"
@@ -155,6 +159,8 @@ def describe(state, full: bool = True) -> str:
                        else "no progress since") + "]")
         elif full and g["status"] == "open":
             row += f" [open since #{g['since']}]"
+        if kept:  # on its own line, so the planner copies the goal line without its history
+            row += "\n    kept by code, do not copy: " + " | ".join(kept) if full else " | " + " | ".join(kept)
         rows.append(row)
     head = "Your goals (your own list, kept by code between plans):" if full else "Your goals:"
     return head + "\n" + "\n".join(rows) if rows else ""

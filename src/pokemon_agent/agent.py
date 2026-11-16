@@ -93,13 +93,15 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
         state.plan_failed_at = n
         return False
     log.count("plan_calls")
+    if usage.cut_off:
+        log.count("plan_cut_off")
     count_usage(log, "plan", usage)
     log.event("model_call", reply=reply[:2000], trigger=reason, sections=sizes(parts), **usage.__dict__)
     if reply.strip():
         state.plan, state.plan_at, state.plan_mark = planner.clean(reply), n, planner.progress_mark(state)
         parts = planner.parse(reply)
         planner.apply_notes(state, parts, n, obs.nav.map_id)
-        goals.apply(state, parts["goals"], n)
+        goals.apply(state, parts["goals"], n, cut_off=usage.cut_off)
         parts["moves"] = planner.moves(parts)
         state.plan_parts, state.move_at = parts, 0
         first = planner.current_move(state, list(options), obs, state.memory)

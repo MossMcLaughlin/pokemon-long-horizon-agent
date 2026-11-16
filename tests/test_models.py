@@ -202,3 +202,11 @@ def test_no_credits_stops_at_once():
     m, _ = models(t, model="vendor/paid", spend=2.0)
     with pytest.raises(SpendRefused, match="402"):
         m.call("choose", [])
+
+
+def test_a_reply_stopped_at_max_tokens_is_marked_cut_off():
+    cut = (200, {}, {"choices": [{"message": {"content": "GOALS:\n- active: Deli"}, "finish_reason": "length"}],
+                     "usage": {"prompt_tokens": 10, "completion_tokens": 700, "cost": 0.0}})
+    m, _ = models(FakeTransport(ok(), cut))
+    assert m.call("choose", [])[1].cut_off is False
+    assert m.call("choose", [])[1].cut_off is True

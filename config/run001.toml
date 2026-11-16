@@ -19,7 +19,7 @@ quota_path = "/key"        # only used when every model is :free (not here)
 provider = "openrouter"
 model = "anthropic/claude-haiku-5.5"
 fallback = []
-max_tokens = 700    # CHECK / SITUATION / GOALS / OBJECTIVE / PLAN / NEXT / EXPECT + optional notes
+max_tokens = 700    # CHECK / SITUATION / OBJECTIVE / PLAN / NEXT / EXPECT / GOALS + optional notes (D-068)
 extra = { reasoning = { enabled = false } }   # visible answer only: hidden reasoning would cost output tokens
 
 [roles.choose]      # picker: one option per decision
@@ -27,5 +27,5 @@ provider = "openrouter"
 model = "anthropic/claude-haiku-5.5"
 fallback = []
 vision = true       # the screenshot (A2); Haiku 5.5 accepts images
-max_tokens = 200
+max_tokens = 300    # RUN006: 21 of 611 replies stopped at 200 before their ANSWER line
 extra = { reasoning = { enabled = false } }

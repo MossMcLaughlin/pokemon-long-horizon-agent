@@ -137,6 +137,16 @@ def test_crossing_an_edge_teaches_where_both_maps_end():
     assert route.ways_off()["down"] == [(10, 36)] and route.inside((10, 35)) and not route.inside((10, 36))
 
 
+def test_an_edge_crossed_one_way_is_a_known_exit_both_ways():
+    """RUN006 (20261116-085942): with the parcel, the agent stood at Route 1 (12,30) for ~100 decisions without
+    knowing the south edge leads to Pallet Town: it had only crossed it going north, so only Pallet's side knew."""
+    mem = SpatialMemory()
+    mem.record_step("up", res((0, 10, 0), (12, 10, 35), "map_changed"))  # Pallet's top row up onto Route 1
+    assert mem.map(12).warps == {(10, 35, "down"): (0, 10, 0)} and mem.map(0).warps == {(10, 0, "up"): (12, 10, 35)}
+    mem.record_step("right", res((40, 3, 4), (41, 4, 4), "map_changed"))  # a door or stairs: no way back assumed
+    assert mem.map(41).warps == {}
+
+
 def test_unexplored_ground_is_summarised_in_blocks():
     from pokemon_agent.memory import MapMemory
     m = MapMemory()

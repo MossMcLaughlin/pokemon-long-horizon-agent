@@ -155,6 +155,10 @@ class SpatialMemory:
                 self.map(a.map_id).set_limit("down", a.y)
             elif direction == "left" and b.x == 0:
                 self.map(a.map_id).set_limit("right", a.x)
+            edge = {"down": a.y == 0, "right": a.x == 0, "up": b.y == 0, "left": b.x == 0}[direction]
+            if edge:  # not a door: map connections work both ways, so the way back is known too
+                back = {"up": "down", "down": "up", "left": "right", "right": "left"}[direction]
+                self.map(a.map_id).warps.setdefault((a.x, a.y, back), (b.map_id, b.x, b.y))
         elif (a.x, a.y) != (b.x, b.y):
             m.edges[key] = (a.x, a.y)
             m.blocked.pop(key, None)

@@ -18,7 +18,7 @@ RETRY_AFTER = 3  # decisions to wait after a failed planner call (a slow or over
 REPLAN_MIN_GAP = 3  # a picker's REPLAN within this many decisions of the last plan is ignored
 TALK_SETTLE = 2  # a conversation replans only after a decision with no new text (cutscenes: one plan, not one per box)
 MAX_PLAN_CHARS = 1400
-PARTS = ("CHECK", "SITUATION", "GOALS", "OBJECTIVE", "PLAN", "NEXT", "EXPECT", "LEARNED", "FORGET", "RULED OUT")
+PARTS = ("CHECK", "SITUATION", "OBJECTIVE", "PLAN", "NEXT", "EXPECT", "GOALS", "LEARNED", "FORGET", "RULED OUT")
 LISTS = ("LEARNED", "FORGET", "RULED OUT")  # may appear several times
 NOTES_MAX = 20  # the agent's own game notes (LEARNED)
 RULED_OUT_MAX = 8
@@ -36,14 +36,6 @@ def system_prompt(goal: str) -> str:
             "Reply in this order:\n"
             "CHECK: yes / no / unknown: did your previous EXPECT happen? Name the fact that shows it.\n"
             "SITUATION: one or two sentences on where the player is and what has happened.\n"
-            "GOALS: your whole to-do list, one goal per line in the order you mean to try them, as "
-            "'- <status>: <goal> | <note> | tried: <approach>; <approach>'. Statuses: active (the one you pursue now), open (to try later), done, "
-            "checked (you looked and it was not there), blocked (the way is closed for now), dropped (forget it). "
-            "Copy a goal's wording exactly to keep it (new wording is a new goal). Update the list with what you just "
-            "learned or did: under tried, only the approaches new since your last plan (code keeps the earlier ones), so "
-            "you do not repeat them. A finished goal gets the status done (not a note), and the next goal becomes "
-            "active. A checked or blocked goal is shown as "
-            "worth trying again once something has changed.\n"
             "OBJECTIVE: one line, the next step toward your active goal. Repeat it unchanged unless it was achieved "
             "or disproved.\n"
             "PLAN: one to three short numbered steps, each starting with its move when it has one (GO x y, TALK x y, "
@@ -52,6 +44,14 @@ def system_prompt(goal: str) -> str:
             "NEXT: one of GO x y | TALK x y | EXPLORE up/down/left/right | EXIT x y, or a short sentence if none "
             "fits.\n"
             "EXPECT: one line: what should be seen or happen if this plan is right.\n"
+            "GOALS (last, after EXPECT): your whole to-do list, one short line per goal in the order you mean to "
+            "try them: '- <status>: <goal>', adding ' | <note>' only for a new or changed note and ' | tried: "
+            "<approach>; <approach>' only for approaches new since your last plan. Code keeps every goal's notes and "
+            "earlier tried approaches and shows them to you under it: never copy them. Statuses: active (the one you "
+            "pursue now), open (to try later), done, checked (you looked and it was not there), blocked (the way is "
+            "closed for now), dropped (forget it). Copy a goal's wording exactly to keep it (new wording is a new "
+            "goal). A finished goal gets the status done, and the next goal becomes active. A checked or blocked goal "
+            "is shown as worth trying again once something has changed.\n"
             "When CHECK is no, add RULED OUT: <up to 12 words> naming the guess that was wrong (it is kept and shown "
             "as 'do not retry'). Optional: LEARNED: <up to 20 words> | because: \"<words quoted exactly from a "
             "conversation, sign or battle text you read>\" for lasting game knowledge (who someone is, how "
