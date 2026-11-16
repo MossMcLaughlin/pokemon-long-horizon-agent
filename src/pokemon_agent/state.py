@@ -28,9 +28,7 @@ class AgentState:
     picks: Counter = field(default_factory=Counter)  # progress monitor: (spot, option key) -> times chosen
     start_map: int | None = None
     decisions: int = 0
-    milestones: list[dict] = field(default_factory=list)  # recorded candidates (deduplicated)
-    party_verified: int | None = None  # party count at the last confirmed milestone (or start)
-    events: list[str] = field(default_factory=list)  # journal written by code: map changes, texts, plans, claims
+    events: list[str] = field(default_factory=list)  # journal written by code: map changes, texts, plans, milestones
     plan: str = ""  # latest planner output
     plan_at: int = 0  # decision it was made at
     arrived: list | None = None  # [map, from_map, decision, x, y] of the last map change
@@ -60,8 +58,7 @@ class AgentState:
     battle: dict | None = None  # the battle in progress (battles.start / note)
     battles: list = field(default_factory=list)  # code-written one-line summaries of finished battles (battles.summary)
     bag_seen: list | None = None  # [[item, qty], ...] at the last decision (to notice items gained or lost)
-    evidence: list = field(default_factory=list)  # code-written facts a milestone claim can rest on: {"at", "text"}
-    evidence_used: int = 0  # evidence[:evidence_used] already backs a confirmed milestone
+    evidence: list = field(default_factory=list)  # code-written facts (battle won, bag change, "received"): {"at", "text"}
     goals: list = field(default_factory=list)  # the to-do list (goals.py): {"id", "text", "status", "since", ...}
     progress: int = 0  # code-counted progress: story lines and evidence added so far (goals: worth retrying?)
     visits: list = field(default_factory=list)  # [map id, decision] of every map entered, in order (journey.py)
@@ -72,8 +69,7 @@ class AgentState:
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
                 "picks": [[list(k), n] for k, n in self.picks.items()], "start_map": self.start_map,
-                "decisions": self.decisions, "milestones": copy.deepcopy(self.milestones),
-                "party_verified": self.party_verified, "events": list(self.events), "plan": self.plan,
+                "decisions": self.decisions, "events": list(self.events), "plan": self.plan,
                 "plan_at": self.plan_at, "arrived": self.arrived,
                 "no_progress": self.no_progress,
                 "talk": list(self.talk), "talk_from": self.talk_from, "last_talk": copy.deepcopy(self.last_talk),
@@ -88,7 +84,7 @@ class AgentState:
                 "story": list(self.story), "talked": {str(k): list(v) for k, v in self.talked.items()},
                 "stall_mark": list(self.stall_mark), "stall_since": self.stall_since, "battle_seen": self.battle_seen,
                 "battle": copy.deepcopy(self.battle), "battles": list(self.battles), "bag_seen": self.bag_seen,
-                "evidence": copy.deepcopy(self.evidence), "evidence_used": self.evidence_used,
+                "evidence": copy.deepcopy(self.evidence),
                 "goals": copy.deepcopy(self.goals), "progress": self.progress,
                 "visits": copy.deepcopy(self.visits), "benchmark": copy.deepcopy(self.benchmark),
                 "battle_counts": dict(self.battle_counts), "run_name": self.run_name}
@@ -97,8 +93,7 @@ class AgentState:
     def from_dict(cls, d: dict) -> AgentState:
         st = cls(goal=d["goal"], memory=SpatialMemory.from_dict(d["memory"]), history=list(d["history"]),
                  picks=Counter({_tuples(k): n for k, n in d["picks"]}), start_map=d["start_map"],
-                 decisions=d["decisions"], milestones=d.get("milestones", []),
-                 party_verified=d.get("party_verified"), events=d.get("events", []), plan=d.get("plan", ""),
+                 decisions=d["decisions"], events=d.get("events", []), plan=d.get("plan", ""),
                  plan_at=d.get("plan_at", 0), arrived=d.get("arrived"),
                  no_progress=d.get("no_progress", 0),
                  talk=d.get("talk", []),
@@ -115,7 +110,7 @@ class AgentState:
                  talked={int(k): v for k, v in d.get("talked", {}).items()}, stall_mark=d.get("stall_mark", []),
                  stall_since=d.get("stall_since", 0), battle_seen=d.get("battle_seen", "none"),
                  battle=d.get("battle"), battles=d.get("battles", []), bag_seen=d.get("bag_seen"),
-                 evidence=d.get("evidence", []), evidence_used=d.get("evidence_used", 0),
+                 evidence=d.get("evidence", []),
                  goals=d.get("goals", []), progress=d.get("progress", 0),
                  visits=d.get("visits", []), benchmark=d.get("benchmark", {}),
                  battle_counts=d.get("battle_counts", {}), run_name=d.get("run_name", ""))
@@ -263,9 +258,7 @@ def add_evidence(state: AgentState, n: int, text: str) -> None:
         return  # the same page read again over a few actions is one piece of evidence
     state.evidence.append({"at": n, "text": text})
     state.progress += 1
-    drop = max(0, len(state.evidence) - EVIDENCE_KEPT)
-    del state.evidence[:drop]
-    state.evidence_used = max(0, state.evidence_used - drop)
+    del state.evidence[:-EVIDENCE_KEPT]
 
 
 def note_result(state: AgentState, option, res, obs: Observation, n: int) -> None:

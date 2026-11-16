@@ -48,6 +48,7 @@ Earlier lineages: RUN007 ended at Pewter City (`checkpoints/20261116-145242-end`
 **Known gaps to look at later:** party screen when choosing a Pokémon for an item outside battle (decoded, only checked in battle and in R15); the "learn a new move / delete a move?" sequence; evolution screens; blackout recovery (the game warps to the last Center; the story line is written, nothing else); the planner view is ~11k characters on a long run.
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
+**Reviewed 2026-11-16 (D-075):** D-067–D-074, A13 labels, fixture, D-027 approved; D-072 approved for now (watch for mislabelled buildings later); model-claimed milestones (D-021) removed.
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
 - D-004/D-005 Runner limits; `epoch=` optional until M03 controller makes it mandatory.
 - D-006 fixture input gating (text, then still screen) — same input-readiness gap will matter in M03.

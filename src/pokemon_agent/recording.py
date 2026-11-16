@@ -26,7 +26,7 @@ DECISION_HOLD_S = 2.0  # time to read the model's reason in the video
 LINE_H = 18
 WRAP = 66
 COLORS = {"head": (255, 220, 120), "dim": (150, 150, 165), "text": (230, 230, 230), "think": (140, 210, 255),
-          "pick": (255, 255, 255), "ok": (130, 220, 140), "bad": (240, 130, 120), "milestone": (255, 170, 255),
+          "pick": (255, 255, 255), "ok": (130, 220, 140), "bad": (240, 130, 120),
           "plan": (255, 190, 110)}
 FONTS = ("/System/Library/Fonts/Menlo.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
 BAD_RESULTS = ("no_progress", "input_ignored", "turn_only", "invalid", "rejected", "no_more_leads", "uncertain")
@@ -106,7 +106,7 @@ class Recorder:
         top = y + 4 + LINE_H + 4
         rows = []
         for style, text in self.log[-40:]:
-            indent = "" if style in ("head", "milestone", "plan") else "   "
+            indent = "" if style in ("head", "plan") else "   "
             rows += [(style, (indent if i else "") + ln) for i, ln in
                      enumerate(textwrap.wrap(text, WRAP - 3, subsequent_indent=indent) or [""])]
         fit = max(0, (H - 8 - top) // LINE_H)
@@ -160,18 +160,10 @@ def _short(label: str) -> str:
     return label.replace("; also tries edges along the way", "")
 
 
-def split_reply(reply: str) -> tuple[str, str | None]:
-    """(reason text without the ANSWER/MILESTONE lines, milestone or None)."""
-    reason, milestone = [], None
-    for line in (reply or "").splitlines():
-        u = line.strip().upper()
-        if u.startswith("ANSWER:"):
-            continue
-        if u.startswith("MILESTONE:"):
-            milestone = line.split(":", 1)[1].strip()
-            continue
-        reason.append(line.strip())
-    return " ".join(x for x in reason if x), milestone
+def split_reply(reply: str) -> str:
+    """The reason text without the ANSWER line."""
+    return " ".join(ln.strip() for ln in (reply or "").splitlines()
+                    if ln.strip() and not ln.strip().upper().startswith("ANSWER:"))
 
 
 class Observer:
@@ -205,11 +197,9 @@ class VideoObserver(Observer):
     def chose(self, step, reply, choice, usage):
         if self.rec.log and self.rec.log[-1] == ("dim", "thinking..."):
             self.rec.log.pop()
-        reason, milestone = split_reply(reply)
+        reason = split_reply(reply)
         lat = f"  ({usage.latency_s:.1f}s)" if usage else ""
         self.rec.log.append(("think", f'"{reason or reply.strip()}"{lat}'))
-        if milestone:
-            self.rec.log.append(("milestone", f"   MILESTONE claimed: {milestone}"))
         self.rec.log.append(("pick", f"-> {_short(choice)}" if choice else "-> invalid reply: safe wait"))
         self.rec.set_panel(hold_s=DECISION_HOLD_S)
 
@@ -236,11 +226,9 @@ class ConsoleObserver(Observer):
         print(f"\n[{step}] {mode} | {_position(context)}", flush=True)
 
     def chose(self, step, reply, choice, usage):
-        reason, milestone = split_reply(reply)
+        reason = split_reply(reply)
         lat = f"{usage.latency_s:.1f}s" if usage else "-"
         print(f"  thinks ({lat}): {reason or reply.strip()}", flush=True)
-        if milestone:
-            print(f"  MILESTONE claimed: {milestone}", flush=True)
         print(f"  -> {choice or 'invalid reply: safe wait'}", flush=True)
 
     def outcome(self, step, choice, result, counters):

@@ -92,7 +92,7 @@ spend cap that covers the whole run across resumes.
 | Acting | `controller` (one checked press/step/menu choice), `navigation` (walk, talk, explore skills) |
 | Memory | `memory` (cells walked/seen, exits, paths), `state` (everything the agent carries; checkpointed) |
 | Deciding | `options` (legal actions, answer parsing, execution), `prompt` (what each model reads), `planner`, `agent` (the loop) |
-| Game facts | `battles` (battle record from battle text), `milestones` (claims + evidence + checkpoints), `goals` (to-do list), `journey` (trail of map visits, map names), `benchmark` (official run statistics) |
+| Game facts | `battles` (battle record from battle text), `goals` (to-do list), `journey` (trail of map visits, map names), `benchmark` (official run statistics and milestones, each with a checkpoint) |
 | Plumbing | `models` (API, fallbacks, spend guard), `runlog`, `recording` (video), `checkpoint`, `cli`, `tools/` |
 
 ## Big decisions so far (newest first)

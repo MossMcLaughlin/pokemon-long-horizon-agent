@@ -88,10 +88,9 @@ def test_r08_naming_keyboard_is_naming_not_dialogue(yes_no_state):
         assert r.frame_count == frames
 
 
-def test_starter_milestone_pending_then_confirmed_with_checkpoint(yes_no_state, tmp_path):
-    """Scripted model claims the milestone at Oak's question (party 0: pending), picks YES,
-    then claims again at the nickname prompt (party 1: confirmed) and declines a nickname.
-    Each recorded claim writes a checkpoint that restores with the matching party."""
+def test_starter_milestone_is_checked_by_code_and_claims_are_ignored(yes_no_state, tmp_path):
+    """Scripted model picks YES at Oak's question, declines a nickname and writes MILESTONE lines (D-075: no longer
+    read). Only code records milestones; the starter's checkpoint restores with the party of 1."""
     import json
     import re
 
@@ -121,20 +120,16 @@ def test_starter_milestone_pending_then_confirmed_with_checkpoint(yes_no_state, 
         r.load_state(yes_no_state)
         state = AgentState()
         log = RunLog(tmp_path / "runs", {}, run_id="s")
-        run_episode(r, Models(cfg, transport=Claimer(), sleep=lambda s: None), log, max_actions=6, state=state,
+        run_episode(r, Models(cfg, transport=Claimer(), sleep=lambda s: None), log, max_actions=12, state=state,
                     on_checkpoint=lambda tag: checkpoint.write(tmp_path / "ck", tag, r, state.to_dict(), {}))
-    every = [json.loads(x) for x in (log.dir / "milestones.jsonl").read_text().splitlines()]
-    # benchmark.py records the starter once the game has written its data (level > 0), which can be after this
-    # short episode ends
-    assert [x["id"] for x in every if x.get("source") == "code"] in ([], ["starter"])
-    recs = [x for x in every if x.get("source") != "code"]  # the model's own claims
-    assert [x["status"] for x in recs] == ["pending_review", "confirmed"]
-    assert recs[1]["verified_by"].startswith("party count 0 -> 1")  # confirmed by the party increase (late check or claim)
+    path = log.dir / "milestones.jsonl"
+    every = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
+    assert all(x.get("source") == "code" for x in every)  # the MILESTONE lines were not recorded
+    assert [x["id"] for x in every] == ["starter"]
     with Runner.open(ROM) as r:
-        agent_d, _, _ = checkpoint.load(recs[1]["checkpoint"], r)
-        assert read_party_count(r) == 1 and agent_d["party_verified"] == 1
-    events = (log.dir / "events.jsonl").read_text()
-    assert '"party_count_changed"' in events
+        checkpoint.load(every[0]["checkpoint"], r)
+        assert read_party_count(r) == 1
+    assert '"party_count_changed"' in (log.dir / "events.jsonl").read_text()
 
 
 def test_party_reader_after_taking_the_starter(yes_no_state):

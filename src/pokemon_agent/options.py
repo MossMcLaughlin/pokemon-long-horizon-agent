@@ -166,12 +166,6 @@ def parse_replan(reply: str) -> str | None:
     return " ".join(m.group(1).split()[:15]) if m else None
 
 
-def parse_milestone(reply: str) -> str | None:
-    """The claim after MILESTONE:, or None (also for "none", "none yet", "no", "n/a")."""
-    m = re.search(r"MILESTONE:\s*(.+)", reply or "", re.IGNORECASE)
-    text = m.group(1).strip()[:80] if m else ""
-    return None if not text or re.fullmatch(r"(none|no|n/?a|nothing)\b.*", text, re.IGNORECASE) else text
-
 
 @dataclass(frozen=True)
 class Outcome:

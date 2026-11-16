@@ -75,5 +75,5 @@ def test_agent_state_dict_is_a_snapshot():
     st = _state()
     d = st.to_dict()
     st.history.append("later")
-    st.milestones.append({"x": 1})
-    assert d["history"] == ["explore up -> scene_transition"] and d["milestones"] == []
+    st.goals.append({"x": 1})
+    assert d["history"] == ["explore up -> scene_transition"] and d["goals"] == []

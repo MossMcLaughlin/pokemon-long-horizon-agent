@@ -15,9 +15,8 @@ from collections import Counter
 
 from pokemon_agent import benchmark, goals, journey, planner
 from pokemon_agent.environment import Observation, observe
-from pokemon_agent.milestones import note_milestone, verify_pending
 from pokemon_agent.models import CallBudgetExhausted, ModelError, Models, SpendRefused, image_part
-from pokemon_agent.options import (REPEAT_LIMIT, Option, execute, legal_options, parse_milestone, parse_replan,
+from pokemon_agent.options import (REPEAT_LIMIT, Option, execute, legal_options, parse_replan,
                                    pick_key, resolve)
 from pokemon_agent.prompt import build_messages, grid_image, sections, sizes
 from pokemon_agent.rom_profile import location, place_text, read_party_count
@@ -131,17 +130,14 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                 counters_before: dict | None = None) -> dict:
     """Run up to `max_actions` decisions. `state` (new if None) is updated in place, so the
     caller can checkpoint it afterwards together with the emulator. `on_checkpoint(tag)` is
-    called at a safe boundary when a new milestone candidate is recorded."""
+    called at a safe boundary when code confirms a milestone (benchmark.check)."""
     state = state if state is not None else AgentState()
     if goal is not None:
         state.goal = goal
     memory, history, picks = state.memory, state.history, state.picks
     if state.start_map is None:
         state.start_map = observe(runner).nav.map_id
-    if state.party_verified is None:
-        state.party_verified = read_party_count(runner)
     party_seen = read_party_count(runner)
-    verify_pending(runner, log, state, state.decisions + 1, on_checkpoint)  # e.g. resumed right after a claim
     model_errors = waits = same_screen = 0
     last_mode = None
     pending: dict = {}  # planner triggers seen since the last plan (planner.reason_to_plan)
@@ -161,12 +157,10 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         if party != party_seen:
             log.event("party_count_changed", before=party_seen, after=party, decision=n)
             party_seen = party
-            verify_pending(runner, log, state, n, on_checkpoint)  # between actions: a safe boundary
         if state.evidence and state.evidence[-1] is not evidence_seen:  # code wrote new evidence (battle, bag, text)
             evidence_seen = state.evidence[-1]
             log.event("evidence", decision=n, text=evidence_seen["text"])
             picks.clear()  # a new item or battle result can make an old door worth taking again
-            verify_pending(runner, log, state, n, on_checkpoint)
         if obs.mode not in ("dialogue", "choice", "transition") and end_talk(state, n - 1, obs.nav.map_id):
             if state.last_talk["times"] == 1:  # a repeat says nothing new: no replan
                 pending["talk"] = "a new conversation just ended (read it: it may change the plan)"
@@ -213,9 +207,6 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             if model_errors >= MAX_CONSECUTIVE_MODEL_ERRORS:
                 return log.close("stopped", "model_errors")
             continue  # no game input was sent for this decision
-        claim = parse_milestone(reply)
-        if claim:  # before any input: this is a safe boundary for the checkpoint
-            note_milestone(runner, log, state, obs, claim, n, on_checkpoint)
         if (report := parse_replan(reply)) and n - state.plan_at >= planner.REPLAN_MIN_GAP:
             pending["replan"] = f"the action picker reports (its view, not a fact): {report}"
         if option is None:
