@@ -2,7 +2,7 @@
 
 **Current milestone:** M07–M09 (owner asked 2026-11-15 to implement M07 → M09 with ≤ 300 requests of live testing)
 **Next task:** M07 live check (parcel) → M08 (shop) → M09 Brock; see "Next task" below
-**Last updated:** 2026-11-15 (D-048–D-050; owner brief in docs/OWNER_BRIEF.md)
+**Last updated:** 2026-11-15 (D-048–D-059; owner brief in docs/OWNER_BRIEF.md)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -44,7 +44,7 @@
 Code done without live testing (2026-11-15): bag/money, battle records, claim evidence by kind (D-048, D-058); catch R13, heal R14, potion R15, party menu (D-049, D-053, D-055); one-step moves, no calls on fading/unreadable screens (D-050, D-055); the agent's own goals with tried approaches, progress while active and a stuck review (D-052, D-054, D-056, D-057); where-you-have-been trail and map names (D-057); amount boxes (D-058).
 
 **Live tests to run (in this order):**
-1. **Goals + journey, new game** (~150 calls): the agent writes and updates its own goals (done / checked / blocked / tried), does not re-enter its home and RED's house over and over (trail shows it), reaches the lab and gets a starter. Compare with `runs/20261115-221815`.
+1. **Goals + journey**: first check done in `runs/20261115-223426` (new game, 92 calls): no house loop, starter at #64, rival won, goals updated with tried approaches. **Next: resume `checkpoints/20261115-223426-end`** (Pallet Town after the lab, CHARMANDER, rival beaten) with D-059, ~150 calls: does it find the north exit (x 10–11) to Route 1 and reach Viridian with goals it keeps up to date?
 2. **M07 gate** (resume from a Viridian checkpoint, ~150 calls): finds the Viridian Mart, OAK's PARCEL arrives (evidence "bag gained OAK's PARCEL"), goal "deliver it" written by the agent, delivered to Oak ("bag no longer has OAK's PARCEL"), Pokédex/balls received; milestone claims confirmed by the right evidence kind.
 3. **M08 live**: buy POKé BALLs at a Mart (check the amount box options on the real screen, D-058), catch a wild Pokémon (check the ball count drops; it did not in the fixture, D-049), heal at a Center, use a Potion from the menu.
 4. **M09**: Route 2, Viridian Forest (large map: trail and unseen-ground options), Pewter City, Brock. Watch battle records (type lessons in LEARNED notes), switching, healing before the gym.
