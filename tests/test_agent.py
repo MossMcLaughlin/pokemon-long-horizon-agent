@@ -543,3 +543,19 @@ def test_only_the_first_wild_win_is_milestone_evidence():
             "Wild RATTATA / appeared!", "SQUIRTLE gained / 20 EXP. Points!")), fight, n)
         note_changes(st, walk, n + 1, 1, 1, pending)
     assert len(st.battles) == 2 and [e["text"] for e in st.evidence] == ["wild battle won"]
+
+
+def test_an_amount_box_offers_up_down_and_confirm():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.options import legal_options
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import Box, Line, ScreenRead
+    items = Box(2, 4, 12, 19, "", (Line(4, " POKé BALL", False), Line(5, "        ¥200", False)), cursor_row=None,
+                inactive_cursor_row=4, prompt=False, inline_cursor=False)
+    amount = Box(9, 7, 11, 19, "", (Line(10, " ×01      ¥200", False),), cursor_row=None, inactive_cursor_row=None,
+                 prompt=False, inline_cursor=False)
+    obs = Observation((0, 0), 0, "menu", Nav("current", 42, 3, 4, "up", "none"), ScreenRead((items, amount), ()))
+    labels = [o.label for o in legal_options(obs)]
+    assert "press up (more)" in labels and "press down (fewer)" in labels and "press a (confirm the amount)" in labels
+    plain = Observation((0, 0), 0, "menu", obs.nav, ScreenRead((items,), ()))
+    assert not [o for o in legal_options(plain) if o.arg == "up"]

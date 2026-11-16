@@ -88,10 +88,11 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
                     opts.append(Option("warp", target=(x, y, d, to_map), note=f"(map {to_map}: {'; '.join(facts)})"))
         return opts + [Option("step", d) for d in controller.DIRECTIONS] + [Option("press", "a"), Option("press", "start")]
     if obs.mode == "dialogue":
-        return [Option("advance")]
+        return [Option("advance")] + _amount_options(obs)
     if obs.mode in ("choice", "menu"):
         labels = [o for m in obs.screen.menus if not m.inline_cursor for o in m.options]
-        return _fight_options(obs, labels) + [Option("select", label) for label in labels] + [Option("press", "b")]
+        return (_fight_options(obs, labels) + [Option("select", label) for label in labels] + _amount_options(obs)
+                + [Option("press", "b")])
     if obs.mode == "battle":  # animations / HP bars between battle texts and menus: nothing to decide
         return [Option("wait")]
     # anything else (a quantity chooser such as "×01 ¥200", a Pokédex page, a fade): buttons; up/down change amounts
@@ -106,6 +107,18 @@ def _fight_options(obs: Observation, labels: list[str]) -> list[Option]:
     shown = {ln.text.strip() for ln in obs.screen.free_text}
     mon = next((m for m in obs.party if m.name in shown and m.hp > 0), obs.party[0])
     return [Option("fight", move, note=f"({pp} PP left)") for move, pp in mon.moves if pp > 0]
+
+
+AMOUNT = re.compile(r"×\s*\d+")
+
+
+def _amount_options(obs: Observation) -> list[Option]:
+    """A box showing an amount without a cursor (a shop's "×01 ¥200", tossing items): up/down change it, A confirms."""
+    boxes = getattr(obs.screen, "boxes", ())
+    if not any(not b.is_menu and any(AMOUNT.search(ln.text) for ln in b.lines) for b in boxes):
+        return []
+    return [Option("press", "up", note="(more)"), Option("press", "down", note="(fewer)"),
+            Option("press", "a", note="(confirm the amount)")]
 
 
 FIGHT_MENU_POLLS = 20  # x 4 frames: the move list appears a few frames after FIGHT is confirmed

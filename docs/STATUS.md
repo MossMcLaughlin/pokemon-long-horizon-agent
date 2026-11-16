@@ -40,12 +40,16 @@
 - **M06c GATE-STARTER passed (2026-11-15)**: main goal only, own play — Oak triggered at the town's north edge, fire Pokémon chosen, no nickname (`runs/20261114-235206`, decision 95); claim confirmed (party 0→1) with milestone checkpoint `checkpoints/20261115-000213-m02`. Then **won the rival battle** live (`runs/20261115-000213`).
 - M07 so far: party reader, battle text/menus/move list, enemy HP bar, level-up page (D-028, D-031); **R11 passes** (wild battle interrupts go_to on Route 1, RUN, route resumes).
 
-## Next task: M07 → M09 (live budget for this stretch used up: ~299/300 on 2026-11-15)
-- Best new-game run `runs/20261115-204852` (200 calls): starter, rival battle won, Route 1, Viridian City and Center. Resumes from there (211551, 214519, 215704) ground on Route 22 (SQUIRTLE L8, BUBBLE), then got stuck in the bag menu (fixed in D-055).
-- Done in code: bag/money readers, battle records, milestone evidence (D-048); catch R13, heal R14, potion R15, party screen menu (D-049, D-053, D-055); one-step moves, no calls on fading/unreadable screens (D-050, D-055); doors never entered (D-051); the agent's own goal list (D-052, D-054).
-- **Next live run** (new quota): resume `checkpoints/20261115-215704-end` (Viridian, SQUIRTLE 2/27 → first heal, then the agent's goals), 100–150 calls; check: goals updated with what it learns, the Viridian Mart found, OAK's PARCEL in the bag (evidence "bag gained OAK's PARCEL"), delivered (evidence "bag no longer has OAK's PARCEL") = **M07 gate**.
-- Then M08 live: buy POKé BALLs (quantity chooser: up/down presses are offered, untested), catch, heal. Then M09: Route 2, Viridian Forest, Pewter Gym (Brock).
-- Open: any fresh evidence confirms the latest claim (D-048); the picker claims a milestone for small things ("Potion selected"), each with a checkpoint; the ball count did not drop after the fixture catch (D-049).
+## Next task: M07 → M09 — what is left, and the live tests for when the quota resets
+Code done without live testing (2026-11-15): bag/money, battle records, claim evidence by kind (D-048, D-058); catch R13, heal R14, potion R15, party menu (D-049, D-053, D-055); one-step moves, no calls on fading/unreadable screens (D-050, D-055); the agent's own goals with tried approaches, progress while active and a stuck review (D-052, D-054, D-056, D-057); where-you-have-been trail and map names (D-057); amount boxes (D-058).
+
+**Live tests to run (in this order):**
+1. **Goals + journey, new game** (~150 calls): the agent writes and updates its own goals (done / checked / blocked / tried), does not re-enter its home and RED's house over and over (trail shows it), reaches the lab and gets a starter. Compare with `runs/20261115-221815`.
+2. **M07 gate** (resume from a Viridian checkpoint, ~150 calls): finds the Viridian Mart, OAK's PARCEL arrives (evidence "bag gained OAK's PARCEL"), goal "deliver it" written by the agent, delivered to Oak ("bag no longer has OAK's PARCEL"), Pokédex/balls received; milestone claims confirmed by the right evidence kind.
+3. **M08 live**: buy POKé BALLs at a Mart (check the amount box options on the real screen, D-058), catch a wild Pokémon (check the ball count drops; it did not in the fixture, D-049), heal at a Center, use a Potion from the menu.
+4. **M09**: Route 2, Viridian Forest (large map: trail and unseen-ground options), Pewter City, Brock. Watch battle records (type lessons in LEARNED notes), switching, healing before the gym.
+
+**Known gaps to look at later:** party screen when choosing a Pokémon for an item outside battle (decoded, only checked in battle and in R15); the "learn a new move / delete a move?" sequence; evolution screens; blackout recovery (the game warps to the last Center; the story line is written, nothing else); the planner view is ~11k characters on a long run.
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:

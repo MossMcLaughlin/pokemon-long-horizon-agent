@@ -122,3 +122,14 @@ def test_bag_changes_and_received_texts_become_evidence():
     assert [e["text"] for e in st.evidence] == ['read "BLUE got / OAK\'s PARCEL!"', "bag gained OAK's PARCEL",
                                                 "bag no longer has OAK's PARCEL"]
     assert AgentState.from_dict(st.to_dict()).evidence == st.evidence
+
+
+def test_a_claim_needs_evidence_of_its_kind(tmp_path):
+    from pokemon_agent.state import add_evidence
+    emu, r, log, st = _setup(tmp_path, party=1)
+    add_evidence(st, 40, "bag gained POTION")
+    assert note_milestone(r, log, st, OBS, "Defeated the rival", 41)["status"] == "pending_review"  # a bag change
+    assert note_milestone(r, log, st, OBS, "Received a POTION", 42)["status"] == "confirmed"
+    add_evidence(st, 50, "wild battle won")
+    assert note_milestone(r, log, st, OBS, "Got OAK's PARCEL", 51)["status"] == "pending_review"  # a battle win
+    assert note_milestone(r, log, st, OBS, "Won my first battle", 52)["status"] == "confirmed"

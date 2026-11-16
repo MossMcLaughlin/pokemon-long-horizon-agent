@@ -56,6 +56,15 @@ the next open goal in the agent's order becomes active; when none is active or o
 its goals. The plan's OBJECTIVE is the next step toward the active goal. The planner sees the whole list with its
 history; the picker sees the active goal and what is checked or blocked.
 
+## Where the agent has been (D-057)
+
+Both models see a trail of map entries ("#15 map 0 (PALLET TOWN) -> #31 map 39 (sign at its door: "RED's house";
+young woman) -> #34 map 0 -> #35 map 37 (your home; MOM)"), the maps entered most often, and names for maps built
+only from what the agent saw: "your home" (the building the game started in), the sign read beside a building's
+door, the people met inside. Exits are listed by their door cell. Goals can list what was tried, and the active goal
+shows the maps entered and the progress made since it became active; 30 decisions without progress ask the planner
+to review it.
+
 ## Modules (one job each)
 
 | Layer | Modules |
@@ -66,7 +75,7 @@ history; the picker sees the active goal and what is checked or blocked.
 | Acting | `controller` (one checked press/step/menu choice), `navigation` (walk, talk, explore skills) |
 | Memory | `memory` (cells walked/seen, exits, paths), `state` (everything the agent carries; checkpointed) |
 | Deciding | `options` (legal actions, answer parsing, execution), `prompt` (what each model reads), `planner`, `agent` (the loop) |
-| Game facts | `battles` (battle record from battle text), `milestones` (claims + evidence + checkpoints), `goals` (to-do list) |
+| Game facts | `battles` (battle record from battle text), `milestones` (claims + evidence + checkpoints), `goals` (to-do list), `journey` (trail of map visits, map names) |
 | Plumbing | `models` (API, fallbacks, spend guard), `runlog`, `recording` (video), `checkpoint`, `cli`, `tools/` |
 
 ## Big decisions so far (newest first)

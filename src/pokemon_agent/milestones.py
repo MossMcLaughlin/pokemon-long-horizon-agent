@@ -15,9 +15,23 @@ from pokemon_agent.state import AgentState, add_story
 LATE_VERIFY_WINDOW = 10  # decisions between a claim and the evidence for it (either order)
 
 
-def _fresh(state: AgentState, n: int) -> list[dict]:
-    """Evidence not yet used by a confirmed milestone, from the last LATE_VERIFY_WINDOW decisions."""
-    return [e for e in state.evidence[state.evidence_used:] if n - e["at"] <= LATE_VERIFY_WINDOW]
+# What a claim is about (its words) -> what evidence can back it (words in the evidence text)
+KINDS = ((("beat", "defeat", "won", "win ", "victory"), ("battle won",)),
+         (("caught", "catch", "captur"), ("caught it",)),
+         (("got", "receiv", "obtain", "deliver", "gave", "given", "item", "parcel", "badge", "bought", "buy"),
+          ("bag ", "read ")))
+
+
+def _fresh(state: AgentState, n: int, claim: str = "") -> list[dict]:
+    """Evidence not yet used by a confirmed milestone, from the last LATE_VERIFY_WINDOW decisions, of a kind that
+    fits the claim ("beat my rival" needs a battle won; "got the parcel" a bag change or a "received" text). A claim
+    in none of these words may rest on any fresh evidence."""
+    fresh = [e for e in state.evidence[state.evidence_used:] if n - e["at"] <= LATE_VERIFY_WINDOW]
+    words = f" {claim.lower()} "
+    kinds = [ev for said, ev in KINDS if any(w in words for w in said)]
+    if not kinds:
+        return fresh
+    return [e for e in fresh if any(k in e["text"] for ev in kinds for k in ev)]
 
 
 def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observation, text: str, n: int,
@@ -29,7 +43,7 @@ def note_milestone(runner: Runner, log: RunLog, state: AgentState, obs: Observat
     norm = " ".join(text.lower().split())
     party = read_party_count(runner)
     grew = party is not None and state.party_verified is not None and party > state.party_verified
-    fresh = _fresh(state, n)
+    fresh = _fresh(state, n, text)
     if not (grew or fresh) and any(m["norm"] == norm for m in state.milestones):
         log.count("milestone_duplicates")  # same claim, nothing new to verify
         return None
@@ -67,10 +81,12 @@ def verify_pending(runner: Runner, log: RunLog, state: AgentState, n: int, on_ch
     party = read_party_count(runner)
     pending = [m for m in state.milestones if m["status"] == "pending_review" and n - m["decision"] <= LATE_VERIFY_WINDOW]
     grew = party is not None and state.party_verified is not None and party > state.party_verified
-    fresh = _fresh(state, n)
-    if not pending or not (grew or fresh):
+    if not pending:
         return None
     claim = pending[-1]
+    fresh = _fresh(state, n, claim["text"])
+    if not (grew or fresh):
+        return None
     if grew:
         why = f"party count {state.party_verified} -> {party}"
         state.party_verified = party

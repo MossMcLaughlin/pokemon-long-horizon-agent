@@ -273,3 +273,6 @@ What:
   - The active goal shows "[active since #n; maps entered since: map 37 x3, ...; no progress since]".
   - A goal active for 30 decisions without code-counted progress triggers a planner review: "note what you tried, then mark it checked or blocked, or change your approach". It is asked once per stretch.
 Not a story hint: names come only from what the agent itself saw (the start map, signs it read, people it met). It can infer its own name from the sign at its home's door, as a player would.
+
+## D-058 2026-11-15 Claims need evidence of their kind; amount boxes offer up/down
+What: a milestone claim is confirmed only by fresh evidence of a kind that fits its words (`milestones.KINDS`): beat/defeat/won → a battle won; caught/catch → a catch; got/received/obtained/delivered/item/parcel/badge/bought → a bag change or a "received …!" text; a claim in none of these words may still rest on any fresh evidence (closes the open point of D-048). A box showing an amount without a cursor ("×01 ¥200" when buying, or when tossing) adds "press up (more)", "press down (fewer)" and "press a (confirm the amount)" to the menu or dialogue options (unit-tested with a built screen; not yet seen on a real Mart screen).
