@@ -29,7 +29,7 @@ def test_the_agents_own_goals_in_its_own_order():
                              (2, "active", "Check the lab next door"), (3, "open", "Explore the town")]
     assert st.goals[1]["note"] == 'Mom: "PROF.OAK, next door, is looking for you"'
     _plan(st, 30, "2. checked: Check the lab next door | no Oak inside, only aides\n3. open: Explore the town")
-    assert [g["status"] for g in st.goals] == ["checked", "active", "done"]  # the next open one is active now
+    assert [g["status"] for g in st.goals] == ["checked", "active"]  # the next open one is active; unmentioned done goes
     assert "nothing has changed since" in goals.describe(st)
 
 
@@ -44,7 +44,7 @@ def test_a_blocked_goal_is_worth_retrying_once_something_changed():
     assert "changed since: #330 entered a new building; #345 bag gained OAK's PARCEL: worth trying again" in text
     _plan(st, 346, "active: Deliver the parcel to Prof. Oak\n1. blocked: Go north out of Viridian\n2. done: Explore the town")
     picker = goals.describe(st, full=False)
-    assert "3. active: Deliver the parcel" in picker and "1. blocked" in picker and "Explore the town" not in picker
+    assert "- active: Deliver the parcel" in picker and "- blocked: Go north" in picker and "Explore the town" not in picker
     assert AgentState.from_dict(st.to_dict()).goals == st.goals
 
 
@@ -61,4 +61,17 @@ def test_goal_lines_do_not_clash_with_other_parts():
     p = planner.parse("CHECK: no: Oak is absent\nGOALS:\n1. checked: lab | no Oak\n- open: talk to the girl\n"
                       "OBJECTIVE: explore north\nNEXT: EXPLORE up")
     assert p["check"] == "no: Oak is absent" and p["objective"] == "explore north" and p["next"] == "EXPLORE up"
-    assert goals.parse(p["goals"]) == [(1, "checked", "lab", "no Oak"), (None, "open", "talk to the girl", "")]
+    assert goals.parse(p["goals"]) == [("checked", "lab", "no Oak"), ("open", "talk to the girl", "")]
+
+
+def test_line_numbers_are_positions_not_ids():
+    """Run 20261115-221530: the planner renumbers its lines by position each time; matching by number merged
+    "exit to Pallet Town" into the old goal 1 ("explore current room fully"). Goals are matched by wording."""
+    st = AgentState()
+    _plan(st, 1, "1. active: explore current room fully | find exit\n2. open: exit to Pallet Town overworld\n"
+                 "3. open: get starter Pokémon from Oak's Lab")
+    _plan(st, 5, "1. active: exit to Pallet Town overworld\n2. open: get starter Pokémon from Oak's Lab\n"
+                 "3. done: explore current room fully")
+    assert [(g["status"], g["text"]) for g in st.goals] == [
+        ("active", "exit to Pallet Town overworld"), ("open", "get starter Pokémon from Oak's Lab"),
+        ("done", "explore current room fully")]

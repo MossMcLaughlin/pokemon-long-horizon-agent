@@ -3,11 +3,13 @@
 Every goal is the agent's: the planner writes its whole list in a required GOALS section of each reply, one goal per
 line, in the order it means to try them, each with a status: active (pursued now, one at a time), open (to try later),
 done, checked (looked, it was not there), blocked (the way is closed for now), dropped (forget it). Code writes no
-goal. It keeps the list between plans, matches each line to the goal it already holds (by id or wording), records
-the decision and the progress level (`state.progress`, counted by code: new story lines and evidence) whenever a
-status changes, and shows a checked or blocked goal as worth trying again once progress was made after it, with what
-changed. When the active goal is done, checked or blocked, the next open goal in the agent's order becomes active;
-with none left, the planner is asked for new goals (`needs_goals`).
+goal. It keeps the list between plans, matches each line to the goal it already holds by wording (models number lines
+by position, so numbers mean nothing), records the decision and the progress level (`state.progress`, counted by
+code: new story lines and evidence) whenever a status changes, and shows a checked or blocked goal as worth trying
+again once progress was made after it, with what changed. The reply's list is the agent's current list: goals it no
+longer mentions are dropped, except checked and blocked ones (their history is kept). When the active goal is done,
+checked or blocked, the next open goal in the agent's order becomes active; with none left, the planner is asked for
+new goals (`needs_goals`).
 """
 
 from __future__ import annotations
@@ -17,20 +19,19 @@ import re
 STATUSES = ("active", "open", "checked", "blocked", "done")
 GOALS_MAX = 12  # done goals are dropped first when the list is full
 SINCE_SHOWN = 3  # progress lines shown under a checked/blocked goal
-LINE = re.compile(r"^\s*[-*]?\s*(?:\[?(\d+)\]?[.):]?\s*)?\[?(active|open|done|checked|blocked|dropped)\]?\s*[:\-]?\s*(.+)$",
+LINE = re.compile(r"^\s*[-*]?\s*(?:\[?\d+\]?[.):]?\s*)?\[?(active|open|done|checked|blocked|dropped)\]?\s*[:\-]?\s*(.+)$",
                   re.IGNORECASE)
 NOTE = re.compile(r"\s+(?:\||—|--)\s+")  # "<goal> | <note or reason>"
 
 
-def parse(block: str) -> list[tuple[int | None, str, str, str]]:
-    """GOALS lines -> (id or None, status, text, note), in the agent's order. Lines in another shape are ignored."""
+def parse(block: str) -> list[tuple[str, str, str]]:
+    """GOALS lines -> (status, text, note), in the agent's order (a leading "1." is ignored). Other lines are ignored."""
     out = []
     for line in (block or "").splitlines():
         m = LINE.match(line)
         if m:
-            text, note = (NOTE.split(m.group(3).strip(), maxsplit=1) + [""])[:2]
-            out.append((int(m.group(1)) if m.group(1) else None, m.group(2).lower(), " ".join(text.split()[:20]),
-                        note.strip()))
+            text, note = (NOTE.split(m.group(2).strip(), maxsplit=1) + [""])[:2]
+            out.append((m.group(1).lower(), " ".join(text.split()[:20]), note.strip()))
     return out
 
 
@@ -46,9 +47,8 @@ def apply(state, block: str, n: int) -> None:
     if not lines:
         return
     order = []
-    for gid, status, text, note in lines:
-        g = next((g for g in state.goals if g["id"] == gid), None) if gid is not None else None
-        g = g or next((g for g in state.goals if _same(g["text"], text)), None)
+    for status, text, note in lines:
+        g = next((g for g in state.goals if g not in order and _same(g["text"], text)), None)
         if status == "dropped":
             if g is not None:
                 state.goals.remove(g)
@@ -62,8 +62,8 @@ def apply(state, block: str, n: int) -> None:
         if note:
             g["note"] = " ".join(note.split()[:20])
         order.append(g)
-    rest = [g for g in state.goals if g not in order]  # goals the reply did not mention stay, after the others
-    state.goals[:] = order + rest
+    kept = [g for g in state.goals if g not in order and g["status"] in ("checked", "blocked")]  # keep their history
+    state.goals[:] = order + kept
     active = [g for g in state.goals if g["status"] == "active"]
     for g in active[1:]:  # one at a time: the first one named
         g["status"] = "open"
@@ -109,7 +109,7 @@ def describe(state, full: bool = True) -> str:
     for g in sorted(state.goals, key=lambda g: STATUSES.index(g["status"])):  # stable: the agent's order within
         if not full and g["status"] in ("open", "done"):
             continue
-        row = f"{g['id']}. {g['status']}: {g['text']}" + (f" | {g['note']}" if g["note"] else "")
+        row = f"- {g['status']}: {g['text']}" + (f" | {g['note']}" if g["note"] else "")
         if g["status"] in ("checked", "blocked"):
             since = changed_since(state, g)
             row += (f" [{g['status']} at #{g['since']}; changed since: {'; '.join(since)}: worth trying again]"
