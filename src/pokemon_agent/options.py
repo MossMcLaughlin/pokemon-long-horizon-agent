@@ -246,6 +246,11 @@ def resolve(reply: str, options: list[Option], obs: Observation,
         smap = obs.screen_map
         if not any(o.kind == "go" for o in options) or smap is None:
             return None, "TALK is not available here."
+        if talk not in smap.cells and memory is not None and memory.map(obs.nav.map_id).seen.get(talk) in ("S", "D"):
+            near = _nearest_walkable(obs, memory, talk)  # a remembered sign off screen: walk there first
+            if near is not None:
+                return Option("go", target=near, note=f"(next to x {talk[0]}, y {talk[1]}, off screen: TALK it from "
+                                                      "there)"), ""
         if talk not in smap.cells or talk == (obs.nav.x, obs.nav.y):
             return None, f"x {talk[0]}, y {talk[1]} is not a cell you can see; TALK needs a visible cell with a person or sign."
         named = next((o for o in options if o.kind == "talk" and o.target == talk), None)

@@ -127,7 +127,7 @@ spend cap that covers the whole run across resumes.
 |---|---|
 | M00–M05 runner, observation, controller, agent loop, navigation, building-to-building test | done |
 | M06 broad goal, starter, milestone checkpoints | done (GATE-STARTER) |
-| M07 battles, NPCs, resource readers, first win, Oak's parcel | readers, battle records and evidence done; first wins seen live (rival, wild); parcel not yet reached live (see STATUS) |
+| M07 battles, NPCs, resource readers, first win, Oak's parcel | **passed 2026-11-16**: first wins (rival, wild), OAK's PARCEL found at the Viridian Mart, delivered, POKéDEX received (`runs/20261116-004058`) |
 | M08 catch, heal, nested interruptions | catch (R13), heal (R14), Potion from the menu (R15), switching (party menu) work through existing options; shop quantity chooser not yet tested live |
 | M09 Brock | not attempted live (budget); code ready: battles, switching, items, healing, goals |
 

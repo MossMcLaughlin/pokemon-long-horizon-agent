@@ -657,3 +657,22 @@ def test_walking_off_an_edge_with_go():
     opts = legal_options(obs, mem)
     assert resolve("ANSWER: GO 11 0", opts, obs, mem)[0] == Option("step", "up")  # on the edge: step through it
     assert resolve("ANSWER: GO 10 -1", opts, obs, mem)[0] == Option("go", target=(10, -1))
+
+
+def test_talk_to_a_remembered_sign_off_screen_walks_next_to_it():
+    """Test run 004058: 5 invalid replies were GO/TALK 13 13, Oak's lab sign, while it was off screen."""
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import resolve
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+    mem = SpatialMemory()
+    mem.map(0).seen.update({(x, y): "." for x in range(5, 16) for y in range(5, 15)} | {(13, 13): "S"})
+    cells = {(x, y): "." for x in range(6, 16) for y in range(2, 11)}
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 0, 11, 6, "down", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(11, 6, cells))
+    opts = legal_options(obs, mem)
+    for answer in ("ANSWER: TALK 13 13", "ANSWER: GO 13 13"):
+        opt, why = resolve(answer, opts, obs, mem)
+        assert opt.kind == "go" and abs(opt.target[0] - 13) + abs(opt.target[1] - 13) == 1 and "off screen" in opt.note

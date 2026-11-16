@@ -1,7 +1,7 @@
 # Status
 
 **Current milestone:** M07–M09 (owner asked 2026-11-15 to implement M07 → M09 with ≤ 300 requests of live testing)
-**Next task:** M07 live check (parcel) → M08 (shop) → M09 Brock; see "Next task" below
+**Next task:** M08 live (shop, catch) → M09 Brock; M07 gate passed 2026-11-16
 **Last updated:** 2026-11-15 (D-048–D-059; owner brief in docs/OWNER_BRIEF.md)
 
 ## Done
@@ -45,7 +45,7 @@ Code done without live testing (2026-11-15): bag/money, battle records, claim ev
 
 **Live tests to run (in this order):**
 1. **Goals + journey + planner moves**: `runs/20261115-223426` (new game: starter #64, rival won) and `runs/20261115-225724` (resume: Pallet → Route 1 → Viridian, picker followed the planner's move 15/21 in the overworld; fixes in D-061). **Next: resume `checkpoints/20261115-225724-end`** (Viridian City, CHARMANDER, POTION) for the M07 gate below; check the border ping-pong is gone (R16 covers it offline) and that achieved goals get marked done.
-2. **M07 gate** (resume from a Viridian checkpoint, ~150 calls): finds the Viridian Mart, OAK's PARCEL arrives (evidence "bag gained OAK's PARCEL"), goal "deliver it" written by the agent, delivered to Oak ("bag no longer has OAK's PARCEL"), Pokédex/balls received; milestone claims confirmed by the right evidence kind.
+2. **M07 gate: PASSED 2026-11-16** (`runs/20261116-004058`): OAK's PARCEL #360, delivered #442, POKéDEX #460, all confirmed by code checks. Its end checkpoint `checkpoints/20261116-004058-end` (Route 22 / Viridian, Pokédex, the Mart now sells) is the start for M08.
 3. **M08 live**: buy POKé BALLs at a Mart (check the amount box options on the real screen, D-058), catch a wild Pokémon (check the ball count drops; it did not in the fixture, D-049), heal at a Center, use a Potion from the menu.
 4. **M09**: Route 2, Viridian Forest (large map: trail and unseen-ground options), Pewter City, Brock. Watch battle records (type lessons in LEARNED notes), switching, healing before the gym.
 

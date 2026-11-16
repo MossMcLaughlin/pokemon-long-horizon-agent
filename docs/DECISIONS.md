@@ -315,3 +315,7 @@ What:
 - **Starter milestone.** The starter is recorded once the game has written the Pokémon's data (level > 0); it had been recorded as "??????????? L0".
 - **Tools.** `summarize_run` reads code-checked milestones.
 Why: RUN001 (Claude Haiku 5.5): 13 of 27 invalid replies were GO at the town's north gap ("GO 11 1" while standing there, "GO 10 -1"), the lost rival battle read "ended (no result text seen)", and it spent ~290 decisions in Viridian without seeing the Mart in the unexplored north-east. RUN002 (DeepSeek V4 Flash): its last ~60 decisions "explored the unseen south area (y 36-39)" of Route 1, which is Pallet Town on screen past Route 1's bottom edge, crossing into Pallet and back.
+
+## D-064 2026-11-16 M07 gate passed live; TALK/GO to a remembered sign off screen walks next to it
+What: TALK x y (or GO onto a sign) naming a sign or door the agent remembers but cannot see now goes to the nearest reachable walkable cell next to it ("next to x 13, y 13, off screen: TALK it from there") instead of being refused.
+Why: the shelved M07 test (`runs/20261116-004058`, 150 calls, DeepSeek V4 Flash) found the Viridian Mart, got OAK's PARCEL, delivered it and received the POKéDEX (all confirmed by code checks). 5 of its invalid replies were GO/TALK 13 13, Oak's lab sign while it was off screen.
