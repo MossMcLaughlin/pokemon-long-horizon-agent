@@ -1,8 +1,8 @@
 # Status
 
 **Current milestone:** M07–M09 (owner asked 2026-11-15 to implement M07 → M09 with ≤ 300 requests of live testing)
-**Next task:** M09 Brock (RUN007 session 2 stood one step below Brock and left; D-073 marks people never talked to; resume `checkpoints/20261116-145242-end`) and M08 live (shop, catch); M07 gate passed 2026-11-16
-**Last updated:** 2026-11-16 (D-048–D-068; owner brief in docs/OWNER_BRIEF.md; RUN001–RUN006 in docs/BENCHMARK.md)
+**Next task:** continue RUN008 (Viridian, parcel in bag): deliver, shop, catch (M08 live), then Brock (M09); M07 gate passed 2026-11-16
+**Last updated:** 2026-11-16 (D-048–D-074; owner brief in docs/OWNER_BRIEF.md; RUN001–RUN006 in docs/BENCHMARK.md)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -40,17 +40,10 @@
 - **M06c GATE-STARTER passed (2026-11-15)**: main goal only, own play — Oak triggered at the town's north edge, fire Pokémon chosen, no nickname (`runs/20261114-235206`, decision 95); claim confirmed (party 0→1) with milestone checkpoint `checkpoints/20261115-000213-m02`. Then **won the rival battle** live (`runs/20261115-000213`).
 - M07 so far: party reader, battle text/menus/move list, enemy HP bar, level-up page (D-028, D-031); **R11 passes** (wild battle interrupts go_to on Route 1, RUN, route resumes).
 
-## Next task: M07 → M09 — what is left, and the live tests for when the quota resets
-Code done without live testing (2026-11-15): bag/money, battle records, claim evidence by kind (D-048, D-058); catch R13, heal R14, potion R15, party menu (D-049, D-053, D-055); one-step moves, no calls on fading/unreadable screens (D-050, D-055); the agent's own goals with tried approaches, progress while active and a stuck review (D-052, D-054, D-056, D-057); where-you-have-been trail and map names (D-057); amount boxes (D-058).
-
-**Live tests to run (in this order):**
-1. **Goals + journey + planner moves**: `runs/20261115-223426` (new game: starter #64, rival won) and `runs/20261115-225724` (resume: Pallet → Route 1 → Viridian, picker followed the planner's move 15/21 in the overworld; fixes in D-061). **Next: resume `checkpoints/20261115-225724-end`** (Viridian City, CHARMANDER, POTION) for the M07 gate below; check the border ping-pong is gone (R16 covers it offline) and that achieved goals get marked done.
-2. **M07 gate: PASSED 2026-11-16** (`runs/20261116-004058`): OAK's PARCEL #360, delivered #442, POKéDEX #460, all confirmed by code checks. Its end checkpoint `checkpoints/20261116-004058-end` (Route 22 / Viridian, Pokédex, the Mart now sells) is the start for M08.
-3. **M08 live**: buy POKé BALLs at a Mart (check the amount box options on the real screen, D-058), catch a wild Pokémon (check the ball count drops; it did not in the fixture, D-049), heal at a Center, use a Potion from the menu.
-3. **RUN007 session 2 (2026-11-16)**, `runs/20261116-145242`, 200 calls, $0.16, with video: the gym is named (D-072 confirmed live), but the agent walked up to Brock and left (stale "no gym" note; D-073 adds "(not talked to yet)" on screen and keeps go-to routes off doors). **Next: resume `checkpoints/20261116-145242-end`** (Pewter City street, CHARMANDER L14) with `--record`.
-3a. **RUN007 (2026-11-16)** reached Pewter City from a new game in 1000 calls ($0.61), delivering the parcel on the way: D-067–D-071 confirmed live (2 of 195 plans cut off). **Next: resume `checkpoints/20261116-120635-end`** (Pewter City, CHARMANDER L13) and check that the gym is now named and Brock is found (D-072).
-3b. **Check D-067/D-068 live first** (RUN006 analysis): planner replies should no longer be cut off (`plan_cut_off` counter near 0, NEXT present), and the parcel delivery should work from `checkpoints/20261116-085942-end` (Viridian, parcel in bag; Route 1's south edge is learned again once crossed). The cheapest check is a ~100-call resume with Haiku 5.5.
-4. **M09**: Route 2, Viridian Forest (large map: trail and unseen-ground options), Pewter City, Brock. Watch battle records (type lessons in LEARNED notes), switching, healing before the gym.
+## Next task: M08 live (Mart, catch) → M09 Brock, continuing RUN008
+**RUN008** (Haiku 5.5, new game 2026-11-16, every session recorded): SQUIRTLE, lost the rival battle, Viridian #334, healed at the Center #369 (M08 heal live), OAK's PARCEL #383 (162 calls). Sessions 3–5 searched for Route 2 for ~330 decisions with the parcel undelivered; D-074 fixed the stuck review, and at the end of session 5 the planner made delivering the parcel its active goal. **Next: resume the newest `checkpoints/2026111616*-end`** (Viridian, parcel in bag) with `--record`; check delivery → Pokédex → buy POKé BALLs at the Viridian Mart (amount box, D-058) → catch on Route 1/22 (ball count drops, D-049) → Route 2 / Viridian Forest → Pewter → Brock (D-073 "(not talked to yet)").
+Owner review items for this stretch: `Pokémon Agent — Decisions for Owner Review` (Claude Docs, https://claude.ai/artifact/4884mVUg4AGq8NUbQdRCnw).
+Earlier lineages: RUN007 ended at Pewter City (`checkpoints/20261116-145242-end`, CHARMANDER L14, one step from Brock at #2027); M07 gate run `runs/20261116-004058`.
 
 **Known gaps to look at later:** party screen when choosing a Pokémon for an item outside battle (decoded, only checked in battle and in R15); the "learn a new move / delete a move?" sequence; evolution screens; blackout recovery (the game warps to the last Center; the story line is written, nothing else); the planner view is ~11k characters on a long run.
 

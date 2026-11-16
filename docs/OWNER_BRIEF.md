@@ -97,6 +97,9 @@ spend cap that covers the whole run across resumes.
 
 ## Big decisions so far (newest first)
 
+- **D-072–D-074** Signs name the nearest door; people on screen say whether they were talked to; the stuck review
+  restarts after progress (battle pages are not conversations). Review list: Claude Docs "Pokémon Agent — Decisions for Owner Review".
+
 - **D-060** The planner's plan is a queue of moves handed to the picker as ready answers; walls mean "as close as
   possible"; remembered ways off a map are offered.
 - **D-053, D-055** The party screen and the bag over the START menu are menus (switching, using a Potion: R15).
@@ -117,7 +120,7 @@ spend cap that covers the whole run across resumes.
 - **D-042–D-045** Separate views for picker and planner; a readable plan format (CHECK / OBJECTIVE / NEXT / EXPECT);
   event-driven planning; code-written evidence (fully seen, talked, door signs, story).
 - **Model rotation (2026-11-15)**: ling-3.2-flash with or without the screenshot and nemotron-super-vl all reach
-  the starter; particle-1 did not (slow, rate-limited). Picker stays ling-flash + screenshot.
+  the starter; particle-1 did not (slow, rate-limited). (Since RUN006, official runs use Haiku 5.5 for both roles, picker with the screenshot.)
 - **A13** Town Map location names, people's appearance labels and sign positions are allowed (what a player sees).
 - **No names from us**: the agent is never told it is BLUE or that RED is the rival; it learns that from dialogue.
 
@@ -128,8 +131,8 @@ spend cap that covers the whole run across resumes.
 | M00–M05 runner, observation, controller, agent loop, navigation, building-to-building test | done |
 | M06 broad goal, starter, milestone checkpoints | done (GATE-STARTER) |
 | M07 battles, NPCs, resource readers, first win, Oak's parcel | **passed 2026-11-16**: first wins (rival, wild), OAK's PARCEL found at the Viridian Mart, delivered, POKéDEX received (`runs/20261116-004058`) |
-| M08 catch, heal, nested interruptions | catch (R13), heal (R14), Potion from the menu (R15), switching (party menu) work through existing options; shop quantity chooser not yet tested live |
-| M09 Brock | not attempted live (budget); code ready: battles, switching, items, healing, goals |
+| M08 catch, heal, nested interruptions | heal at a Center **live** (RUN007, RUN008 #369); catch (R13), Potion from the menu (R15), switching work offline; Mart buying and catching not yet live |
+| M09 Brock | RUN007 reached Pewter, beat the gym's trainer and stood one step below Brock (#2027), then left; D-073 tags people never talked to |
 
 ## How to check things yourself
 
