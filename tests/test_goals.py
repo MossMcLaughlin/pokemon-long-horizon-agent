@@ -154,3 +154,30 @@ def test_exits_name_the_place_and_only_the_newest_tried_approaches_are_shown():
     assert "(10,35) going down -> map 0 (PALLET TOWN)" in text and "-> map 40" in text and "map 40 (" not in text
     _plan(st, 1, "active: Deliver the parcel | tried: a; b; c; d; e; f")
     assert "tried: c; d; e; f (and 2 earlier)" in goals.describe(st)
+
+
+def test_code_text_copied_back_from_the_goal_view_is_not_stored():
+    """TEST-D069 (20261116-112804) end state: "note: note: y 31 wall ...", a note "nothing has changed since",
+    tried items holding "[checked at #447; nothing has changed since]" and half phrases ("y 31 (not")."""
+    st = AgentState()
+    _plan(st, 1, "active: Explore the south-east | note: note: y 31 wall blocks x 24-34 | tried: go to (5,0) "
+                 "(guard blocks) [checked at #447; nothing has changed since]; go to x 34, y 32 via x 21, y 31 "
+                 "(not yet reached because the wall; none yet")
+    g = st.goals[0]
+    assert g["note"] == "y 31 wall blocks x 24-34"
+    assert g["tried"] == ["go to (5,0) (guard blocks)", "go to x 34, y 32 via x 21, y 31"]
+    _plan(st, 2, "active: Explore the south-east [active since #1; no progress since] | nothing has changed since "
+                 "| tried: go to (5,0) (guard blocks) (and 4 earlier)")
+    assert g["note"] == "y 31 wall blocks x 24-34" and len(g["tried"]) == 2  # nothing new was stored
+
+
+def test_goals_saved_before_cleaning_are_tidied_on_load():
+    st = AgentState()
+    st.goals = [{"id": 1, "text": "Deliver the parcel", "status": "checked", "at": 1, "since": 1, "level": 0,
+                 "note": "note: nothing has changed since",
+                 "tried": ["none yet", "go to x 34, y 32 via x 21, y 31 (not", "nothing has",
+                           "talk to girl again (nine times)", "only after the BOULDERBADGE]"]}]
+    g = AgentState.from_dict(st.to_dict()).goals[0]
+    assert g["note"] == ""
+    assert g["tried"] == ["go to x 34, y 32 via x 21, y 31", "talk to girl again (nine times)",
+                          "only after the BOULDERBADGE"]

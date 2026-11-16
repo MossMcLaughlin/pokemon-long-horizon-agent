@@ -7,7 +7,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from pokemon_agent import battles
+from pokemon_agent import battles, goals
 from pokemon_agent.environment import Observation
 from pokemon_agent.memory import SpatialMemory
 from pokemon_agent.options import Outcome
@@ -95,30 +95,32 @@ class AgentState:
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
-        return cls(goal=d["goal"], memory=SpatialMemory.from_dict(d["memory"]), history=list(d["history"]),
-                   picks=Counter({_tuples(k): n for k, n in d["picks"]}), start_map=d["start_map"],
-                   decisions=d["decisions"], milestones=d.get("milestones", []),
-                   party_verified=d.get("party_verified"), events=d.get("events", []), plan=d.get("plan", ""),
-                   plan_at=d.get("plan_at", 0), arrived=d.get("arrived"),
-                   no_progress=d.get("no_progress", 0),
-                   talk=d.get("talk", []),
-                   talk_from=d.get("talk_from", 0), heard=d.get("heard", {}), last_talk=d.get("last_talk"),
-                   heard_on={int(k): v for k, v in d.get("heard_on", {}).items()},
-                   places={int(k): v for k, v in d.get("places", {}).items()}, plan_mark=d.get("plan_mark", {}),
-                   people_seen={int(k): v for k, v in d.get("people_seen", {}).items()},
-                   last_seen={int(k): v for k, v in d.get("last_seen", {}).items()},
-                   sign_texts={int(k): v for k, v in d.get("sign_texts", {}).items()}, reading=d.get("reading"),
-                   plan_failed_at=d.get("plan_failed_at", 0),
-                   entered_at={int(k): v for k, v in d.get("entered_at", {}).items()},
-                   plan_parts=d.get("plan_parts", {}), move_at=d.get("move_at", 0),
-                   knowledge=d.get("knowledge", []), ruled_out=d.get("ruled_out", []), story=d.get("story", []),
-                   talked={int(k): v for k, v in d.get("talked", {}).items()}, stall_mark=d.get("stall_mark", []),
-                   stall_since=d.get("stall_since", 0), battle_seen=d.get("battle_seen", "none"),
-                   battle=d.get("battle"), battles=d.get("battles", []), bag_seen=d.get("bag_seen"),
-                   evidence=d.get("evidence", []), evidence_used=d.get("evidence_used", 0),
-                   goals=d.get("goals", []), progress=d.get("progress", 0),
-                   visits=d.get("visits", []), benchmark=d.get("benchmark", {}),
-                   battle_counts=d.get("battle_counts", {}), run_name=d.get("run_name", ""))
+        st = cls(goal=d["goal"], memory=SpatialMemory.from_dict(d["memory"]), history=list(d["history"]),
+                 picks=Counter({_tuples(k): n for k, n in d["picks"]}), start_map=d["start_map"],
+                 decisions=d["decisions"], milestones=d.get("milestones", []),
+                 party_verified=d.get("party_verified"), events=d.get("events", []), plan=d.get("plan", ""),
+                 plan_at=d.get("plan_at", 0), arrived=d.get("arrived"),
+                 no_progress=d.get("no_progress", 0),
+                 talk=d.get("talk", []),
+                 talk_from=d.get("talk_from", 0), heard=d.get("heard", {}), last_talk=d.get("last_talk"),
+                 heard_on={int(k): v for k, v in d.get("heard_on", {}).items()},
+                 places={int(k): v for k, v in d.get("places", {}).items()}, plan_mark=d.get("plan_mark", {}),
+                 people_seen={int(k): v for k, v in d.get("people_seen", {}).items()},
+                 last_seen={int(k): v for k, v in d.get("last_seen", {}).items()},
+                 sign_texts={int(k): v for k, v in d.get("sign_texts", {}).items()}, reading=d.get("reading"),
+                 plan_failed_at=d.get("plan_failed_at", 0),
+                 entered_at={int(k): v for k, v in d.get("entered_at", {}).items()},
+                 plan_parts=d.get("plan_parts", {}), move_at=d.get("move_at", 0),
+                 knowledge=d.get("knowledge", []), ruled_out=d.get("ruled_out", []), story=d.get("story", []),
+                 talked={int(k): v for k, v in d.get("talked", {}).items()}, stall_mark=d.get("stall_mark", []),
+                 stall_since=d.get("stall_since", 0), battle_seen=d.get("battle_seen", "none"),
+                 battle=d.get("battle"), battles=d.get("battles", []), bag_seen=d.get("bag_seen"),
+                 evidence=d.get("evidence", []), evidence_used=d.get("evidence_used", 0),
+                 goals=d.get("goals", []), progress=d.get("progress", 0),
+                 visits=d.get("visits", []), benchmark=d.get("benchmark", {}),
+                 battle_counts=d.get("battle_counts", {}), run_name=d.get("run_name", ""))
+        goals.tidy(st)  # goals saved before code cleaned what the planner copied back
+        return st
 
 
 def _tuples(v):

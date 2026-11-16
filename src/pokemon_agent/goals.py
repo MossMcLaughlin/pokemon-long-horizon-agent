@@ -26,22 +26,54 @@ TRIED = re.compile(r"^\s*tried\s*:\s*", re.IGNORECASE)
 TRIED_MAX = 8  # approaches remembered per goal
 TRIED_SHOWN = 4  # the newest ones shown to the planner (it copied whole lists into every reply: D-068, D-070)
 NOTHING = ("none", "nothing", "nothing yet", "none yet", "(none yet)", "(none)", "-", "n/a")  # "tried: none" is not an approach
+TAGS = re.compile(r"\[[^\]]*\]?|[\[\]]|\(and \d+ earlier\)|kept by code, do not copy:?", re.IGNORECASE)  # code's
+LABEL = re.compile(r"^\s*(?:(?:note|tried)\s*:\s*)+", re.IGNORECASE)  # "note: note: ..." copied from the view
+CODE_PHRASES = ("nothing has changed since", "worth trying again", "no progress since")
+WORDS_MAX = 12  # per tried approach
 STUCK_AFTER = 30  # decisions an active goal may go without progress before the planner is asked to review it
+
+
+def clean(text: str) -> str:
+    """The agent's own words without what it copied from code's view: [bracketed] status tags, "(and N earlier)",
+    "kept by code", repeated "note:" labels, and code's phrases ("nothing has changed since")."""
+    text = " ".join(LABEL.sub("", TAGS.sub(" ", text or "")).split()).strip(" ;,.:|-")
+    return "" if any(p.startswith(text.lower()) for p in CODE_PHRASES) else text  # a code phrase, or part of one
+
+
+def approach(text: str) -> str:
+    """One tried approach, at most WORDS_MAX words, cut before an unclosed "(" so no half phrase is kept."""
+    short = " ".join(clean(text).split()[:WORDS_MAX])
+    if short.count("(") > short.count(")"):  # cut off inside a bracket (now, or when it was saved)
+        short = short[:short.rindex("(")].strip()
+    return "" if short.lower() in NOTHING else short.strip(" ;,.:")
 
 
 def parse(block: str) -> list[tuple[str, str, str, list[str]]]:
     """GOALS lines -> (status, text, note, tried), in the agent's order (a leading "1." is ignored). A part starting
-    "tried:" lists approaches already tried, separated by ";". Lines in another shape are ignored."""
+    "tried:" lists approaches already tried, separated by ";". Lines in another shape are ignored. Code's own text
+    copied back from the goal view is removed first (`clean`)."""
     out = []
     for line in (block or "").splitlines():
-        m = LINE.match(line)
+        m = LINE.match(TAGS.sub(" ", line))  # before splitting: a copied "[checked at #4; ...]" holds a ";"
         if m:
             text, *rest = NOTE.split(m.group(2).strip())
-            tried = [t.strip() for part in rest if TRIED.match(part) for t in TRIED.sub("", part).split(";")
-                     if t.strip() and t.strip().lower() not in NOTHING]
-            note = " | ".join(part for part in rest if not TRIED.match(part)).strip()
-            out.append((m.group(1).lower(), " ".join(text.split()[:20]), note, tried))
+            tried = [a for part in rest if TRIED.match(part) for t in TRIED.sub("", part).split(";")
+                     if (a := approach(t))]
+            note = clean(" | ".join(part for part in rest if not TRIED.match(part)))
+            out.append((m.group(1).lower(), " ".join(clean(text).split()[:20]), note, tried))
     return out
+
+
+def tidy(state) -> None:
+    """Clean goals saved before `clean` existed (checkpoints from RUN006 and earlier): notes and tried approaches
+    without code's copied text, duplicates and half phrases."""
+    for g in state.goals:
+        g["note"] = clean(g.get("note", ""))
+        tried = []
+        for t in g.get("tried", []):
+            if (a := approach(t)) and all(not _same(a, old) for old in tried):
+                tried.append(a)
+        g["tried"] = tried[-TRIED_MAX:]
 
 
 def _same(a: str, b: str) -> bool:
@@ -73,8 +105,7 @@ def apply(state, block: str, n: int, cut_off: bool = False) -> None:
             g.update(status=status, since=n, level=state.progress, heard=len(state.heard))
         if note:
             g["note"] = " ".join(note.split()[:20])
-        for t in tried:  # cumulative: what was tried stays tried
-            t = " ".join(t.split()[:12])
+        for t in tried:  # cumulative: what was tried stays tried (already cut to WORDS_MAX by `approach`)
             if all(not _same(t, old) for old in g.setdefault("tried", [])):
                 g["tried"].append(t)
         del g["tried"][:-TRIED_MAX]
