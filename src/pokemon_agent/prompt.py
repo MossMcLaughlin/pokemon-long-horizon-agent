@@ -42,7 +42,8 @@ def system_prompt(goal: str) -> str:
             "Map numbers are arbitrary ids: a new number can be another room of the same building. "
             "Write ONE short sentence (under 30 words) about what you see and what makes progress, then on a new line "
             "ANSWER: followed by an action number, or ANSWER: GO x y. Only if the screen text confirms a lasting "
-            "achievement (something obtained, won or completed), add a last line MILESTONE: and a few words. "
+            "achievement (something obtained, won or completed), add a last line MILESTONE: and a few words; a menu "
+            "step, a move or an unfinished battle is not one. "
             "If what you see contradicts the plan, or the plan is finished, add a last line REPLAN: and a few words.")
 
 
