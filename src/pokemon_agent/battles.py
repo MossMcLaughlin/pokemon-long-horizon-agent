@@ -28,7 +28,8 @@ def start(kind: str, n: int) -> dict:
 
 def note(record: dict, option, pages, move_names) -> None:
     """After one action in battle: the move or command chosen, and the pages it showed."""
-    if option.kind == "select" and (option.arg in move_names or option.arg in ("RUN", "ITEM", "PKMN")):
+    if option.kind == "fight" or option.kind == "select" and (option.arg in move_names
+                                                               or option.arg in ("RUN", "ITEM", "PKMN")):
         record["moves"][option.arg] = record["moves"].get(option.arg, 0) + 1
     record["texts"] = (record["texts"] + [p.replace(" / ", " ") for p in pages])[-TEXTS_KEPT:]
 

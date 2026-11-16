@@ -344,3 +344,40 @@ def test_r13_catch_a_wild_pokemon_with_a_ball_from_the_bag(yes_no_state):
         assert "select POKé BALL × 5" in offered and "select × 5" not in offered
         assert battles.outcome(record) == "caught it"
         assert read_party_count(r) == 2  # (the ball count stayed 5 in this fixture-made bag; not checked)
+
+
+def test_one_step_fight_option_uses_the_move(yes_no_state):
+    """In the battle menu, "use SCRATCH" selects FIGHT and then SCRATCH in one action (one model call a turn)."""
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.navigation import go_to
+    from pokemon_agent.options import Option, execute, legal_options
+
+    with Runner.open(ROM) as r:
+        r.load_state(yes_no_state)
+        select_visible_option(r, "YES", epoch=r.epoch)
+        advance_until_not_dialogue(r)
+        select_visible_option(r, "NO", epoch=r.epoch)
+        for _ in range(200):  # until the battle menu
+            o = observe(r)
+            if o.mode == "menu" and "FIGHT" in o.screen.menus[-1].options:
+                break
+            if o.mode == "dialogue":
+                advance_one_page(r, epoch=r.epoch)
+            elif o.mode == "overworld":
+                go_to(r, SpatialMemory(), (o.nav.x, o.nav.y + 4))
+            else:
+                r.wait(10, epoch=r.epoch)
+        opts = legal_options(observe(r))
+        fight = [o for o in opts if o.kind == "fight"]
+        assert [o.arg for o in fight] == ["SCRATCH", "GROWL"] and fight[0].label.startswith("use SCRATCH")
+        res = execute(r, Option("fight", "SCRATCH"), r.epoch)
+        assert res.termination == "completed" and res.inputs[-1] == "a"
+        pages = []
+        for _ in range(60):  # the attack animation runs before its text
+            if "used SCRATCH!" in " ".join(pages):
+                break
+            o = observe(r)  # watch only: the move's text types out and moves on by itself
+            if o.screen.dialogue:
+                pages.append(" ".join(ln.text for ln in o.screen.dialogue.lines))
+            r.wait(4, epoch=r.epoch)
+        assert "used SCRATCH!" in " ".join(pages)

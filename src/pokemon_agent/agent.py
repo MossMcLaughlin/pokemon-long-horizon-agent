@@ -24,6 +24,7 @@ from pokemon_agent.runner import Runner
 from pokemon_agent.state import AgentState, end_talk, journal, note_changes, note_result, note_screen
 
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
+TRANSITION_AUTO_WAITS = 3  # a blank or fading screen: wait this many decisions in a row before asking the picker
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
 
 
@@ -113,7 +114,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         state.party_verified = read_party_count(runner)
     party_seen = read_party_count(runner)
     verify_pending(runner, log, state, state.decisions + 1, on_checkpoint)  # e.g. resumed right after a claim
-    model_errors = 0
+    model_errors = waits = 0
     pending: dict = {}  # planner triggers seen since the last plan (planner.reason_to_plan)
     evidence_seen = state.evidence[-1] if state.evidence else None
     first = state.decisions + 1
@@ -151,8 +152,12 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                    if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
             if why and make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path, all_options):
                 pending.clear()  # on failure the reasons stay, for the retry
-            option, reply = (choose(models, log, obs, options, state, n, observers, withheld, image)
-                             if len(options) > 1 else (options[0], ""))
+            waits = waits + 1 if obs.mode == "transition" else 0
+            if obs.mode == "transition" and waits <= TRANSITION_AUTO_WAITS:  # nothing to decide yet: no call
+                option, reply = Option("wait"), ""
+            else:
+                option, reply = (choose(models, log, obs, options, state, n, observers, withheld, image)
+                                 if len(options) > 1 else (options[0], ""))
             model_errors = 0
         except (SpendRefused, CallBudgetExhausted) as e:
             log.event("error", detail=str(e))

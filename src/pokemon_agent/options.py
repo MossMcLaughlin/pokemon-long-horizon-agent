@@ -7,7 +7,7 @@ names an offered option (or a GO/TALK cell that makes sense here), and says why 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from pokemon_agent import controller, navigation
 from pokemon_agent.environment import Observation, observe
@@ -39,6 +39,8 @@ class Option:
         elif self.kind == "warp":
             x, y, d, to_map = self.target
             text = f"take known exit at x {x}, y {y} going {d} (leads to map {to_map})"
+        elif self.kind == "fight":
+            text = f"use {self.arg} (selects FIGHT, then {self.arg})"
         elif self.kind == "explore":
             text = f"explore {self.arg} (walk that way, stops when a new door or person comes into view)"
         else:
@@ -89,10 +91,23 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
         return [Option("advance")]
     if obs.mode in ("choice", "menu"):
         labels = [o for m in obs.screen.menus if not m.inline_cursor for o in m.options]
-        return [Option("select", label) for label in labels] + [Option("press", "b")]
+        return _fight_options(obs, labels) + [Option("select", label) for label in labels] + [Option("press", "b")]
     if obs.mode == "battle":  # animations / HP bars between battle texts and menus: nothing to decide
         return [Option("wait")]
     return [Option("press", "a"), Option("press", "b"), Option("wait")]
+
+
+def _fight_options(obs: Observation, labels: list[str]) -> list[Option]:
+    """In the battle menu: each move of the Pokémon on screen with PP left, as one action (FIGHT, then the move),
+    so a turn costs one decision instead of two."""
+    if "FIGHT" not in labels or not obs.party:
+        return []
+    shown = {ln.text.strip() for ln in obs.screen.free_text}
+    mon = next((m for m in obs.party if m.name in shown and m.hp > 0), obs.party[0])
+    return [Option("fight", move, note=f"({pp} PP left)") for move, pp in mon.moves if pp > 0]
+
+
+FIGHT_MENU_POLLS = 20  # x 4 frames: the move list appears a few frames after FIGHT is confirmed
 
 
 def _reach_note(visited, direction: str) -> str:
@@ -178,6 +193,17 @@ def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> contr
             if res.reason != "input_ignored":
                 break
         return res
+    if option.kind == "fight":
+        first = controller.select_visible_option(runner, "FIGHT", epoch=epoch)
+        if first.termination != "completed":
+            return first
+        for _ in range(FIGHT_MENU_POLLS):
+            now = observe(runner)
+            if now.mode == "menu" and any(option.arg in m.options for m in now.screen.menus):
+                break
+            runner.wait(4, epoch=epoch)
+        second = controller.select_visible_option(runner, option.arg, epoch=epoch)
+        return replace(second, frames=first.frames + second.frames, inputs=first.inputs + second.inputs)
     if option.kind == "advance":
         return controller.advance_one_page(runner, epoch=epoch)
     if option.kind == "select":
