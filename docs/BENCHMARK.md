@@ -37,4 +37,4 @@ separately in the same `milestones.jsonl` and are not part of the benchmark.
 
 | Run | Picker | Planner | Sessions | Furthest milestone | Calls | Cost (USD) | Notes |
 |---|---|---|---|---|---|---|---|
-| RUN001 | (to be chosen) | (to be chosen) | | | | | $2 cap |
+| RUN001 | anthropic/claude-haiku-5.5 (screenshot) | anthropic/claude-haiku-5.5 | | | | | $2 cap for the run; session 1 = 300 requests |
