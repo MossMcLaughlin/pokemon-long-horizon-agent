@@ -634,3 +634,26 @@ def test_fixes_from_run_225724():
     note_result(st, Option("advance"), Outcome("completed", "page_advanced", 1, (), pages=("BLUE got / POTION!",)),
                 obs, 267)
     assert [e["text"] for e in st.evidence] == ['read "BLUE got / POTION!"']
+
+
+def test_walking_off_an_edge_with_go():
+    """RUN001: 13 invalid replies were "GO 11 1" while standing on (11,1) at the town's north gap, "GO 10 -1" and
+    "GO -1 16"; negative numbers did not parse and standing on the exit cell was refused."""
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import Option, parse_go, resolve
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+    assert parse_go("ANSWER: GO 10 -1") == (10, -1) and parse_go("ANSWER: GO -1 16") == (-1, 16)
+    mem = SpatialMemory()
+    town = mem.map(0)
+    town.seen.update({(x, y): "#" if y == 0 else "." for x in range(5, 15) for y in (-1, 0, 1, 2)})
+    town.seen.update({(10, 0): ".", (11, 0): "."})
+    town.visited.update({(11, 1), (11, 0)})
+    cells = {(x, y): town.seen.get((x, y), ".") for x in range(6, 16) for y in range(-3, 6)}
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 0, 11, 0, "up", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(11, 0, cells))
+    opts = legal_options(obs, mem)
+    assert resolve("ANSWER: GO 11 0", opts, obs, mem)[0] == Option("step", "up")  # on the edge: step through it
+    assert resolve("ANSWER: GO 10 -1", opts, obs, mem)[0] == Option("go", target=(10, -1))

@@ -33,7 +33,8 @@ def _battle(state, kind: str, result: str) -> bool:
 
 def checks(state, obs) -> list[tuple[str, str]]:
     """(id, title) of every milestone code can see as reached right now."""
-    party, bag = obs.party, {name for name, _ in obs.bag}
+    party = tuple(m for m in obs.party if m.level > 0)  # a new Pokémon's data is written a moment after the count
+    bag = {name for name, _ in obs.bag}
     out = []
     if party:
         out.append(("starter", "Got a starter Pokémon"))

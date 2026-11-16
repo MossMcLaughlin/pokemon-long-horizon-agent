@@ -34,9 +34,14 @@ def note(record: dict, option, pages, move_names) -> None:
     record["texts"] = (record["texts"] + [p.replace(" / ", " ") for p in pages])[-TEXTS_KEPT:]
 
 
-def outcome(record: dict) -> str:
+def outcome(record: dict, party=()) -> str:
+    """How the battle ended, from its text; with no result text, a party with no HP left lost it (the first rival
+    battle can be lost without "blacked out")."""
     text = " ".join(record["texts"]).lower()
-    return next((what for phrase, what in OUTCOMES if phrase in text), "ended (no result text seen)")
+    found = next((what for phrase, what in OUTCOMES if phrase in text), None)
+    if found is None and party and all(m.hp == 0 for m in party):
+        return "lost (whole party fainted)"
+    return found or "ended (no result text seen)"
 
 
 def summary(record: dict, n: int, party) -> str:
@@ -48,6 +53,6 @@ def summary(record: dict, n: int, party) -> str:
     moves = ", ".join(f"{m} x{k}" for m, k in record["moves"].items()) or "none"
     said = Counter(e for e in EFFECTS for t in record["texts"] if e in t.lower())
     hp = ", ".join(f"{m.name} {m.hp}/{m.max_hp}" for m in party)
-    return (f"#{record['from']}-{n} {record['kind']} battle vs {who}: {outcome(record)}; moves used: {moves}"
+    return (f"#{record['from']}-{n} {record['kind']} battle vs {who}: {outcome(record, party)}; moves used: {moves}"
             + (f"; game said: {', '.join(f'{e} x{k}' for e, k in said.items())}" if said else "")
             + (f"; party after: {hp}" if hp else ""))

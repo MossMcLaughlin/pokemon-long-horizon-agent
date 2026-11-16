@@ -201,7 +201,7 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
             record = state.battle or battles.start(state.battle_seen, n)
             line = battles.summary(record, n - 1, obs.party)
             state.battles = (state.battles + [line])[-battles.BATTLES_KEPT:]
-            result = battles.outcome(record)
+            result = battles.outcome(record, obs.party)
             key = result.split(" (")[0]
             state.battle_counts[key] = state.battle_counts.get(key, 0) + 1
             if record["kind"] == "trainer" or not result.startswith(("won", "ran")):

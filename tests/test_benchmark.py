@@ -51,3 +51,10 @@ def test_report_files(tmp_path):
     assert data["run_name"] == "RUN001" and data["milestones"][0]["id"] == "starter"
     md = (tmp_path / "benchmark.md").read_text()
     assert md.startswith("# RUN001 (session 20261116-120000)") and "| Got a starter Pokémon | 64 |" in md
+
+
+def test_starter_waits_for_the_pokemons_data():
+    """RUN001: the starter milestone was recorded with "??????????? L0", before the game wrote the new Pokémon."""
+    st = AgentState()
+    assert benchmark.check(st, _obs([("???????????", 0)]), 59, {}) == []
+    assert [r["id"] for r in benchmark.check(st, _obs([("CHARMANDER", 5)]), 60, {})] == ["starter"]

@@ -26,6 +26,19 @@ class MapMemory:
     warps: dict[tuple[int, int, str], tuple[int, int, int]] = field(default_factory=dict)  # -> (map, x, y)
     arrivals: int = 0  # times this map was entered through a warp
     seen: dict[Cell, str] = field(default_factory=dict)  # every cell ever on screen: "." walkable, "#" blocked, "D" exit
+    limits: dict[str, int] = field(default_factory=dict)  # "down": last row, "right": last column, once crossed
+
+    def inside(self, c: Cell) -> bool:
+        """On this map as far as known: x, y >= 0 and not past a bottom/right edge learned by crossing it."""
+        return min(c) >= 0 and c[1] <= self.limits.get("down", c[1]) and c[0] <= self.limits.get("right", c[0])
+
+    def set_limit(self, side: str, value: int) -> None:
+        """The map ends at row/column `value` on that side: forget cells more than one past it (the screen showed the
+        next map there, which is not part of this one); the first cell past it stays, as the way to the next area."""
+        self.limits[side] = value
+        axis = 1 if side == "down" else 0
+        for c in [c for c in self.seen if c[axis] > value + 1]:
+            del self.seen[c]
 
     def neighbours(self, cell: Cell):
         """Moves BFS may use: confirmed edges, and reverses of confirmed 1-tile moves."""
@@ -54,27 +67,40 @@ class MapMemory:
                 return cell
             for ddx, ddy in DELTAS.values():
                 n = (cell[0] + ddx, cell[1] + ddy)
-                if n not in dist and cells.get(n) == "." and min(n) >= 0:  # below 0 is the next area
+                if n not in dist and cells.get(n) == "." and self.inside(n):  # past an edge is the next area
                     dist.add(n)
                     queue.append(n)
         return None
 
     def ways_off(self) -> dict[str, list[Cell]]:
-        """Remembered walkable cells just past this map's top (up) or left (left) edge: ways to the next area
-        (coordinates below 0 are always off the map; the bottom and right edges are not known)."""
+        """Remembered walkable cells just past this map's edges: ways to the next area. Coordinates below 0 are always
+        off the map; the bottom and right edges are known once crossed (`limits`)."""
         reach, queue = set(self.visited), deque(self.visited)  # only ground a walk from here could reach counts:
         while queue:  # the border drawn past the map's edge can look walkable but is cut off by trees
             x, y = queue.popleft()
-            if min(x, y) < 0:
+            if not self.inside((x, y)):
                 continue  # one cell into the next area is enough
             for dx, dy in DELTAS.values():
                 n = (x + dx, y + dy)
-                if n not in reach and self.seen.get(n) == "." and min(n) >= -1:
+                if n not in reach and self.seen.get(n) == "." and min(n) >= -1:  # (seen keeps one cell past an edge)
                     reach.add(n)
                     queue.append(n)
+        down, right = self.limits.get("down"), self.limits.get("right")
         out = {"up": sorted(c for c in reach if c[1] == -1 and c[0] >= 0),
-               "left": sorted(c for c in reach if c[0] == -1 and c[1] >= 0)}
+               "left": sorted(c for c in reach if c[0] == -1 and c[1] >= 0),
+               "down": sorted(c for c in reach if down is not None and c[1] == down + 1),
+               "right": sorted(c for c in reach if right is not None and c[0] == right + 1)}
         return {d: cells for d, cells in out.items() if cells}
+
+    def unexplored(self, shown: int = 4) -> list[tuple[int, int, int, int]]:
+        """Where unseen ground borders what was seen: walkable cells on this map with a never-seen neighbour, grouped
+        into 8x8 blocks, largest first, as (x0, y0, x1, y1) ranges."""
+        blocks: dict = {}
+        for c, ch in self.seen.items():
+            if ch == "." and self.inside(c) and any((c[0] + dx, c[1] + dy) not in self.seen for dx, dy in DELTAS.values()):
+                blocks.setdefault((c[0] // 8, c[1] // 8), []).append(c)
+        groups = sorted(blocks.values(), key=len, reverse=True)[:shown]
+        return [(min(x for x, _ in g), min(y for _, y in g), max(x for x, _ in g), max(y for _, y in g)) for g in groups]
 
     def fully_seen(self) -> bool:
         """Every remembered walkable cell has all its neighbours seen: nothing on this map is left to look at."""
@@ -119,6 +145,16 @@ class SpatialMemory:
             m.warps[key] = (a.map_id, a.x, a.y)
             self.map(a.map_id).visited.add((a.x, a.y))
             self.map(a.map_id).arrivals += 1
+            # walking across a map's edge (not a door) shows where the maps end: down from the last row lands on the
+            # next map's top row, up from row 0 lands on the next map's last row (and the same for left/right)
+            if direction == "down" and a.y == 0:
+                m.set_limit("down", b.y)
+            elif direction == "right" and a.x == 0:
+                m.set_limit("right", b.x)
+            elif direction == "up" and b.y == 0:
+                self.map(a.map_id).set_limit("down", a.y)
+            elif direction == "left" and b.x == 0:
+                self.map(a.map_id).set_limit("right", a.x)
         elif (a.x, a.y) != (b.x, b.y):
             m.edges[key] = (a.x, a.y)
             m.blocked.pop(key, None)
@@ -134,7 +170,10 @@ class SpatialMemory:
     def note_screen(self, map_id: int, smap) -> None:
         """Remember what a screen map showed (A11 cells; people move, so their cell counts as walkable)."""
         if smap is not None:
-            self.map(map_id).seen.update({c: "." if ch == "P" else ch for c, ch in smap.cells.items()})
+            m = self.map(map_id)
+            down, right = m.limits.get("down"), m.limits.get("right")
+            m.seen.update({c: "." if ch == "P" else ch for c, ch in smap.cells.items()
+                           if (down is None or c[1] <= down + 1) and (right is None or c[0] <= right + 1)})
 
     def seen_path(self, map_id: int, start: Cell, goal: Cell, live: dict | None = None) -> list[str] | None:
         """Directions over remembered walkable cells (exits only as the goal); `live` cells (the current
@@ -281,7 +320,7 @@ class SpatialMemory:
                            "blocked": [[*k, n] for k, n in m.blocked.items() if n],
                            "warps": [[*k, *v] for k, v in m.warps.items()],
                            "arrivals": m.arrivals,
-                           "seen": [[*c, ch] for c, ch in m.seen.items()]}
+                           "seen": [[*c, ch] for c, ch in m.seen.items()], "limits": dict(m.limits)}
                 for mid, m in self.maps.items()}
 
     @classmethod
@@ -295,4 +334,5 @@ class SpatialMemory:
             m.warps = {(x, y, dr): (tm, tx, ty) for x, y, dr, tm, tx, ty in d["warps"]}
             m.arrivals = d.get("arrivals", 0)
             m.seen = {(x, y): ch for x, y, ch in d.get("seen", [])}
+            m.limits = dict(d.get("limits", {}))
         return mem

@@ -104,9 +104,17 @@ def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) ->
         for (x, y, d), (to, _, _) in sorted(m.warps.items()))
     facts = ["fully seen"] if m.fully_seen() else []
     for d, cells in m.ways_off().items():
-        span = ", ".join(str(c[0] if d == "up" else c[1]) for c in cells)
-        facts.append(f"the map continues {'north at x' if d == 'up' else 'west at y'} {span} (seen: walking off that "
-                     "edge leads to the next area)")
+        span = ", ".join(str(c[0] if d in ("up", "down") else c[1]) for c in cells)
+        where = {"up": "north at x", "down": "south at x", "left": "west at y", "right": "east at y"}[d]
+        facts.append(f"the map continues {where} {span} (seen: walking off that edge leads to the next area)")
+    if m.limits:
+        facts.append("the map ends " + " and ".join(f"at {'y' if side == 'down' else 'x'} {v} to the "
+                                                     f"{'south' if side == 'down' else 'east'}"
+                                                     for side, v in sorted(m.limits.items()))
+                     + " (past that is the next map)")
+    if not m.fully_seen() and (gaps := m.unexplored()):
+        facts.append("unseen ground borders what you have seen at " + "; ".join(
+            f"x {x0}-{x1}, y {y0}-{y1}" if (x0, y0) != (x1, y1) else f"({x0},{y0})" for x0, y0, x1, y1 in gaps))
     if unused := state.memory.unused_doors(mid):
         facts.append("doors seen but never entered: " + ", ".join(f"({x},{y})" for x, y in unused))
     if state.people_seen.get(mid):

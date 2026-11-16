@@ -31,3 +31,11 @@ def test_trainer_battle_and_other_endings():
     assert battles.outcome(_record("wild", ["All right! / PIDGEY was / caught!"])) == "caught it"
     assert battles.outcome(_record("wild", ["BLUE is out of / useable POKéMON!", "BLUE blacked / out!"])).startswith("lost")
     assert battles.outcome(battles.start("wild", 1)) == "ended (no result text seen)"
+
+
+def test_a_battle_with_no_result_text_and_no_hp_left_was_lost():
+    """RUN001: the first rival battle ended with CHARMANDER 0/18 and no "blacked out" text."""
+    fainted = (PartyMon("CHARMANDER", 5, 0, 18, "OK", (("SCRATCH", 30),)),)
+    rec = _record("trainer", ["RED wants / to fight!", "RED sent / out SQUIRTLE!", "CHARMANDER / fainted!"])
+    assert battles.outcome(rec, fainted) == "lost (whole party fainted)"
+    assert battles.outcome(rec, MON) == "ended (no result text seen)"

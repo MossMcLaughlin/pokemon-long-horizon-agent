@@ -37,4 +37,5 @@ separately in the same `milestones.jsonl` and are not part of the benchmark.
 
 | Run | Picker | Planner | Sessions | Furthest milestone | Calls | Cost (USD) | Notes |
 |---|---|---|---|---|---|---|---|
-| RUN001 | anthropic/claude-haiku-5.5 (screenshot) | anthropic/claude-haiku-5.5 | | | | | $2 cap for the run; session 1 = 300 requests |
+| RUN001 | anthropic/claude-haiku-5.5 (screenshot) | anthropic/claude-haiku-5.5 | 1 (`20261115-233657`) | Reached VIRIDIAN CITY (#215) | 300 | 0.157 | lost the rival battle; wandered Viridian/Route 22 after; CHARMANDER L7 |
+| RUN002 | deepseek/deepseek-v4-flash (text only) | deepseek/deepseek-v4-flash | 1 (`20261116-000404`) | Won a wild battle (#264); won the rival battle (#212) | 300 | 0.080 | stuck between Route 1 and Pallet (edge bug, D-063); CHARMANDER L9 |

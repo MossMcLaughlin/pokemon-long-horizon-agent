@@ -122,3 +122,26 @@ def test_unused_doors_are_doors_seen_but_never_entered():
     house.warps[(2, 7, "down")] = (0, 5, 6)  # stood on the mat at (2,7) and stepped down: landed at (5,6) in town
     assert mem.unused_doors(0) == [(13, 5)]  # (5,5) is the door we came out of
     assert mem.unused_doors(37) == [(7, 1)]  # (3,7) is the other half of the mat
+
+
+def test_crossing_an_edge_teaches_where_both_maps_end():
+    """RUN002: Route 1's cells past its bottom edge (Pallet Town on screen) were kept as Route 1 and "explored"."""
+    mem = SpatialMemory()
+    route = mem.map(12)
+    route.seen.update({(10, y): "." for y in range(30, 40)})  # the screen showed Pallet's top rows below Route 1
+    mem.record_step("down", res((12, 10, 35), (0, 10, 0), "map_changed"))  # down from Route 1's last row
+    assert route.limits == {"down": 35} and max(y for _, y in route.seen) == 36  # one row past it is kept
+    mem.record_step("up", res((0, 10, 0), (12, 10, 35), "map_changed"))  # and back up from Pallet's row 0
+    assert route.limits == {"down": 35}
+    route.visited.add((10, 34))
+    assert route.ways_off()["down"] == [(10, 36)] and route.inside((10, 35)) and not route.inside((10, 36))
+
+
+def test_unexplored_ground_is_summarised_in_blocks():
+    from pokemon_agent.memory import MapMemory
+    m = MapMemory()
+    m.seen.update({(x, y): "." for x in range(0, 20) for y in range(0, 6)})  # a strip; everything around unseen
+    blocks = m.unexplored()
+    assert blocks and all(x1 - x0 <= 7 and y1 - y0 <= 7 for x0, y0, x1, y1 in blocks)
+    m.seen.update({(x, y): "#" for x in range(-1, 21) for y in (-1, 6)} | {(x, y): "#" for x in (-1, 20) for y in range(6)})
+    assert m.unexplored() == [] and m.fully_seen()

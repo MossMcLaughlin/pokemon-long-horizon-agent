@@ -109,8 +109,9 @@ def parse(reply: str) -> dict:
     return out
 
 
-NEXT_COMMAND = re.compile(r"^(GO|TALK|EXIT)\D*(\d+)\D+(\d+)|^EXPLORE\s+(up|down|left|right)\b", re.IGNORECASE)
-COMMAND = re.compile(r"\b(GO|TALK|EXIT)\s*(?:x\s*)?\(?\s*(\d+)\s*,?\s*(?:y\s*)?(\d+)\s*\)?|\bEXPLORE\s+(up|down|left|right)\b")
+NEXT_COMMAND = re.compile(r"^(GO|TALK|EXIT)[^\d-]*(-?\d+)[^\d-]+(-?\d+)|^EXPLORE\s+(up|down|left|right)\b",
+                          re.IGNORECASE)
+COMMAND = re.compile(r"\b(GO|TALK|EXIT)\s*(?:x\s*)?\(?\s*(-?\d+)\s*,?\s*(?:y\s*)?(-?\d+)\s*\)?|\bEXPLORE\s+(up|down|left|right)\b")
 
 
 def moves(parts: dict) -> list[str]:
@@ -139,7 +140,7 @@ def current_move(state, options: list, obs, memory) -> dict | None:
         return out | {"why": why or "it is not a command the picker can carry out"}
     if opt in options:
         answer = f"ANSWER: {options.index(opt) + 1}"
-    elif opt.kind in ("go", "talk") and min(opt.target[:2]) >= 0:
+    elif opt.kind in ("go", "talk"):
         answer = f"ANSWER: {opt.kind.upper()} {opt.target[0]} {opt.target[1]}"
     else:
         return out | {"why": "it is not among the actions here"}

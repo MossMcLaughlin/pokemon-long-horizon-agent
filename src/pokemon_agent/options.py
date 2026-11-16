@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 
 from pokemon_agent import controller, navigation
 from pokemon_agent.environment import Observation, observe
-from pokemon_agent.memory import SpatialMemory
+from pokemon_agent.memory import DELTAS, SpatialMemory
 from pokemon_agent.runner import Runner
 
 WAIT_FRAMES = 30
@@ -79,9 +79,9 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
                     if all(o.target != edge for o in opts):  # nothing new on screen that way: the nearest unseen ground
                         opts.append(Option("go", target=edge, note=f"(off screen: from there you see unseen ground {d})"))
             for d, cells in memory.map(obs.nav.map_id).ways_off().items():
-                if smap is not None and not smap.off_map(d):  # off screen now: offer the remembered way out
-                    exit_cell = min(cells, key=lambda c: abs(c[0] - here[0]) + abs(c[1] - here[1]))
-                    side = {"up": "north", "left": "west"}[d]
+                exit_cell = min(cells, key=lambda c: abs(c[0] - here[0]) + abs(c[1] - here[1]))
+                if smap is not None and exit_cell not in smap.cells:  # off screen now: offer the remembered way out
+                    side = {"up": "north", "left": "west", "down": "south", "right": "east"}[d]
                     opts.append(Option("go", target=exit_cell, note=f"(off screen: the way off this map to the {side},"
                                                                        " seen before; it leads to the next area)"))
             reach = memory.reachable(obs.nav.map_id, here)
@@ -149,8 +149,8 @@ def parse_choice(reply: str, n: int) -> int | None:
 
 
 def parse_go(reply: str, verb: str = "GO") -> tuple[int, int] | None:
-    m = re.search(rf"ANSWER:\s*{verb}\b[^\d\n]*(\d+)[^\d\n]+(\d+)", reply or "", re.IGNORECASE)
-    return (int(m.group(1)), int(m.group(2))) if m else None
+    m = re.search(rf"ANSWER:\s*{verb}\b[^\d\n-]*(-?\d+)[^\d\n-]+(-?\d+)", reply or "", re.IGNORECASE)
+    return (int(m.group(1)), int(m.group(2))) if m else None  # (-1 is one cell past the top or left edge)
 
 
 def parse_replan(reply: str) -> str | None:
@@ -257,8 +257,12 @@ def resolve(reply: str, options: list[Option], obs: Observation,
         if not any(o.kind == "go" for o in options) or obs.nav.status != "current":
             return None, "GO is not available here."
         if go == here:
+            if (d := _exit_from(memory, obs.nav.map_id, here)) is not None:  # standing on an exit or a map's edge:
+                return Option("step", d), ""  # going there means stepping through it
             return None, (f"You are already standing on x {go[0]}, y {go[1]}. If an exit is there, step through it "
                           "toward the edge (a step action), or pick another target.")
+        if memory is not None and any(go in cells for cells in memory.map(obs.nav.map_id).ways_off().values()):
+            return Option("go", target=go), ""  # a remembered cell just past the map's edge: walking there leaves it
         if abs(go[0] - here[0]) + abs(go[1] - here[1]) > GO_MAX_DISTANCE and (
                 memory is None or memory.seen_path(obs.nav.map_id, here, go,
                                                    obs.screen_map.cells if obs.screen_map else None) is None):
@@ -285,6 +289,20 @@ def resolve(reply: str, options: list[Option], obs: Observation,
     if options[idx].kind == "go" and not options[idx].target:
         return None, "Give the cell: ANSWER: GO x y."
     return options[idx], ""
+
+
+def _exit_from(memory: SpatialMemory | None, map_id: int, cell) -> str | None:
+    """The direction of a known exit from `cell`: a warp taken from it, or a remembered way off the map next to it."""
+    if memory is None:
+        return None
+    m = memory.map(map_id)
+    for (x, y, d) in m.warps:
+        if (x, y) == cell:
+            return d
+    for d, cells in m.ways_off().items():
+        if (cell[0] + DELTAS[d][0], cell[1] + DELTAS[d][1]) in cells:
+            return d
+    return None
 
 
 def _nearest_walkable(obs: Observation, memory: SpatialMemory | None, goal: tuple[int, int]):
