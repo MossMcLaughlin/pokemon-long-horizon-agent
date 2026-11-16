@@ -45,7 +45,9 @@ def system_prompt(goal: str) -> str:
             "worth trying again once something has changed.\n"
             "OBJECTIVE: one line, the next step toward your active goal. Repeat it unchanged unless it was achieved "
             "or disproved.\n"
-            "PLAN: one to three short numbered steps.\n"
+            "PLAN: one to three short numbered steps, each starting with its move when it has one (GO x y, TALK x y, "
+            "EXPLORE up/down/left/right, EXIT x y) and a few words; the picker carries the moves out in order. Nobody "
+            "can stand on a person, sign or object: TALK x y walks next to it, faces it and presses A.\n"
             "NEXT: one of GO x y | TALK x y | EXPLORE up/down/left/right | EXIT x y, or a short sentence if none "
             "fits.\n"
             "EXPECT: one line: what should be seen or happen if this plan is right.\n"
@@ -69,7 +71,7 @@ def reason_to_plan(state, n: int, pending: dict | None = None, resumed: bool = F
         return "start of run"
     if resumed:
         return "the run was resumed from a checkpoint (check the old plan against the facts)"
-    for kind in ("replan", "talk", "battle", "party", "new_map"):
+    for kind in ("replan", "talk", "battle", "party", "new_map", "moves"):
         if kind in pending and (kind != "talk" or not state.last_talk or n - state.last_talk["to"] >= TALK_SETTLE):
             return pending[kind]
     if n - state.plan_at >= REPLAN_MIN_GAP and (why := goals.stuck(state, n)):
@@ -107,6 +109,40 @@ def parse(reply: str) -> dict:
 
 
 NEXT_COMMAND = re.compile(r"^(GO|TALK|EXIT)\D*(\d+)\D+(\d+)|^EXPLORE\s+(up|down|left|right)\b", re.IGNORECASE)
+COMMAND = re.compile(r"\b(GO|TALK|EXIT)\s*(?:x\s*)?\(?\s*(\d+)\s*,?\s*(?:y\s*)?(\d+)\s*\)?|\bEXPLORE\s+(up|down|left|right)\b")
+
+
+def moves(parts: dict) -> list[str]:
+    """The plan as a queue of moves the picker can carry out: NEXT, then each PLAN step that names a command
+    (upper case GO/TALK/EXIT x y or EXPLORE dir, so prose like "go to the lab" is not one), without repeats."""
+    out = []
+    for text in [parts.get("next", "")] + (parts.get("plan", "") or "").splitlines():
+        for m in COMMAND.finditer(text):
+            cmd = f"EXPLORE {m.group(4)}" if m.group(4) else f"{m.group(1)} {m.group(2)} {m.group(3)}"
+            if cmd not in out:
+                out.append(cmd)
+    return out
+
+
+def current_move(state, options: list, obs, memory) -> dict | None:
+    """The plan's current move resolved against what can be done now: {"cmd", "step", "of", "key", "answer",
+    "label"} when it is possible here, with "why" instead of key/answer/label when it is not. None when the plan
+    has no moves or they are all done."""
+    queue = state.plan_parts.get("moves", [])
+    if state.move_at >= len(queue):
+        return None
+    cmd = queue[state.move_at]
+    out = {"cmd": cmd, "step": state.move_at + 1, "of": len(queue)}
+    opt, why = next_option(cmd, options, obs, memory)
+    if opt is None:
+        return out | {"why": why or "it is not a command the picker can carry out"}
+    if opt in options:
+        answer = f"ANSWER: {options.index(opt) + 1}"
+    elif opt.kind in ("go", "talk") and min(opt.target[:2]) >= 0:
+        answer = f"ANSWER: {opt.kind.upper()} {opt.target[0]} {opt.target[1]}"
+    else:
+        return out | {"why": "it is not among the actions here"}
+    return out | {"key": [opt.kind, opt.arg, list(opt.target)], "answer": answer, "label": opt.short}
 
 
 def next_option(next_text: str, options: list, obs, memory):

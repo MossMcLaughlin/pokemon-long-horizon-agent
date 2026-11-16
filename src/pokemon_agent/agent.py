@@ -88,13 +88,11 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
         parts = planner.parse(reply)
         planner.apply_notes(state, parts, n, obs.nav.map_id)
         goals.apply(state, parts["goals"], n)
-        nxt, why_not = planner.next_option(parts["next"], list(options), obs, state.memory)
-        if nxt is not None:
-            parts["next_key"] = [nxt.kind, nxt.arg, list(nxt.target)]
-        elif why_not:
-            parts["next_refused"] = why_not
-            log.event("plan_next_refused", next=parts["next"], why=why_not)
-        state.plan_parts, state.next_reached = parts, 0
+        parts["moves"] = planner.moves(parts)
+        state.plan_parts, state.move_at = parts, 0
+        first = planner.current_move(state, list(options), obs, state.memory)
+        if first and "why" in first:
+            log.event("plan_next_refused", next=first["cmd"], why=first["why"])
         for ob in observers:
             ob.planned(n, reason, state.plan)
     return True
@@ -155,6 +153,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                    if obs.mode == "overworld" and "plan" in models.config["roles"] else None)  # no role: no planner
             if why and make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path, all_options):
                 pending.clear()  # on failure the reasons stay, for the retry
+            if obs.mode == "overworld":  # the plan's current move, as the option or answer that carries it out here
+                state.plan_parts["now"] = planner.current_move(state, options, obs, memory)
             waits = waits + 1 if obs.mode in ("transition", "unknown") else 0
             if waits and waits <= TRANSITION_AUTO_WAITS:  # fading or still being drawn: nothing to decide yet, no call
                 option, reply = Option("wait"), ""
@@ -184,7 +184,10 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         picks[pick_key(spot, option)] += 1
         state.decisions = n
         res = execute(runner, option, obs.ref[0], memory)
+        moves_left = len(state.plan_parts.get("moves", [])) - state.move_at
         note_result(state, option, res, obs, n)
+        if moves_left == 1 and state.move_at == len(state.plan_parts.get("moves", [])):
+            pending["moves"] = "every move of your plan has been carried out: what next?"
         log.count("actions_attempted")
         log.count("frames", res.frames)
         log.count("steps_confirmed", res.steps)

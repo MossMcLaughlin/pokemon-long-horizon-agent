@@ -78,6 +78,12 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
                 elif smap is not None and (edge := memory.map(obs.nav.map_id).unseen_edge(here, d, smap.cells)):
                     if all(o.target != edge for o in opts):  # nothing new on screen that way: the nearest unseen ground
                         opts.append(Option("go", target=edge, note=f"(off screen: from there you see unseen ground {d})"))
+            for d, cells in memory.map(obs.nav.map_id).ways_off().items():
+                if smap is not None and not smap.off_map(d):  # off screen now: offer the remembered way out
+                    exit_cell = min(cells, key=lambda c: abs(c[0] - here[0]) + abs(c[1] - here[1]))
+                    side = {"up": "north", "left": "west"}[d]
+                    opts.append(Option("go", target=exit_cell, note=f"(off screen: the way off this map to the {side},"
+                                                                       " seen before; it leads to the next area)"))
             reach = memory.reachable(obs.nav.map_id, here)
             for (x, y, d), (to_map, _, _) in sorted(memory.map(obs.nav.map_id).warps.items()):
                 if (x, y) in reach:
@@ -259,9 +265,12 @@ def resolve(reply: str, options: list[Option], obs: Observation,
         cell = (obs.screen_map.cells if obs.screen_map is not None else {}).get(go) or seen.get(go)
         if cell in ("P", "S"):  # nobody can stand on a person or sign: walking to one means talking to it
             return resolve(f"ANSWER: TALK {go[0]} {go[1]}", options, obs, memory)
-        if cell == "#":
-            return None, (f"x {go[0]}, y {go[1]} is blocked (a wall, counter or object), so you cannot stand "
-                          "there. GO to a walkable cell.")
+        if cell == "#":  # a wall or counter: go as close as the ground allows (the planner often names the goal)
+            near = _nearest_walkable(obs, memory, go)
+            if near is None:
+                return None, (f"x {go[0]}, y {go[1]} is blocked (a wall, counter or object) and no walkable cell "
+                              "next to it is known. GO to a walkable cell.")
+            return Option("go", target=near, note=f"(as close as you can get to x {go[0]}, y {go[1]}: it is blocked)"), ""
         return Option("go", target=go), ""
     idx = parse_choice(reply, len(options))
     if idx is None:  # some models name the action instead of its number
@@ -273,6 +282,19 @@ def resolve(reply: str, options: list[Option], obs: Observation,
     if options[idx].kind == "go" and not options[idx].target:
         return None, "Give the cell: ANSWER: GO x y."
     return options[idx], ""
+
+
+def _nearest_walkable(obs: Observation, memory: SpatialMemory | None, goal: tuple[int, int]):
+    """The walkable cell (on screen or remembered) nearest `goal` that a path from here reaches, within 3 cells."""
+    here = (obs.nav.x, obs.nav.y)
+    live = obs.screen_map.cells if obs.screen_map is not None else {}
+    cells = (dict(memory.map(obs.nav.map_id).seen) if memory is not None else {}) | live
+    near = sorted((abs(c[0] - goal[0]) + abs(c[1] - goal[1]), c) for c, ch in cells.items()
+                  if ch == "." and c != here and min(c) >= 0 and abs(c[0] - goal[0]) + abs(c[1] - goal[1]) <= 3)
+    for _, c in near:
+        if memory is None or memory.seen_path(obs.nav.map_id, here, c, live) is not None:
+            return c
+    return None
 
 
 GO_MAX_DISTANCE = 20  # GO may name a cell off screen (e.g. a door remembered by the planner); go_to walks toward it

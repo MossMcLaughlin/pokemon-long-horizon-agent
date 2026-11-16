@@ -417,25 +417,43 @@ def test_next_is_checked_like_a_picker_answer():
     opts = legal_options(obs, SpatialMemory())
     assert planner.next_option("GO 5 3", opts, obs, None)[0] == Option("go", target=(5, 3))
     assert planner.next_option("TALK 7 6", opts, obs, None)[0].kind == "talk"
-    nope, why = planner.next_option("GO 4 4", opts, obs, None)
-    assert nope is None and "blocked" in why
+    near, _ = planner.next_option("GO 4 4", opts, obs, None)  # a wall: as close as the ground allows
+    assert abs(near.target[0] - 4) + abs(near.target[1] - 4) == 1 and "it is blocked" in near.note
     assert planner.next_option("Find the lab", opts, obs, None) == (None, "")
     assert "not offered" in planner.next_option("EXPLORE up", opts, obs, None)[1]  # nothing unseen up there
 
 
-def test_picker_sees_objective_plan_next_and_done_marker_not_situation():
+def test_picker_sees_the_plans_current_move_as_an_answer():
+    """Run 20261115-223426: the planner's NEXT was free text the picker had to translate, and the other plan steps
+    were never handed over. Now the plan is a queue of moves, each shown as the option or answer that does it."""
     from pokemon_agent import planner
+    from pokemon_agent.options import Option, legal_options
     from pokemon_agent.prompt import describe
-    st = AgentState()
-    st.plan, st.plan_at, st.decisions = GOOD_PLAN, 3, 5
-    st.plan_parts = planner.parse(GOOD_PLAN) | {"next_key": ["go", "", [5, 3]]}
-    text = describe(_overworld(), st)
-    assert "OBJECTIVE: Find Prof. Oak" in text and "NEXT: GO 5 3" in text and "SITUATION" not in text
-    st.next_reached = 4
-    assert "NEXT: GO 5 3 (done at decision 4: continue with the plan steps)" in describe(_overworld(), st)
-    st.next_reached, st.plan_parts["next_refused"] = 0, "x 4, y 4 is blocked"
-    assert "NEXT: none: the planner's 'GO 5 3' is not possible here (x 4, y 4 is blocked)" in describe(_overworld(), st)
-    assert "SITUATION: Outside" in describe(_overworld(), st, role="plan")  # the planner reads its whole reply
+    from pokemon_agent.state import note_result
+    from pokemon_agent.options import Outcome
+    st, obs = AgentState(), _overworld()
+    reply = ("CHECK: no\nSITUATION: Outside the rival's house in town.\nOBJECTIVE: Find Prof. Oak\n"
+             "PLAN:\n1. GO 5 3 to the corner\n2. EXPLORE up toward the town's north edge\n3. talk to whoever is there\n"
+             "NEXT: GO 5 3\nEXPECT: the north edge")
+    st.plan, st.plan_at, st.decisions = reply, 3, 5
+    st.plan_parts = planner.parse(reply)
+    st.plan_parts["moves"] = planner.moves(st.plan_parts)
+    assert st.plan_parts["moves"] == ["GO 5 3", "EXPLORE up"]  # prose ("talk to whoever") is not a move
+    opts = legal_options(obs, st.memory)
+    st.plan_parts["now"] = planner.current_move(st, opts, obs, st.memory)
+    text = describe(obs, st)
+    assert "OBJECTIVE: Find Prof. Oak" in text and "SITUATION" not in text
+    assert "Planner's next move (step 1 of 2): GO 5 3 = go to x 5, y 3: answer ANSWER: GO 5 3" in text
+    note_result(st, Option("go", target=(5, 3)), Outcome("completed", "arrived", 3, (), steps=2), obs, 6)
+    assert st.move_at == 1
+    st.plan_parts["now"] = planner.current_move(st, opts, obs, st.memory)
+    up = next(i for i, o in enumerate(opts, 1) if o.kind == "explore" and o.arg == "up")
+    assert f"Planner's next move (step 2 of 2): EXPLORE up = explore up: answer ANSWER: {up}" in describe(obs, st)
+    st.plan_parts["now"] = planner.current_move(st, [o for o in opts if o.kind != "explore"], obs, st.memory)
+    assert "EXPLORE up is not possible here: explore up is not offered here" in describe(obs, st)
+    st.move_at, st.plan_parts["now"] = 2, None
+    assert "The planner's moves are all done" in describe(obs, st)
+    assert "SITUATION: Outside" in describe(obs, st, role="plan")  # the planner reads its whole reply
 
 
 def test_notes_and_ruled_out_are_kept_shown_and_forgotten():
@@ -559,3 +577,23 @@ def test_an_amount_box_offers_up_down_and_confirm():
     assert "press up (more)" in labels and "press down (fewer)" in labels and "press a (confirm the amount)" in labels
     plain = Observation((0, 0), 0, "menu", obs.nav, ScreenRead((items,), ()))
     assert not [o for o in legal_options(plain) if o.arg == "up"]
+
+
+def test_a_remembered_way_off_the_map_is_a_fact_and_an_option():
+    """Run 20261115-223426: after the lab the agent tried every wall along Pallet's north edge except the gap at
+    x 10-11 it had walked through before; the gap was off screen and nothing pointed to it."""
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.prompt import describe
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+    st = AgentState()
+    st.memory.map(0).seen.update({(x, y): "#" if y == 0 else "." for x in range(0, 20) for y in (-1, 0, 1)})
+    st.memory.map(0).seen.update({(10, 0): ".", (11, 0): "."})  # the gap in the trees; the rest of row -1 is cut off
+    st.memory.map(0).visited.add((5, 1))
+    cells = {(x, y): "." for x in range(-1, 9) for y in range(2, 11)}
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 0, 3, 6, "up", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(3, 6, cells))
+    ways = [o for o in legal_options(obs, st.memory) if o.kind == "go" and o.target == (10, -1)]
+    assert ways and "the way off this map to the north" in ways[0].label
+    assert "the map continues north at x 10, 11" in describe(obs, st, role="plan")

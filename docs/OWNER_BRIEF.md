@@ -56,6 +56,15 @@ the next open goal in the agent's order becomes active; when none is active or o
 its goals. The plan's OBJECTIVE is the next step toward the active goal. The planner sees the whole list with its
 history; the picker sees the active goal and what is checked or blocked.
 
+## How the planner's moves reach the picker (D-060)
+
+The planner writes its PLAN as moves (`1. TALK 6 3 take the left ball`, `2. GO 5 11 to the door`, `3. EXPLORE up`).
+Code turns them into a queue and, at every decision, matches the current move to what can be done right now; the
+picker reads "Planner's next move (step 2 of 3): TALK 6 3 = talk to the item ball at x 6, y 3: answer ANSWER: 6
+unless what you see makes it wrong". Done moves advance the queue; when it is empty the planner is asked again. A
+move onto a wall walks as close as the ground allows; remembered ways off a map's edge ("the map continues north at
+x 10, 11") are listed and offered as targets when they are off screen.
+
 ## Where the agent has been (D-057)
 
 Both models see a trail of map entries ("#15 map 0 (PALLET TOWN) -> #31 map 39 (sign at its door: "RED's house";
@@ -80,6 +89,8 @@ to review it.
 
 ## Big decisions so far (newest first)
 
+- **D-060** The planner's plan is a queue of moves handed to the picker as ready answers; walls mean "as close as
+  possible"; remembered ways off a map are offered.
 - **D-053, D-055** The party screen and the bag over the START menu are menus (switching, using a Potion: R15).
 - **D-052, D-054** Goal system (owner's design): the agent's own to-do list in a required GOALS section (active /
   open / done / checked / blocked / dropped), with code-counted progress that tells when a checked or blocked goal is

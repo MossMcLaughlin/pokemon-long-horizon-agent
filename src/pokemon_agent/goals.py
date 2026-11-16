@@ -66,7 +66,7 @@ def apply(state, block: str, n: int) -> None:
                  "at": n, "since": n, "level": state.progress, "note": "", "tried": []}
             state.goals.append(g)
         if status != g["status"]:
-            g.update(status=status, since=n, level=state.progress)
+            g.update(status=status, since=n, level=state.progress, heard=len(state.heard))
         if note:
             g["note"] = " ".join(note.split()[:20])
         for t in tried:  # cumulative: what was tried stays tried
@@ -91,13 +91,16 @@ def advance(state, n: int) -> None:
     if not any(g["status"] == "active" for g in state.goals):
         nxt = next((g for g in state.goals if g["status"] == "open"), None)
         if nxt is not None:
-            nxt.update(status="active", since=n, level=state.progress)
+            nxt.update(status="active", since=n, level=state.progress, heard=len(state.heard))
 
 
 def stuck(state, n: int) -> str | None:
     """The active goal has gone STUCK_AFTER decisions without code-counted progress (asked once per stretch)."""
     g = next((g for g in state.goals if g["status"] == "active"), None)
     if g is None or state.progress > g["level"] or n - max(g["since"], g.get("reviewed", 0)) < STUCK_AFTER:
+        return None
+    if len(state.heard) > g.get("heard", len(state.heard)):  # new conversations meanwhile (a cutscene): not stuck
+        g["heard"] = len(state.heard)
         return None
     g["reviewed"] = n
     places = ", ".join(f"map {mid} x{k}" for mid, k in _entered(state, g["since"]).most_common(4)) or "none"

@@ -47,8 +47,8 @@ class AgentState:
     reading: list | None = None  # [map id, x, y] of the sign whose text is being read now
     plan_failed_at: int = 0  # decision of the last failed planner call (planner.RETRY_AFTER)
     entered_at: dict = field(default_factory=dict)  # map id -> decision it was last entered (planner view order)
-    plan_parts: dict = field(default_factory=dict)  # planner.parse of the current plan, + next_key / next_refused
-    next_reached: int = 0  # decision the current plan's NEXT was carried out (0 = not yet)
+    plan_parts: dict = field(default_factory=dict)  # planner.parse of the current plan, + "moves" and "now"
+    move_at: int = 0  # index of the plan's current move in plan_parts["moves"] (planner.moves); done when past the end
     knowledge: list = field(default_factory=list)  # the agent's own game notes: {"text", "at", "map"} (LEARNED)
     ruled_out: list = field(default_factory=list)  # {"text", "at"}: guesses the planner found wrong (RULED OUT)
     story: list = field(default_factory=list)  # code-written: milestones, first arrivals, battles, party changes
@@ -78,7 +78,7 @@ class AgentState:
                 "people_seen": {str(k): list(v) for k, v in self.people_seen.items()},
                 "sign_texts": {str(k): dict(v) for k, v in self.sign_texts.items()}, "reading": self.reading,
                 "plan_failed_at": self.plan_failed_at, "entered_at": {str(k): v for k, v in self.entered_at.items()},
-                "plan_parts": copy.deepcopy(self.plan_parts), "next_reached": self.next_reached,
+                "plan_parts": copy.deepcopy(self.plan_parts), "move_at": self.move_at,
                 "knowledge": copy.deepcopy(self.knowledge), "ruled_out": copy.deepcopy(self.ruled_out),
                 "story": list(self.story), "talked": {str(k): list(v) for k, v in self.talked.items()},
                 "stall_mark": list(self.stall_mark), "stall_since": self.stall_since, "battle_seen": self.battle_seen,
@@ -103,7 +103,7 @@ class AgentState:
                    sign_texts={int(k): v for k, v in d.get("sign_texts", {}).items()}, reading=d.get("reading"),
                    plan_failed_at=d.get("plan_failed_at", 0),
                    entered_at={int(k): v for k, v in d.get("entered_at", {}).items()},
-                   plan_parts=d.get("plan_parts", {}), next_reached=d.get("next_reached", 0),
+                   plan_parts=d.get("plan_parts", {}), move_at=d.get("move_at", 0),
                    knowledge=d.get("knowledge", []), ruled_out=d.get("ruled_out", []), story=d.get("story", []),
                    talked={int(k): v for k, v in d.get("talked", {}).items()}, stall_mark=d.get("stall_mark", []),
                    stall_since=d.get("stall_since", 0), battle_seen=d.get("battle_seen", "none"),
@@ -261,7 +261,7 @@ def note_result(state: AgentState, option, res, obs: Observation, n: int) -> Non
             done = state.talked.setdefault(obs.nav.map_id, [])
             if option.arg not in done:
                 done.append(option.arg)
-    key = state.plan_parts.get("next_key")
-    if key and not state.next_reached and [option.kind, option.arg, list(option.target)] == key:
+    key = (state.plan_parts.get("now") or {}).get("key")  # the plan's current move, resolved this decision
+    if key and [option.kind, option.arg, list(option.target)] == key:
         if res.reason in ("arrived", "dialogue_appeared") or res.map_changes or (option.kind == "explore" and res.steps):
-            state.next_reached = n
+            state.move_at += 1  # the next move of the plan comes up

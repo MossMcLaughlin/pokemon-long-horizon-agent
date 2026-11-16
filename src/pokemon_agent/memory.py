@@ -59,6 +59,23 @@ class MapMemory:
                     queue.append(n)
         return None
 
+    def ways_off(self) -> dict[str, list[Cell]]:
+        """Remembered walkable cells just past this map's top (up) or left (left) edge: ways to the next area
+        (coordinates below 0 are always off the map; the bottom and right edges are not known)."""
+        reach, queue = set(self.visited), deque(self.visited)  # only ground a walk from here could reach counts:
+        while queue:  # the border drawn past the map's edge can look walkable but is cut off by trees
+            x, y = queue.popleft()
+            if min(x, y) < 0:
+                continue  # one cell into the next area is enough
+            for dx, dy in DELTAS.values():
+                n = (x + dx, y + dy)
+                if n not in reach and self.seen.get(n) == "." and min(n) >= -1:
+                    reach.add(n)
+                    queue.append(n)
+        out = {"up": sorted(c for c in reach if c[1] == -1 and c[0] >= 0),
+               "left": sorted(c for c in reach if c[0] == -1 and c[1] >= 0)}
+        return {d: cells for d, cells in out.items() if cells}
+
     def fully_seen(self) -> bool:
         """Every remembered walkable cell has all its neighbours seen: nothing on this map is left to look at."""
         return bool(self.seen) and all((c[0] + dx, c[1] + dy) in self.seen

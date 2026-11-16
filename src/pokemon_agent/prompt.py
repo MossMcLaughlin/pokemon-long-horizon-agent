@@ -103,6 +103,10 @@ def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) ->
         (x + DELTAS[d][0], y + DELTAS[d][1])) == "D" else f"({x},{y}) going {d} -> map {to}"
         for (x, y, d), (to, _, _) in sorted(m.warps.items()))
     facts = ["fully seen"] if m.fully_seen() else []
+    for d, cells in m.ways_off().items():
+        span = ", ".join(str(c[0] if d == "up" else c[1]) for c in cells)
+        facts.append(f"the map continues {'north at x' if d == 'up' else 'west at y'} {span} (seen: walking off that "
+                     "edge leads to the next area)")
     if unused := state.memory.unused_doors(mid):
         facts.append("doors seen but never entered: " + ", ".join(f"({x},{y})" for x, y in unused))
     if state.people_seen.get(mid):
@@ -184,18 +188,25 @@ def _plan(obs, state, withheld) -> str:
 
 
 def _plan_steps(obs, state, withheld) -> str:
-    """Picker view: OBJECTIVE, PLAN and NEXT (with whether NEXT is done), not the planner's SITUATION."""
+    """Picker view: OBJECTIVE and PLAN (not the planner's SITUATION), and the plan's current move already matched to
+    the option or answer that carries it out here (planner.current_move), or why it cannot be done here."""
     p = state.plan_parts if state else {}
     if not (p and (p.get("objective") or p.get("plan") or p.get("next"))):
         return _plan(obs, state, withheld)
-    nxt = p.get("next", "")
-    if state.next_reached:
-        nxt += f" (done at decision {state.next_reached}: continue with the plan steps)"
-    elif p.get("next_refused"):
-        nxt = f"none: the planner's {nxt!r} is not possible here ({p['next_refused']})"
     lines = [f"Plan (from the planner, decision {state.plan_at}, {state.decisions + 1 - state.plan_at} decisions ago):"]
     lines += [f"OBJECTIVE: {p['objective']}"] * bool(p.get("objective"))
-    lines += [f"PLAN: {p['plan']}"] * bool(p.get("plan")) + [f"NEXT: {nxt}"] * bool(nxt)
+    lines += [f"PLAN: {p['plan']}"] * bool(p.get("plan"))
+    now, queue = p.get("now"), p.get("moves", [])
+    if now and "answer" in now:
+        lines.append(f"Planner's next move (step {now['step']} of {now['of']}): {now['cmd']} = {now['label']}: "
+                     f"answer {now['answer']} unless what you see makes it wrong.")
+    elif now:
+        lines.append(f"Planner's next move (step {now['step']} of {now['of']}) {now['cmd']} is not possible here: "
+                     f"{now['why']}. Choose what serves the OBJECTIVE, or add REPLAN:.")
+    elif queue and state.move_at >= len(queue):
+        lines.append("The planner's moves are all done: continue toward the OBJECTIVE.")
+    elif p.get("next"):
+        lines.append(f"NEXT: {p['next']}")
     return "\n".join(lines)
 
 

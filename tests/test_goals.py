@@ -92,6 +92,9 @@ def test_tried_approaches_accumulate_and_a_stuck_goal_is_reviewed():
     assert "- active: Find Professor Oak | Mom said he is next door | tried: house at (13,5); my house (5,5)" in text
     assert "[active since #10; maps entered since: map 0 x3, map 37 x2, map 39 x1; no progress since]" in text
     assert goals.stuck(st, 30) is None
+    st.heard["OAK: Hey! Wait!"] = 1  # a cutscene's conversation while the goal was active: not stuck yet
+    assert goals.stuck(st, 41) is None
+    st.goals[0]["reviewed"] = 0
     why = planner.reason_to_plan(st, 41)
     assert why.startswith('your active goal "Find Professor Oak" has had no progress for 31 decisions')
     assert planner.reason_to_plan(st, 45) != why  # asked once per stretch
