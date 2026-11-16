@@ -142,3 +142,15 @@ def test_both_roles_are_told_their_reply_limit_and_the_planner_when_it_was_cut_o
     st = AgentState()
     st.plan, st.plan_at, st.plan_parts = "CHECK: yes\nGOALS:\n- active: Deli", 3, {"cut_off": True}
     assert "This reply was cut off at your length limit" in prompt._plan(None, st, [])
+
+
+def test_exits_name_the_place_and_only_the_newest_tried_approaches_are_shown():
+    from pokemon_agent.prompt import maps_summary
+    st = AgentState()
+    st.places = {0: "PALLET TOWN (outdoors)", 12: "ROUTE 1 (outdoors)", 40: "PALLET TOWN (indoors: a building)"}
+    st.memory.map(12).warps[(10, 35, "down")] = (0, 10, 0)
+    st.memory.map(0).warps[(12, 11, "up")] = (40, 5, 11)
+    text = maps_summary(st)
+    assert "(10,35) going down -> map 0 (PALLET TOWN)" in text and "-> map 40" in text and "map 40 (" not in text
+    _plan(st, 1, "active: Deliver the parcel | tried: a; b; c; d; e; f")
+    assert "tried: c; d; e; f (and 2 earlier)" in goals.describe(st)

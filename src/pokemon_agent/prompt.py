@@ -106,6 +106,12 @@ def _signs(state: AgentState, map_id: int) -> dict:
     return {tuple(map(int, k.split(","))): v for k, v in state.sign_texts.get(map_id, {}).items()}
 
 
+def _to(state: AgentState, mid: int) -> str:
+    """An exit's target: `map 0 (PALLET TOWN)` when it is an outdoor place (RUN006 test: with targets as bare
+    numbers, the planner took Route 1's south edge for the way to Viridian City)."""
+    return f"map {mid} ({state.places[mid].split(' (')[0]})" if journey.outdoors(state, mid) else f"map {mid}"
+
+
 def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) -> str:
     """One known map: name, visits, exits, and (full) whether it is fully seen, who was seen and talked to, signs
     read, text heard (each conversation cut to `chars`, default SHORT_TEXT)."""
@@ -115,8 +121,8 @@ def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) ->
         else f' (sign at its door: "{journey.door_sign(state, mid)}")' if journey.door_sign(state, mid) else "")
     if not full:
         return f"map {mid}{tag}: entered {m.arrivals} times"
-    exits = ", ".join(f"door ({x + DELTAS[d][0]},{y + DELTAS[d][1]}) -> map {to}" if m.seen.get(
-        (x + DELTAS[d][0], y + DELTAS[d][1])) == "D" else f"({x},{y}) going {d} -> map {to}"
+    exits = ", ".join(f"door ({x + DELTAS[d][0]},{y + DELTAS[d][1]}) -> {_to(state, to)}" if m.seen.get(
+        (x + DELTAS[d][0], y + DELTAS[d][1])) == "D" else f"({x},{y}) going {d} -> {_to(state, to)}"
         for (x, y, d), (to, _, _) in sorted(m.warps.items()))
     facts = ["fully seen"] if m.fully_seen() else []
     for d, cells in m.ways_off().items():

@@ -24,6 +24,7 @@ LINE = re.compile(r"^\s*[-*]?\s*(?:\[?\d+\]?[.):]?\s*)?\[?(active|open|done|chec
 NOTE = re.compile(r"\s+(?:\||—|--)\s+")  # "<goal> | <note or reason> | tried: a; b"
 TRIED = re.compile(r"^\s*tried\s*:\s*", re.IGNORECASE)
 TRIED_MAX = 8  # approaches remembered per goal
+TRIED_SHOWN = 4  # the newest ones shown to the planner (it copied whole lists into every reply: D-068, D-070)
 NOTHING = ("none", "nothing", "nothing yet", "none yet", "(none yet)", "(none)", "-", "n/a")  # "tried: none" is not an approach
 STUCK_AFTER = 30  # decisions an active goal may go without progress before the planner is asked to review it
 
@@ -146,8 +147,10 @@ def describe(state, full: bool = True) -> str:
         if not full and g["status"] in ("open", "done"):
             continue
         row = f"- {g['status']}: {g['text']}"
-        kept = ([f"note: {g['note']}"] if g["note"] else []) + (["tried: " + "; ".join(g["tried"])]
-                                                                 if g.get("tried") else [])
+        tried = g.get("tried", [])
+        earlier = f" (and {len(tried) - TRIED_SHOWN} earlier)" if len(tried) > TRIED_SHOWN else ""
+        kept = ([f"note: {g['note']}"] if g["note"] else []) + (["tried: " + "; ".join(tried[-TRIED_SHOWN:]) + earlier]
+                                                                 if tried else [])
         if g["status"] in ("checked", "blocked"):
             since = changed_since(state, g)
             row += (f" [{g['status']} at #{g['since']}; changed since: {'; '.join(since)}: worth trying again]"

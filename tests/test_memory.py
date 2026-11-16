@@ -155,3 +155,11 @@ def test_unexplored_ground_is_summarised_in_blocks():
     assert blocks and all(x1 - x0 <= 7 and y1 - y0 <= 7 for x0, y0, x1, y1 in blocks)
     m.seen.update({(x, y): "#" for x in range(-1, 21) for y in (-1, 6)} | {(x, y): "#" for x in (-1, 20) for y in range(6)})
     assert m.unexplored() == [] and m.fully_seen()
+
+
+def test_checkpoints_from_before_mirroring_get_the_way_back_on_load():
+    mem = SpatialMemory()
+    mem.map(0).warps[(10, 0, "up")] = (12, 10, 35)  # Pallet -> Route 1, learned one way only
+    mem.map(0).warps[(13, 6, "up")] = (39, 2, 7)  # a door: not mirrored
+    loaded = SpatialMemory.from_dict(mem.to_dict())
+    assert loaded.map(12).warps == {(10, 35, "down"): (0, 10, 0)} and loaded.map(39).warps == {}

@@ -130,6 +130,16 @@ class SpatialMemory:
     def map(self, map_id: int) -> MapMemory:
         return self.maps.setdefault(map_id, MapMemory())
 
+    def mirror_edges(self) -> None:
+        """Every map edge crossed one way is a known exit the other way too (Gen 1 map connections are two-way):
+        up from Pallet Town's row 0 onto Route 1 (10,35) means Route 1 (10,35) going down leads to Pallet Town.
+        A door or stairs is not mirrored (its way back is somewhere else)."""
+        back = {"up": "down", "down": "up", "left": "right", "right": "left"}
+        for mid, m in list(self.maps.items()):
+            for (x, y, d), (to, tx, ty) in list(m.warps.items()):
+                if {"down": ty == 0, "right": tx == 0, "up": y == 0, "left": x == 0}[d] and to != mid:
+                    self.map(to).warps.setdefault((tx, ty, back[d]), (mid, x, y))
+
     def record_step(self, direction: str, result) -> None:
         """Update from one controller.step ActionResult (before/after observations)."""
         if result.before is None or result.after is None:
@@ -155,10 +165,7 @@ class SpatialMemory:
                 self.map(a.map_id).set_limit("down", a.y)
             elif direction == "left" and b.x == 0:
                 self.map(a.map_id).set_limit("right", a.x)
-            edge = {"down": a.y == 0, "right": a.x == 0, "up": b.y == 0, "left": b.x == 0}[direction]
-            if edge:  # not a door: map connections work both ways, so the way back is known too
-                back = {"up": "down", "down": "up", "left": "right", "right": "left"}[direction]
-                self.map(a.map_id).warps.setdefault((a.x, a.y, back), (b.map_id, b.x, b.y))
+            self.mirror_edges()
         elif (a.x, a.y) != (b.x, b.y):
             m.edges[key] = (a.x, a.y)
             m.blocked.pop(key, None)
@@ -339,4 +346,5 @@ class SpatialMemory:
             m.arrivals = d.get("arrivals", 0)
             m.seen = {(x, y): ch for x, y, ch in d.get("seen", [])}
             m.limits = dict(d.get("limits", {}))
+        mem.mirror_edges()  # checkpoints from before D-068 learned edges one way only
         return mem
