@@ -181,6 +181,8 @@ class Models:
                 text, usage = self._request(role, provider, candidate, messages, max_tokens, temperature,
                                             retries=1 if fallbacks else self.MAX_429_RETRIES)
                 return text, replace(usage, skipped=tuple(e[:160] for e in errors))
+            except SpendRefused:
+                raise  # no credits or the cap: a fallback model would not help
             except ModelError as e:
                 errors.append(str(e))
         raise ModelError(" | ".join(errors))
