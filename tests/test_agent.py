@@ -852,3 +852,23 @@ def test_targets_with_no_way_found_are_listed_for_the_planner():
     st.memory.map(1).visited.add((30, 10))
     st.memory.map(1).unreached[(32, 7)] = 2
     assert "no way found to (walking there failed twice since you arrived): (32,7)" in maps_summary(st)
+
+
+def test_indoors_the_screen_section_says_where_the_place_goes_on_unseen():
+    """Owner, after RUN008: in buildings the agent talked to whoever was visible from the door and left (Brock stands
+    at the top of his gym, never on screen from the door)."""
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.prompt import describe
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen_map import ScreenMap
+
+    st = AgentState()
+    st.places[54] = "PEWTER CITY (indoors: a building, cave or other inside area)"
+    cells = {(x, y): "." for x in range(0, 10) for y in range(9, 14)} | {(x, y): "#" for x in range(0, 10) for y in (14, 15, 16, 17)}
+    smap = ScreenMap(4, 13, cells)
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 54, 4, 13, "up", "none"), None, smap)
+    st.memory.note_screen(54, smap)
+    text = describe(obs, st)
+    assert "This place goes on beyond what you have seen (" in text and "up: x 0-7, y 9-13" in text
+    st.places[54] = "PEWTER CITY (outdoors)"
+    assert "goes on beyond" not in describe(obs, st)

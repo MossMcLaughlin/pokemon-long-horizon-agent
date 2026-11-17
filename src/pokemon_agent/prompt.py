@@ -68,6 +68,8 @@ def _about(state: AgentState, map_id: int) -> str:
         facts.append(f'sign at its door: "{sign}"')
     if state.memory.map(map_id).fully_seen():
         facts.append("fully seen")
+    elif state.memory.map(map_id).visited and "indoors" in state.places.get(map_id, ""):
+        facts.append("not fully seen yet: parts of it were never on screen")
     if state.people_seen.get(map_id):
         facts.append("seen there: " + _seen_list(state, map_id))
     if state.heard_on.get(map_id):
@@ -88,6 +90,19 @@ def _seen_list(state: AgentState, mid: int, skip=()) -> str:
             tags.append(f"last seen at ({x},{y}), #{at}")
         out.append(p + (f" ({'; '.join(tags)})" if tags else ""))
     return ", ".join(out)
+
+
+def _unseen_here(state: AgentState, n) -> str:
+    """Indoors: where walkable ground borders never-seen cells, by direction from the player ("up: x 4-5, y 7-8")."""
+    m = state.memory.map(n.map_id)
+    if "indoors" not in state.places.get(n.map_id, "") or m.fully_seen():
+        return ""
+    out = []
+    for x0, y0, x1, y1 in m.unexplored():
+        dx, dy = (x0 + x1) / 2 - n.x, (y0 + y1) / 2 - n.y
+        way = ("up" if dy < 0 else "down") if abs(dy) >= abs(dx) else ("left" if dx < 0 else "right")
+        out.append(f"{way}: " + (f"x {x0}-{x1}, y {y0}-{y1}" if (x0, y0) != (x1, y1) else f"({x0},{y0})"))
+    return "; ".join(out)
 
 
 def _sign_by(smap, door, read: dict) -> str:
@@ -344,6 +359,11 @@ def _screen(obs, state, withheld) -> str:
             f"({x},{y}) {look}" + ("" if talked is None else " (talked to here before)"
                                    if look.split(",")[0] in talked else " (not talked to yet)")
             for (x, y), look in sorted(smap.looks.items())))
+    if state and (more := _unseen_here(state, n)):
+        # owner, after RUN008: inside buildings the agent talked to whoever was visible from the door and left;
+        # Brock stands at the top of his gym, off screen from the door
+        parts.append(f"This place goes on beyond what you have seen ({more}): that ground has never been on "
+                     "screen, and people, items or exits there are not shown until you walk that way.")
     here = {look.split(",")[0] for look in smap.looks.values()}
     if state and (gone := _seen_list(state, n.map_id, skip=here)):
         parts.append("Seen on this map before but not on screen now (walk toward where they were to look): "
