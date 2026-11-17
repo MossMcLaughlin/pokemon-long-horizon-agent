@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from pokemon_agent import controller
 from pokemon_agent.environment import observe
-from pokemon_agent.memory import DELTAS, Lead, SpatialMemory
+from pokemon_agent.memory import BLOCKED_AVOID, DELTAS, Lead, SpatialMemory
 from pokemon_agent.runner import Runner
 
 MAX_REPLANS = 3
@@ -146,10 +146,27 @@ def _explore_memory(runner: Runner, memory: SpatialMemory, direction: str, max_s
     return _finish(out, "completed", "max_steps")
 
 
+UNREACHED = ("no_way_closer_found", "no_untried_moves", "known_blocked_step")
+
+
 def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_steps: int = 60) -> SkillResult:
+    """Walk to a cell on the current map (`_go_to`), and remember on the map how often no way was found to it
+    (options stop offering an off-screen target that failed twice; arriving clears it)."""
+    m = memory.map(observe(runner).nav.map_id)
+    out = _go_to(runner, memory, goal, max_steps)
+    if out.reason in UNREACHED:
+        m.unreached[goal] += 1
+    elif out.reason == "arrived":
+        m.unreached.pop(goal, None)
+    return out
+
+
+def _go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_steps: int = 60) -> SkillResult:
     """Walk to a cell on the current map, known or not: follow a known path when there is one,
     otherwise try the untried edge that gets nearest to the goal. Stops on arrival, on any
-    interruption (a door changes the map: that is often the point), or when nothing gets closer."""
+    interruption (a door changes the map: that is often the point), when nothing gets closer, or when the goal is
+    one step away and that step already failed BLOCKED_AVOID times (RUN008: up from (4,1) in a gate, 3 times; a
+    longer route is still tried, since people walking into it also count as failures)."""
     out = SkillResult("failed", "")
     best = None
     stale = 0
@@ -187,6 +204,8 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
             route = ((smap.path(goal, avoid_doors=True) if goal in smap.cells else None)
                      or memory.seen_path(obs.nav.map_id, here, goal, smap.cells) or smap.toward(goal))
         if route:  # visible (A11) or remembered walkable cells give a route: take its first step, then look again
+            if len(route) == 1 and memory.map(obs.nav.map_id).blocked[(*here, route[0])] >= BLOCKED_AVOID:
+                return _finish(out, "blocked", "known_blocked_step")
             res = _move(runner, memory, route[0], out)
             if res.reason in ("position_changed", "no_progress"):
                 continue

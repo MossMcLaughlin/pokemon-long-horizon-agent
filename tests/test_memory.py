@@ -163,3 +163,13 @@ def test_checkpoints_from_before_mirroring_get_the_way_back_on_load():
     mem.map(0).warps[(13, 6, "up")] = (39, 2, 7)  # a door: not mirrored
     loaded = SpatialMemory.from_dict(mem.to_dict())
     assert loaded.map(12).warps == {(10, 35, "down"): (0, 10, 0)} and loaded.map(39).warps == {}
+
+
+def test_targets_with_no_way_found_are_remembered_and_cleared_on_a_new_visit():
+    """RUN008 session 8: "go to x 25, y 23 (off screen: unseen ground)" was picked five times in Viridian Forest
+    and never reached; the unreached count stops the offer after two failures (options.UNREACHED_LIMIT)."""
+    mem = SpatialMemory()
+    mem.map(51).unreached[(25, 23)] += 2
+    assert SpatialMemory.from_dict(mem.to_dict()).map(51).unreached == {(25, 23): 2}
+    mem.record_step("up", res((47, 5, 0), (51, 4, 47), "map_changed"))  # walked into the forest again
+    assert not mem.map(51).unreached

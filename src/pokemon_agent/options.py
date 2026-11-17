@@ -57,6 +57,13 @@ class Option:
         return (self.kind, self.arg, self.target)
 
 
+UNREACHED_LIMIT = 2  # an off-screen GO target with no way found this many times is not offered again (RUN008)
+
+
+def _unreachable(memory: SpatialMemory, obs: Observation, cell) -> bool:
+    return memory.map(obs.nav.map_id).unreached[cell] >= UNREACHED_LIMIT
+
+
 def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_map: int | None = None) -> list[Option]:
     if obs.mode == "overworld":
         opts = []
@@ -75,11 +82,12 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
                     leaves = " (open past this map's edge: leads to the next area)" if smap.off_map(d) else ""
                     opts.append(Option("explore", d, note=_reach_note(visited, d) + leaves))
                 elif smap is not None and (edge := memory.map(obs.nav.map_id).unseen_edge(here, d, smap.cells)):
-                    if all(o.target != edge for o in opts):  # nothing new on screen that way: the nearest unseen ground
+                    if all(o.target != edge for o in opts) and not _unreachable(memory, obs, edge):  # nothing new on screen that way: the nearest unseen ground
                         opts.append(Option("go", target=edge, note=f"(off screen: from there you see unseen ground {d})"))
             for d, cells in memory.map(obs.nav.map_id).ways_off().items():
                 exit_cell = min(cells, key=lambda c: abs(c[0] - here[0]) + abs(c[1] - here[1]))
-                if smap is not None and exit_cell not in smap.cells:  # off screen now: offer the remembered way out
+                if smap is not None and exit_cell not in smap.cells and not _unreachable(memory, obs, exit_cell):
+                    # off screen now: offer the remembered way out
                     side = {"up": "north", "left": "west", "down": "south", "right": "east"}[d]
                     opts.append(Option("go", target=exit_cell, note=f"(off screen: the way off this map to the {side},"
                                                                        " seen before; it leads to the next area)"))

@@ -813,3 +813,22 @@ def test_talking_to_something_whose_way_round_is_off_screen_still_picks_a_cell_n
     cells |= {(x, y): "." for x in range(6, 12) for y in range(1, 6)} | {(2, y): "." for y in range(2, 6)}
     cells[(2, 0)], cells[(2, 1)] = "D", "S"
     assert _talk_spot(ScreenMap(6, 1, cells), (2, 1), (6, 1)) == ((2, 2), "up")
+
+
+def test_an_unreached_offscreen_target_is_not_offered_again():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+
+    cells = {(x, y): "." for x in range(-2, 8) for y in range(-2, 7)}
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 51, 2, 2, "up", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(2, 2, cells))
+    mem = SpatialMemory()
+    mem.map(51).seen.update({(x, 7): "." for x in range(-2, 8)})  # ground below the screen, its far side unseen
+    offered = [o.target for o in legal_options(obs, mem) if o.kind == "go" and o.target]
+    assert offered
+    for t in offered:
+        mem.map(51).unreached[t] = 2
+    assert not [o for o in legal_options(obs, mem) if o.kind == "go" and o.target in offered]

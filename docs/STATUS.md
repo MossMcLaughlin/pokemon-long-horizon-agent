@@ -1,7 +1,7 @@
 # Status
 
 **Current milestone:** M07–M09 (owner asked 2026-11-15 to implement M07 → M09 with ≤ 300 requests of live testing)
-**Next task:** continue RUN008 from `checkpoints/20261116-171158-end` (Viridian Forest, mid wild battle, SQUIRTLE L11, Pokédex): forest north exit (D-076) → Pewter → Brock (M09); Mart/catch (M08 live) only if the agent chooses to
+**Next task:** continue RUN008 from `checkpoints/20261116-203733-end` (Pewter City, SQUIRTLE L12 at 7/34 HP, heading for the Center): heal → find the gym → talk to Brock (D-073) and fight him (M09)
 **Last updated:** 2026-11-16 (D-048–D-074; owner brief in docs/OWNER_BRIEF.md; RUN001–RUN006 in docs/BENCHMARK.md)
 
 ## Done

@@ -27,6 +27,7 @@ class MapMemory:
     arrivals: int = 0  # times this map was entered through a warp
     seen: dict[Cell, str] = field(default_factory=dict)  # every cell ever on screen: "." walkable, "#" blocked, "D" exit
     limits: dict[str, int] = field(default_factory=dict)  # "down": last row, "right": last column, once crossed
+    unreached: Counter = field(default_factory=Counter)  # cell -> GO attempts that found no way there (since arriving)
 
     def inside(self, c: Cell) -> bool:
         """On this map as far as known: x, y >= 0 and not past a bottom/right edge learned by crossing it."""
@@ -155,6 +156,7 @@ class SpatialMemory:
             m.warps[key] = (a.map_id, a.x, a.y)
             self.map(a.map_id).visited.add((a.x, a.y))
             self.map(a.map_id).arrivals += 1
+            self.map(a.map_id).unreached.clear()  # a new visit: the ground may have opened up (cut, a person moved)
             # walking across a map's edge (not a door) shows where the maps end: down from the last row lands on the
             # next map's top row, up from row 0 lands on the next map's last row (and the same for left/right)
             if direction == "down" and a.y == 0:
@@ -331,7 +333,8 @@ class SpatialMemory:
                            "blocked": [[*k, n] for k, n in m.blocked.items() if n],
                            "warps": [[*k, *v] for k, v in m.warps.items()],
                            "arrivals": m.arrivals,
-                           "seen": [[*c, ch] for c, ch in m.seen.items()], "limits": dict(m.limits)}
+                           "seen": [[*c, ch] for c, ch in m.seen.items()], "limits": dict(m.limits),
+                           "unreached": [[*c, n] for c, n in m.unreached.items() if n]}
                 for mid, m in self.maps.items()}
 
     @classmethod
@@ -346,5 +349,6 @@ class SpatialMemory:
             m.arrivals = d.get("arrivals", 0)
             m.seen = {(x, y): ch for x, y, ch in d.get("seen", [])}
             m.limits = dict(d.get("limits", {}))
+            m.unreached = Counter({(x, y): n for x, y, n in d.get("unreached", [])})
         mem.mirror_edges()  # checkpoints from before D-068 learned edges one way only
         return mem
