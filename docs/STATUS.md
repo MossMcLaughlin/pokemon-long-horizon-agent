@@ -1,7 +1,7 @@
 # Status
 
 **Current milestone:** M09 passed 2026-11-16 (RUN009 beat Brock); M10 to be scoped
-**Next task:** M10 later game (scope it): RUN009 beat Brock (BOULDERBADGE #2016, 961 calls, $0.40, DeepSeek V4.1 Flash) and is on Route 3 (`checkpoints/20261116-225849-end`, WARTORTLE L17, 2/50 HP poisoned); D-084 (planned GO routes) goes live in segment 7
+**Next task:** M10 later game (scope it): RUN009 beat Brock (#2016) and is in Mt. Moon (`checkpoints/20261116-231842-end`, WARTORTLE L19, 1200 calls, $0.52); D-084 planned GO routes work live
 **Last updated:** 2026-11-16 (D-048–D-074; owner brief in docs/OWNER_BRIEF.md; RUN001–RUN006 in docs/BENCHMARK.md)
 
 ## Done
