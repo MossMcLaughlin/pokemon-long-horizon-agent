@@ -205,7 +205,31 @@ def _battles(obs, state, withheld) -> str:
 
 
 def _party(obs, state, withheld) -> str:
-    return ("Your party:\n" + "\n".join(m.line() for m in obs.party)) if obs.party else ""
+    if not obs.party:
+        return ""
+    return "Your party:\n" + "\n".join(m.line() for m in obs.party) + _care(obs, state)
+
+
+HEALING = ("POTION", "ANTIDOTE", "HEAL", "AWAKENING", "REVIVE", "ETHER", "ELIXER", "FRESH WATER", "SODA POP", "LEMONADE")
+
+
+def _care(obs, state) -> str:
+    """When a Pokémon is low on HP (LOW_HP) or a move is out of PP: what can fix it, from what the agent has seen and
+    holds (RUN009: walked on at 4/37 HP with BUBBLE at 0 PP; poisoned to a blackout)."""
+    from pokemon_agent.state import LOW_HP
+    live = [m for m in obs.party if m.level > 0]
+    low = [f"{m.name} {m.hp}/{m.max_hp} HP" for m in live if m.max_hp and m.hp / m.max_hp < LOW_HP]
+    dry = [f"{name} 0 PP" for m in live for name, pp in m.moves if pp == 0]
+    if not (low or dry):
+        return ""
+    fixes = []
+    if state and (centers := sorted({state.places.get(mid, f"map {mid}").split(" (")[0] + f" (map {mid})"
+                                     for mid, people in state.people_seen.items() if "nurse" in people})):
+        fixes.append("Pokémon Centers you have been in (the nurse heals the whole party, HP and PP): "
+                     + ", ".join(centers))
+    if items := [f"{name} x{qty}" for name, qty in obs.bag if any(h in name for h in HEALING)]:
+        fixes.append("in your bag: " + ", ".join(items) + " (START, ITEM)")
+    return "\nNeeds care: " + "; ".join(low + dry) + (". " + "; ".join(fixes) + "." if fixes else ".")
 
 
 def _bag(obs, state, withheld) -> str:

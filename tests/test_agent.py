@@ -919,3 +919,37 @@ def test_a_poisoned_pokemon_says_it_loses_hp_as_you_walk():
     from pokemon_agent.rom_profile import PartyMon
     assert "PSN (poisoned: it loses HP as you walk" in PartyMon("SQUIRTLE", 13, 10, 37, "PSN", ()).line()
     assert PartyMon("SQUIRTLE", 13, 10, 37, "OK", ()).line() == "SQUIRTLE L13 HP 10/37 OK; moves: "
+
+
+def test_low_hp_or_no_pp_says_what_can_fix_it():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.prompt import describe
+    from pokemon_agent.rom_profile import Nav, PartyMon
+    st = AgentState()
+    st.places[41] = "VIRIDIAN CITY (indoors: a building)"
+    st.people_seen[41] = ["trainer (man)", "nurse"]
+    nav = Nav("current", 51, 5, 5, "up", "none")
+    ok = Observation((0, 0), 0, "battle", nav, None, party=(PartyMon("SQUIRTLE", 13, 30, 37, "OK", (("BUBBLE", 9),)),))
+    assert "Needs care" not in describe(ok, st)
+    low = Observation((0, 0), 0, "battle", nav, None, bag=(("POTION", 1), ("POKé BALL", 2)),
+                      party=(PartyMon("SQUIRTLE", 13, 4, 37, "OK", (("TACKLE", 1), ("BUBBLE", 0))),))
+    assert ("Needs care: SQUIRTLE 4/37 HP; BUBBLE 0 PP. Pokémon Centers you have been in (the nurse heals the whole "
+            "party, HP and PP): VIRIDIAN CITY (map 41); in your bag: POTION x1 (START, ITEM).") in describe(low, st)
+
+
+def test_a_talk_target_that_could_not_be_reached_twice_is_not_offered():
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import resolve
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.screen import decode
+    from pokemon_agent.screen_map import ScreenMap
+    cells = {(x, y): "." for x in range(-2, 8) for y in range(-2, 7)} | {(5, 1): "P"}
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 51, 2, 2, "up", "none"), decode(bytes([0x10] * 360)),
+                      ScreenMap(2, 2, cells, {(5, 1): "item ball (Poké Ball), facing down"}))
+    mem = SpatialMemory()
+    assert any(o.kind == "talk" for o in legal_options(obs, mem))
+    mem.map(51).unreached[(5, 1)] = 2
+    opts = legal_options(obs, mem)
+    assert not any(o.kind == "talk" for o in opts)
+    assert "could not be reached" in resolve("ANSWER: TALK 5 1", opts, obs, mem)[1]

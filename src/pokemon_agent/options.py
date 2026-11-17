@@ -71,8 +71,9 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
             here = (obs.nav.x, obs.nav.y)
             memory.note_position(obs.nav, obs.screen_map)
             if obs.screen_map is not None:
-                opts += [Option("talk", look.split(",")[0], c) for c, look in sorted(obs.screen_map.looks.items())]
-                opts += [Option("talk", "sign", c) for c in obs.screen_map.signs()]
+                opts += [Option("talk", look.split(",")[0], c) for c, look in sorted(obs.screen_map.looks.items())
+                         if not _unreachable(memory, obs, c)]
+                opts += [Option("talk", "sign", c) for c in obs.screen_map.signs() if not _unreachable(memory, obs, c)]
             visited = memory.map(obs.nav.map_id).visited
             smap = obs.screen_map
             for d in controller.DIRECTIONS:
@@ -261,6 +262,9 @@ def resolve(reply: str, options: list[Option], obs: Observation,
             if near is not None:
                 return Option("go", target=near, note=f"(next to x {talk[0]}, y {talk[1]}, off screen: TALK it from "
                                                       "there)"), ""
+        if memory is not None and _unreachable(memory, obs, talk):
+            return None, (f"x {talk[0]}, y {talk[1]} could not be reached the last {UNREACHED_LIMIT} times you tried. "
+                          "Pick another target or action.")
         if talk not in smap.cells or talk == (obs.nav.x, obs.nav.y):
             return None, f"x {talk[0]}, y {talk[1]} is not a cell you can see; TALK needs a visible cell with a person or sign."
         named = next((o for o in options if o.kind == "talk" and o.target == talk), None)

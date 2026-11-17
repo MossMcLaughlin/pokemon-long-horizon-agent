@@ -152,6 +152,26 @@ def stuck(state, n: int) -> str | None:
             f"meanwhile: {places}): note what you tried, then mark it checked or blocked, or change your approach")
 
 
+LEFT_AFTER = 30  # decisions away from a place the active goal names before the goal view says so
+
+
+def _left(state, text: str) -> str:
+    """The active goal names a place (a Town Map name) the agent was in and left LEFT_AFTER+ decisions ago:
+    "you left VIRIDIAN CITY at #569, now in VIRIDIAN FOREST; " (RUN009: "Explore VIRIDIAN CITY: find the Gym" stayed
+    active ~1,000 decisions in the forest through four stuck reviews)."""
+    if not state.visits:
+        return ""
+    base = lambda mid: state.places.get(mid, "").split(" (")[0]
+    here = base(state.visits[-1][0])
+    for name in {base(mid) for mid, _ in state.visits if base(mid)}:
+        if name == here or name not in text.upper():
+            continue
+        after = [at for (mid, _), (_, at) in zip(state.visits, state.visits[1:]) if base(mid) == name]
+        if after and state.decisions - after[-1] >= LEFT_AFTER and not any(n in text.upper() for n in (here,) if n):
+            return f"you left {name} at #{after[-1]}, now in {here or 'another place'}; "
+    return ""
+
+
 def _talks(state) -> int:
     from pokemon_agent.state import conversations
     return conversations(state)
@@ -202,6 +222,7 @@ def describe(state, full: bool = True) -> str:
         elif full and g["status"] == "active":
             places = ", ".join(f"map {mid} x{k}" for mid, k in _entered(state, g["since"]).most_common(4))
             row += (f" [active since #{g['since']}; " + (f"maps entered since: {places}; " if places else "")
+                    + _left(state, g["text"])
                     + ("progress since: " + "; ".join(changed_since(state, g)) if state.progress > g["level"]
                        else "no progress since") + "]")
         elif full and g["status"] == "open":

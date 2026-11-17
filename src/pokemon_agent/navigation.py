@@ -259,6 +259,18 @@ def _talk_spot(smap, target, here):
 
 
 def talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_steps: int = 40) -> SkillResult:
+    """`_talk_to`, remembering on the map a target no cell next to which could be reached (options stop offering it
+    after two such failures, as for GO targets: RUN009 tried one item ball in a closed pocket of the forest 6 times)."""
+    m = memory.map(observe(runner).nav.map_id)
+    out = _talk_to(runner, memory, target, max_steps)
+    if out.reason in ("no_reachable_cell_next_to_target", "could_not_get_next_to_target"):
+        m.unreached[target] += 1
+    elif out.status == "completed":
+        m.unreached.pop(target, None)
+    return out
+
+
+def _talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_steps: int = 40) -> SkillResult:
     """Walk next to the person or thing on visible cell `target`, face it, press A. Completed when a text
     box (or menu) opens. A person who walks off is followed if still within FOLLOW_RADIUS of where they were."""
     out = SkillResult("failed", "")

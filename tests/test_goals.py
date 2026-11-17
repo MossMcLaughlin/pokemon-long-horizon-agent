@@ -204,3 +204,17 @@ def test_code_status_text_copied_into_a_goal_is_removed():
                        "trying again | tried: door (21,9)") == [
         ("checked", "Pokémon Center is behind door (21,9)?", "", ["door (21,9)"])]
     assert goals.parse("- active: Find the gym active since #12; no progress since")[0][1] == "Find the gym"
+
+
+def test_an_active_goal_naming_a_place_left_long_ago_says_so():
+    """RUN009: "Explore VIRIDIAN CITY: find the Gym" stayed active ~1,000 decisions in Viridian Forest."""
+    st = AgentState()
+    st.places.update({1: "VIRIDIAN CITY (outdoors)", 13: "ROUTE 2 (outdoors)", 51: "VIRIDIAN FOREST (indoors: a cave)"})
+    st.visits = [[1, 300], [13, 569], [51, 600]]
+    _plan(st, 300, "active: Explore VIRIDIAN CITY: find the Gym")
+    st.decisions = 590
+    assert "you left" not in goals.describe(st)  # only 21 decisions ago
+    st.decisions = 900
+    assert "you left VIRIDIAN CITY at #569, now in VIRIDIAN FOREST; " in goals.describe(st)
+    _plan(st, 901, "active: Reach PEWTER CITY through VIRIDIAN FOREST")
+    assert "you left" not in goals.describe(st)  # names where it is (and a place never visited)
