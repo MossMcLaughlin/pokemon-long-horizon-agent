@@ -170,7 +170,7 @@ def test_rival_battle_menu_fight_and_move_selection(yes_no_state, tmp_path):
             if o.mode == "dialogue":
                 advance_one_page(r, epoch=r.epoch)
             elif o.mode == "overworld" and o.nav.in_battle == "none":
-                go_to(r, SpatialMemory(), (o.nav.x, o.nav.y + 4))
+                _walk_or_wait(r, _toward_lab_door(o))
             else:
                 r.wait(20, epoch=r.epoch)
         o = observe(r)
@@ -211,11 +211,39 @@ def test_rival_battle_to_the_end_with_scratch(yes_no_state):
             elif o.mode == "dialogue":
                 advance_one_page(r, epoch=r.epoch)
             elif o.mode == "overworld" and not fought:
-                go_to(r, SpatialMemory(), (o.nav.x, o.nav.y + 4))
+                _walk_or_wait(r, _toward_lab_door(o))
             else:
                 r.wait(10, epoch=r.epoch)
         assert fought and observe(r).nav.in_battle == "none" and observe(r).mode == "overworld"
         assert read_party(r)[0].level >= 6
+
+
+def _toward_lab_door(o):
+    """A scripted walk toward the lab's exit (the rival stops the player on the way): the door if on screen, else
+    the lowest walkable cell in view (go_to plans its route first and refuses cells it cannot reach)."""
+    doors = o.screen_map.doors()
+    if doors:
+        return doors[0]
+    from pokemon_agent.memory import SpatialMemory
+    here, mem = (o.nav.x, o.nav.y), SpatialMemory()
+    ok = [c for c, ch in o.screen_map.cells.items() if ch == "." and c != here
+          and mem.route(o.nav.map_id, here, c, o.screen_map.cells)]
+    return max(ok, key=lambda c: (c[1], -abs(c[0] - o.nav.x))) if ok else (o.nav.x, o.nav.y + 1)
+
+
+def _walk_or_wait(r, goal):
+    """go_to plans first and refuses an unreachable cell without pressing anything (while the rival's script runs,
+    the lab reads as walls): let the game run on then, as the agent's next action would."""
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.navigation import go_to
+    if not go_to(r, SpatialMemory(), goal).actions:
+        r.wait(20, epoch=r.epoch)
+
+
+def _toward_route_1(o):
+    """Pallet Town's north exit (10,-1), in hops of at most 8 rows (go_to does not guess routes across far unseen
+    ground)."""
+    return (10, max(-1, o.nav.y - 8))
 
 
 def _play_rival_battle(r):
@@ -237,7 +265,7 @@ def _play_rival_battle(r):
         elif o.mode == "dialogue":
             advance_one_page(r, epoch=r.epoch)
         elif o.mode == "overworld" and not fought:
-            go_to(r, SpatialMemory(), (o.nav.x, o.nav.y + 4))
+            _walk_or_wait(r, _toward_lab_door(o))
         else:
             r.wait(10, epoch=r.epoch)
     raise AssertionError("rival battle did not finish")
@@ -266,7 +294,7 @@ def test_r11_wild_battle_interrupts_navigation_and_route_resumes(yes_no_state):
                 doors = o.screen_map.doors()
                 go_to(r, mem, doors[0] if doors else (n.x, n.y + 6))
             elif n.map_id == 0:
-                go_to(r, mem, (10, -1))
+                go_to(r, mem, _toward_route_1(o))
             else:
                 goal = (n.x, n.y - 8)
                 res = go_to(r, mem, goal)
@@ -320,7 +348,7 @@ def test_r13_catch_a_wild_pokemon_with_a_ball_from_the_bag(yes_no_state):
             elif o.nav.map_id == 40:
                 go_to(r, mem, o.screen_map.doors()[0] if o.screen_map.doors() else (o.nav.x, o.nav.y + 6))
             else:
-                go_to(r, mem, (10, -1) if o.nav.map_id == 0 else (o.nav.x, o.nav.y - 8))
+                go_to(r, mem, _toward_route_1(o) if o.nav.map_id == 0 else (o.nav.x, o.nav.y - 8))
         assert observe(r).nav.in_battle == "wild", "no wild battle in the grass"
         record, offered = battles.start("wild", 1), []
         for _ in range(120):
@@ -363,7 +391,7 @@ def test_one_step_fight_option_uses_the_move(yes_no_state):
             if o.mode == "dialogue":
                 advance_one_page(r, epoch=r.epoch)
             elif o.mode == "overworld":
-                go_to(r, SpatialMemory(), (o.nav.x, o.nav.y + 4))
+                _walk_or_wait(r, _toward_lab_door(o))
             else:
                 r.wait(10, epoch=r.epoch)
         opts = legal_options(observe(r))

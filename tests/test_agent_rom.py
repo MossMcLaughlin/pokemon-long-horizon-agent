@@ -172,5 +172,5 @@ def test_go_to_visible_stairs_and_doorway(tmp_path):
         assert res.reason == "scene_transition" and observe(r).nav.map_id != start
         assert res.steps <= 9  # direct: 4 right + 5 up, vs 14 for explore up
         downstairs = observe(r).nav.map_id
-        res = go_to(r, mem, (3, 8))
+        res = go_to(r, mem, (3, 7))  # the doormat (resolve turns "GO 3 8", the wall below it, into this)
         assert observe(r).nav.map_id not in (start, downstairs)

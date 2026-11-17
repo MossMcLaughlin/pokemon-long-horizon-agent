@@ -16,7 +16,6 @@ from pokemon_agent.runner import Runner
 MAX_REPLANS = 3
 MAX_ATTEMPTS_PER_MOVE = 3  # turn + move, plus one retry after input_ignored
 EXPLORE_STEPS = 24  # per explore call: about one and a half screens, then the model decides again
-MAX_DETOUR = 12  # go_to: loop iterations without getting closer before giving up
 
 
 @dataclass
@@ -148,7 +147,7 @@ def _explore_memory(runner: Runner, memory: SpatialMemory, direction: str, max_s
     return _finish(out, "completed", "max_steps")
 
 
-UNREACHED = ("no_way_closer_found", "no_untried_moves", "known_blocked_step")
+UNREACHED = ("unreachable", "no_way_closer_found", "known_blocked_step")
 
 
 def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_steps: int = 60) -> SkillResult:
@@ -164,16 +163,17 @@ def go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_step
 
 
 def _go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_steps: int = 60) -> SkillResult:
-    """Walk to a cell on the current map, known or not: follow a known path when there is one,
-    otherwise try the untried edge that gets nearest to the goal. Stops on arrival, on any
-    interruption (a door changes the map: that is often the point), when nothing gets closer, or when the goal is
-    one step away and that step already failed BLOCKED_AVOID times (RUN008: up from (4,1) in a gate, 3 times; a
-    longer route is still tried, since people walking into it also count as failures)."""
+    """Walk to a cell on the current map along a route planned before each step (`SpatialMemory.route`): over
+    cells already seen anywhere on the map, or through never-seen cells within 2x the screen around the player.
+    No route at all -> "unreachable" at once, before any step (owner, after RUN009: walks to impossible cells
+    wandered for dozens of steps). Stops on arrival, on any interruption (a door changes the map: that is often
+    the point), when the route closes while walking, or when the goal is one step away and that step already
+    failed BLOCKED_AVOID times."""
     out = SkillResult("failed", "")
-    best = None
-    stale = 0
     pushed = False
-    while out.steps < max_steps:
+    tries = 0
+    while out.steps < max_steps and tries < 2 * max_steps:
+        tries += 1
         obs = observe(runner)
         if obs.mode != "overworld" or obs.nav.status != "current":
             return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
@@ -193,42 +193,14 @@ def _go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_ste
                     if "map_changed" in res.outcomes or res.termination != "completed":
                         return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
             return _finish(out, "completed", "arrived")
-        d = abs(here[0] - goal[0]) + abs(here[1] - goal[1])
-        if best is None or d < best:
-            best, stale = d, 0
-        else:
-            stale += 1
-            if stale > MAX_DETOUR:
-                return _finish(out, "blocked", "no_way_closer_found")
-        smap = obs.screen_map
-        route = None
-        if smap is not None:
-            route = ((smap.path(goal, avoid_doors=True) if goal in smap.cells else None)
-                     or memory.seen_path(obs.nav.map_id, here, goal, smap.cells) or smap.toward(goal))
-        if route:  # visible (A11) or remembered walkable cells give a route: take its first step, then look again
-            if len(route) == 1 and memory.map(obs.nav.map_id).blocked[(*here, route[0])] >= BLOCKED_AVOID:
-                return _finish(out, "blocked", "known_blocked_step")
-            res = _move(runner, memory, route[0], out)
-            if res.reason in ("position_changed", "no_progress"):
-                continue
-            return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
-        if memory.path(obs.nav.map_id, here, goal) is not None:
-            sub = navigate_to(runner, memory, goal, max_steps - out.steps)
-            out.actions += sub.actions
-            out.steps += sub.steps
-            return _finish(out, sub.status, sub.reason)
-        lead = memory.toward(obs.nav.map_id, here, goal)
-        if lead is None:
-            return _finish(out, "blocked", "no_untried_moves")
-        if lead.cell != here:
-            sub = navigate_to(runner, memory, lead.cell, max_steps - out.steps)
-            out.actions += sub.actions
-            out.steps += sub.steps
-            if sub.status != "completed":
-                return _finish(out, sub.status, sub.reason)
-        res = _move(runner, memory, lead.direction, out)
+        route = memory.route(obs.nav.map_id, here, goal, obs.screen_map.cells if obs.screen_map else None)
+        if not route:
+            return _finish(out, "blocked", "no_way_closer_found" if out.steps else "unreachable")
+        if len(route) == 1 and memory.map(obs.nav.map_id).blocked[(*here, route[0])] >= BLOCKED_AVOID:
+            return _finish(out, "blocked", "known_blocked_step")
+        res = _move(runner, memory, route[0], out)
         if res.reason in ("position_changed", "no_progress"):
-            continue
+            continue  # look again: new cells on screen, a failed step now counted, people moved
         return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
     return _finish(out, "completed", "max_steps")
 
@@ -237,25 +209,23 @@ TALK_TRIES = 4  # walk there, face + A; people wander, so look again and follow 
 FOLLOW_RADIUS = 2
 
 
-def _talk_spot(smap, target, here):
-    """(cell to stand on, direction to face) for talking to `target`, nearest by visible route.
-    Next to it first; across one blocked cell (a shop counter) only when no cell next to it is reachable; then a
-    free cell next to it with no route on screen (the way round is off screen: `go_to` finds it from memory)."""
+def _talk_spot(smap, target, here, reach):
+    """(cell to stand on, direction to face) for talking to `target`, nearest by planned route (`reach(cell)` =
+    `SpatialMemory.route` from here: seen cells, or unseen ones near by). Next to it first; across one blocked cell
+    (a shop counter) only when no cell next to it is reachable. None: no way to it (an item ball in a closed pocket)."""
     for gap in (1, 2):
         best = None
         for d, (dx, dy) in DELTAS.items():
             cell = (target[0] - gap * dx, target[1] - gap * dy)
             between = (target[0] - dx, target[1] - dy)
-            if smap.cells.get(cell) != "." or (gap == 2 and smap.cells.get(between) != "#"):
+            if smap.cells.get(cell, ".") != "." or (gap == 2 and smap.cells.get(between) != "#"):
                 continue
-            route = [] if cell == here else smap.path(cell, avoid_doors=True)
+            route = [] if cell == here else reach(cell)
             if route is not None and (best is None or len(route) < best[0]):
                 best = (len(route), cell, d)
         if best:
             return best[1:]
-    free = [(abs(target[0] - dx - here[0]) + abs(target[1] - dy - here[1]), (target[0] - dx, target[1] - dy), d)
-            for d, (dx, dy) in DELTAS.items() if smap.cells.get((target[0] - dx, target[1] - dy)) == "."]
-    return min(free)[1:] if free else None
+    return None
 
 
 def talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_steps: int = 40) -> SkillResult:
@@ -289,7 +259,7 @@ def _talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max
             if not near:
                 return _finish(out, "blocked", "person_walked_away")
             target = min(near, key=lambda c: abs(c[0] - target[0]) + abs(c[1] - target[1]))
-        spot = _talk_spot(smap, target, here)
+        spot = _talk_spot(smap, target, here, lambda c: memory.route(obs.nav.map_id, here, c, smap.cells))
         if spot is None:
             return _finish(out, "blocked", "no_reachable_cell_next_to_target")
         cell, facing = spot

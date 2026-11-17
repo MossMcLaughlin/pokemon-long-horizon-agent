@@ -1,7 +1,7 @@
 # Status
 
-**Current milestone:** M07–M09 (owner asked 2026-11-15 to implement M07 → M09 with ≤ 300 requests of live testing)
-**Next task:** M09 Brock. Two lineages stand in Pewter City: RUN009 (DeepSeek V4.1 Flash, `checkpoints/20261116-222716-end`, Museum, SQUIRTLE L14) and RUN008 (Haiku 5.5, `checkpoints/20261116-205527-end`); D-079 (indoors: where the place goes on unseen) is untested in a gym
+**Current milestone:** M09 passed 2026-11-16 (RUN009 beat Brock); M10 to be scoped
+**Next task:** M10 later game (scope it): RUN009 beat Brock (BOULDERBADGE #2016, 961 calls, $0.40, DeepSeek V4.1 Flash) and is on Route 3 (`checkpoints/20261116-225849-end`, WARTORTLE L17, 2/50 HP poisoned); D-084 (planned GO routes) goes live in segment 7
 **Last updated:** 2026-11-16 (D-048–D-074; owner brief in docs/OWNER_BRIEF.md; RUN001–RUN006 in docs/BENCHMARK.md)
 
 ## Done

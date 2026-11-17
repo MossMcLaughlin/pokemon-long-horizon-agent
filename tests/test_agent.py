@@ -173,13 +173,22 @@ def test_door_labels():
     assert grid_marks(st, 0, smap) == {(5, 5): ">37", (13, 5): "D"}
 
 
-def test_screen_map_routes_toward_offscreen_goal():
-    from pokemon_agent.screen_map import ScreenMap
-    cells = {(x, y): "." for x in range(0, 10) for y in range(0, 9)}
-    sm = ScreenMap(2, 2, cells)
-    assert sm.path((20, 2)) is None
-    route = sm.toward((20, 2))
-    assert route and set(route) == {"right"} and len(route) == 7  # to x 9, the nearest visible cell
+def test_go_routes_are_planned_before_moving_and_unseen_ground_only_near_by():
+    """Owner, after RUN009: GO to an impossible cell wandered for dozens of steps. Routes now run over seen cells
+    (any distance), or through unseen ones within 2x the screen; otherwise there is no route at all."""
+    from pokemon_agent.memory import SpatialMemory
+    mem = SpatialMemory()
+    m = mem.map(1)
+    m.seen.update({(x, y): "." for x in range(0, 40) for y in range(0, 3)})
+    m.seen.update({(x, 3): "#" for x in range(0, 40)})  # a fence below the seen strip
+    assert mem.route(1, (2, 2), (38, 0)) is not None  # far, but over seen ground
+    assert mem.route(1, (2, 2), (5, 8)) is None  # straight through the fence: no seen way, unseen only past it
+    m.seen.pop((9, 3))  # a gap in the fence never seen (it bends off screen)
+    assert mem.route(1, (2, 2), (9, 6)) is not None  # through the unseen gap, 7 cells away
+    m.seen.update({(30, y): "#" for y in range(4, 30)})
+    assert mem.route(1, (2, 2), (9, 25)) is None  # 23 rows down through ground never seen: too far to guess
+    m.blocked[(8, 2, "right")] = m.blocked[(8, 1, "right")] = m.blocked[(8, 0, "right")] = 2
+    assert mem.route(1, (2, 2), (38, 0)) is None  # every way past x 8 failed twice
 
 
 def test_conversation_is_collected_shown_and_triggers_planner():
@@ -773,17 +782,15 @@ def test_people_on_screen_say_whether_they_were_talked_to():
 
 
 def test_routes_to_an_offscreen_goal_never_step_on_a_door():
-    """RUN007 session 2: "go to x 19, y 5" from (16,18) walked into the gym door at (16,17) five times, the door
-    being the visible cell nearest the goal."""
-    from pokemon_agent.screen_map import ScreenMap
-
+    """RUN007 session 2: "go to x 19, y 5" from (16,18) walked into the gym door at (16,17) five times."""
+    from pokemon_agent.memory import SpatialMemory
+    mem = SpatialMemory()
     cells = {(x, y): "." for x in range(10, 20) for y in (18, 19)} | {(x, 17): "#" for x in range(10, 20)}
     cells[(16, 17)] = "D"
-    sm = ScreenMap(16, 18, cells)
-    assert sm.toward((19, 5)) == ["right", "right", "right"]  # (19,18): nearest without leaving the map
-    assert sm.path((16, 17)) == ["up"]  # the door itself is still a goal
+    assert mem.route(2, (16, 18), (19, 5), cells) is None  # behind the wall: not through the door
+    assert mem.route(2, (16, 18), (16, 17), cells) == ["up"]  # the door itself is still a goal
     cells[(17, 18)], cells[(17, 19)] = "D", "."
-    assert sm.path((18, 18), avoid_doors=True) == ["down", "right", "right", "up"]
+    assert mem.route(2, (16, 18), (18, 18), cells) == ["down", "right", "right", "up"]
 
 
 def test_a_fainted_party_is_one_story_line():
@@ -812,7 +819,13 @@ def test_talking_to_something_whose_way_round_is_off_screen_still_picks_a_cell_n
     cells = {(x, y): "#" for x in range(2, 12) for y in range(-3, 6)}
     cells |= {(x, y): "." for x in range(6, 12) for y in range(1, 6)} | {(2, y): "." for y in range(2, 6)}
     cells[(2, 0)], cells[(2, 1)] = "D", "S"
-    assert _talk_spot(ScreenMap(6, 1, cells), (2, 1), (6, 1)) == ((2, 2), "up")
+    from pokemon_agent.memory import SpatialMemory
+    mem = SpatialMemory()
+    reach = lambda c: mem.route(51, (6, 1), c, cells)  # noqa: E731 (the way round runs below the screen)
+    assert _talk_spot(ScreenMap(6, 1, cells), (2, 1), (6, 1), reach) == ((2, 2), "up")
+    for y in range(6, 12):
+        mem.map(51).seen.update({(x, y): "#" for x in range(0, 12)})  # seen since: closed below
+    assert _talk_spot(ScreenMap(6, 1, cells), (2, 1), (6, 1), reach) is None
 
 
 def test_an_unreached_offscreen_target_is_not_offered_again():

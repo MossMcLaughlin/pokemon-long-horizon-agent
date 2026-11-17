@@ -8,12 +8,14 @@ longer move (ledge) and any warp are one-way until the reverse is traversed.
 
 from __future__ import annotations
 
+import heapq
 from collections import Counter, deque
 from dataclasses import dataclass, field
 
 DELTAS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
 BLOCKED_AVOID = 2  # BFS avoids an edge after this many failed attempts (it stays retryable)
+ROUTE_WINDOW = (10, 9)  # route(): never-seen cells allowed this far from the player (2x the 10x9-cell screen)
 
 Cell = tuple[int, int]
 
@@ -209,6 +211,48 @@ class SpatialMemory:
                     queue.append(n)
         return None
 
+    def route(self, map_id: int, start: Cell, goal: Cell, live: dict | None = None) -> list[str] | None:
+        """Directions to `goal`, planned before moving: over cells seen anywhere on this map (`live` = the current
+        screen, where people block), avoiding doors (except the goal) and moves that failed BLOCKED_AVOID times;
+        if none, through never-seen cells too, but only within ROUTE_WINDOW of `start` (2x the screen: a fence
+        that bends off screen is walked round, a walk across unknown ground is not tried). None = unreachable."""
+        m = self.map(map_id)
+        cells = dict(m.seen) | (live or {})
+
+        def search(unseen_ok: bool) -> list[str] | None:
+            cost, prev, heap = {start: 0}, {start: None}, [(0, start)]
+            while heap:
+                c, cell = heapq.heappop(heap)
+                if cell == goal:
+                    out = []
+                    while prev[cell] is not None:
+                        cell, d = prev[cell]
+                        out.append(d)
+                    return out[::-1]
+                if c > cost[cell]:
+                    continue
+                for d, (dx, dy) in DELTAS.items():
+                    n = (cell[0] + dx, cell[1] + dy)
+                    ch = cells.get(n)
+                    if m.blocked[(*cell, d)] >= BLOCKED_AVOID:
+                        continue
+                    if n == goal:
+                        step = 1 if ch is not None or unseen_ok else None
+                        step = None if ch in ("#", "P", "S") else step
+                    elif ch == ".":
+                        step = 1
+                    elif ch is None and unseen_ok and m.inside(n) and abs(n[0] - start[0]) <= ROUTE_WINDOW[0] \
+                            and abs(n[1] - start[1]) <= ROUTE_WINDOW[1]:
+                        step = 3  # unseen: tried only when no seen route exists, and preferring seen cells
+                    else:
+                        step = None
+                    if step is not None and c + step < cost.get(n, 1 << 30):
+                        cost[n], prev[n] = c + step, (cell, d)
+                        heapq.heappush(heap, (c + step, n))
+            return None
+
+        return search(False) or search(True)
+
     def sketch(self, map_id: int, here: Cell | None = None, radius: int = 12) -> str:
         """The remembered part of a map around `here` as text rows (? = never seen, @ = you)."""
         seen = self.map(map_id).seen
@@ -279,18 +323,6 @@ class SpatialMemory:
         dist = self.reachable(map_id, start)
         return max(candidates, key=lambda ld: (ld.cell[0] * dx + ld.cell[1] * dy,
                                                ld.direction == direction, -dist[ld.cell]))
-
-    def toward(self, map_id: int, start: Cell, goal: Cell) -> Lead | None:
-        """Untried edge whose far side is nearest to `goal` (then nearest to reach): the next
-        thing to try when walking to a cell no known path reaches."""
-        dist = self.reachable(map_id, start)
-
-        def score(ld: Lead):
-            nx, ny = ld.cell[0] + DELTAS[ld.direction][0], ld.cell[1] + DELTAS[ld.direction][1]
-            return abs(nx - goal[0]) + abs(ny - goal[1]), dist[ld.cell]
-
-        leads = self.leads(map_id, start)
-        return min(leads, key=score) if leads else None
 
     def ascii(self, map_id: int, here: Cell | None = None) -> str:
         """Known part of a map: @ you, . visited, W warp start, ? open lead, # blocked tried."""
