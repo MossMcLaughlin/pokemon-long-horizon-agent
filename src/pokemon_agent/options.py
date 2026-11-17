@@ -78,7 +78,8 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
             for d in controller.DIRECTIONS:
                 if smap is None and memory.frontier(obs.nav.map_id, here, d) is not None:
                     opts.append(Option("explore", d, note=_reach_note(visited, d)))
-                elif smap is not None and smap.furthest(d) is not None and smap.open_edge(d, memory.map(obs.nav.map_id).seen):  # more to see that way
+                elif (smap is not None and smap.furthest(d) is not None and smap.open_edge(d, memory.map(obs.nav.map_id).seen)
+                      and (*here, d) not in memory.map(obs.nav.map_id).warps):  # more to see that way, not a known exit
                     leaves = " (open past this map's edge: leads to the next area)" if smap.off_map(d) else ""
                     opts.append(Option("explore", d, note=_reach_note(visited, d) + leaves))
                 elif smap is not None and (edge := memory.map(obs.nav.map_id).unseen_edge(here, d, smap.cells)):
@@ -275,6 +276,9 @@ def resolve(reply: str, options: list[Option], obs: Observation,
                 return Option("step", d), ""  # going there means stepping through it
             return None, (f"You are already standing on x {go[0]}, y {go[1]}. If an exit is there, step through it "
                           "toward the edge (a step action), or pick another target.")
+        if memory is not None and _unreachable(memory, obs, go):  # RUN008: "GO 12 9" failed 4 times in a row
+            return None, (f"No way to x {go[0]}, y {go[1]} was found the last {UNREACHED_LIMIT} times you tried (the "
+                          "ground between is blocked). Pick another target or action.")
         if memory is not None and not memory.map(obs.nav.map_id).inside(go):  # past this map's edge
             ways = memory.map(obs.nav.map_id).ways_off()
             side = "up" if go[1] < 0 else "left" if go[0] < 0 else "down" if go[1] > memory.map(

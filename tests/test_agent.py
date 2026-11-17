@@ -832,3 +832,15 @@ def test_an_unreached_offscreen_target_is_not_offered_again():
     for t in offered:
         mem.map(51).unreached[t] = 2
     assert not [o for o in legal_options(obs, mem) if o.kind == "go" and o.target in offered]
+
+
+def test_go_to_a_cell_with_no_way_found_twice_is_refused_with_the_reason():
+    """RUN008 session 9 (#1667-1670): "GO 12 9" on Route 2 ended no_way_closer_found four times in a row."""
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import resolve
+    obs, mem = _overworld(map_id=13), SpatialMemory()
+    opts = legal_options(obs, mem)
+    assert resolve("ANSWER: GO 7 6", opts, obs, mem)[0] == Option("go", target=(7, 6))
+    mem.map(13).unreached[(7, 6)] = 2
+    option, why = resolve("ANSWER: GO 7 6", opts, obs, mem)
+    assert option is None and "No way to x 7, y 6 was found" in why

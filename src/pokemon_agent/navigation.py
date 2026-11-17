@@ -110,9 +110,11 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
         if not route:
             return _finish(out, "completed" if out.steps else ("blocked" if out.actions else "failed"),
                            "no_more_ground_that_way")
-        if route[0] != direction and (obs.nav.x, obs.nav.y, route[0]) in memory.map(obs.nav.map_id).warps:
-            # the next step would leave this map through a known exit sideways (e.g. down into Route 1 while
-            # exploring left along Viridian's bottom row): exploring stays on the map
+        if (obs.nav.x, obs.nav.y, route[0]) in memory.map(obs.nav.map_id).warps:
+            # the next step would leave this map through a known exit (sideways: down into Route 1 while exploring
+            # left along Viridian's bottom row; straight on: Pewter's south edge onto Route 2, RUN008 #1655-1665, where
+            # "explore down" and "explore up" crossed back and forth): exploring stays on the map; only an edge never
+            # crossed is walked off (it shows what lies there)
             return _finish(out, "completed" if out.steps else "blocked", "next_step_leaves_the_map")
         res = _move(runner, memory, route[0], out)
         if res.reason in ("position_changed", "no_progress"):
@@ -297,6 +299,8 @@ def talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_
                 continue
             if res.termination not in ("completed", "no_progress"):
                 return _finish(out, "interrupted", res.reason)
+            if res.reason == "input_ignored":  # the game ignored the turn (a script just ended): not facing it yet
+                continue  # (RUN008 #1792: A was pressed facing away from the gym sign: "nothing to talk to")
         res = controller.press_a_to_talk(runner, epoch=runner.epoch)
         out.actions.append(res)
         if res.termination == "completed":
