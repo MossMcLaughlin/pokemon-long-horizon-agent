@@ -1,7 +1,7 @@
 # Status
 
 **Current milestone:** M07–M09 (owner asked 2026-11-15 to implement M07 → M09 with ≤ 300 requests of live testing)
-**Next task:** continue RUN008 from `checkpoints/20261116-205527-end` (Pewter house map 57, SQUIRTLE L13 28/36, healed): read the gym sign (D-078) → walk up the gym → Brock (M09)
+**Next task:** M09 Brock. Two lineages stand in Pewter City: RUN009 (DeepSeek V4.1 Flash, `checkpoints/20261116-222716-end`, Museum, SQUIRTLE L14) and RUN008 (Haiku 5.5, `checkpoints/20261116-205527-end`); D-079 (indoors: where the place goes on unseen) is untested in a gym
 **Last updated:** 2026-11-16 (D-048–D-074; owner brief in docs/OWNER_BRIEF.md; RUN001–RUN006 in docs/BENCHMARK.md)
 
 ## Done
