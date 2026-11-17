@@ -237,6 +237,11 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
         names = lambda b: {name for name, _ in b}
         for name in sorted(names(bag) - names(state.bag_seen)):
             add_evidence(state, n, f"bag gained {name}")
+            said = " / ".join(state.talk)[-240:]  # the conversation it came with, if any (it is still open)
+            # RUN009: with OAK's PARCEL in the bag and the clerk's "Will you take it to him?" heard, the plan went
+            # on looking for Viridian's gym for ~50 decisions: getting an item never triggered a plan
+            pending["item"] = (f"you just got {name}" + (f' (the game said: "{said}")' if said else "")
+                               + ": read it, it may change the plan")
         for name in sorted(names(state.bag_seen) - names(bag)):
             add_evidence(state, n, f"bag no longer has {name}")
     state.bag_seen = bag

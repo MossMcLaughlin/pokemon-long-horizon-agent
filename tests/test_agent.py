@@ -872,3 +872,21 @@ def test_indoors_the_screen_section_says_where_the_place_goes_on_unseen():
     assert "This place goes on beyond what you have seen (" in text and "up: x 0-7, y 9-13" in text
     st.places[54] = "PEWTER CITY (outdoors)"
     assert "goes on beyond" not in describe(obs, st)
+
+
+def test_getting_an_item_triggers_a_plan_that_quotes_what_was_said():
+    """RUN009 (#292-#339): OAK's PARCEL in the bag and the clerk's "Will you take it to him?" heard, yet the plan
+    kept looking for Viridian's gym; nothing about the new item made the planner look again."""
+    from pokemon_agent import planner
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.rom_profile import Nav
+    from pokemon_agent.state import note_changes
+    st, pending = AgentState(), {}
+    st.plan, st.plan_at, st.bag_seen = "OBJECTIVE: find the gym", 280, []
+    st.talk = ["You know PROF. / OAK, right?", "His order came in. / Will you take it / to him?", "BLUE got / OAK's PARCEL!"]
+    obs = Observation((0, 0), 0, "dialogue", Nav("current", 42, 3, 5, "up", "none"), None, bag=(("OAK's PARCEL", 1),))
+    note_changes(st, obs, 292, None, None, pending)
+    assert pending["item"].startswith("you just got OAK's PARCEL (the game said: \"You know PROF. / OAK, right? / His")
+    assert planner.reason_to_plan(st, 293, pending) is None  # the conversation is still open
+    st.talk, st.last_talk = [], {"to": 293, "times": 1}
+    assert planner.reason_to_plan(st, 293 + planner.TALK_SETTLE, pending) == pending["item"]

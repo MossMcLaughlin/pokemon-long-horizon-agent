@@ -72,7 +72,7 @@ def system_prompt(goal: str, max_tokens: int = 1000) -> str:
 
 def reason_to_plan(state, n: int, pending: dict | None = None, resumed: bool = False) -> str | None:
     """Why the planner should run before decision `n`, or None. `pending` holds events seen since the last plan
-    (kind -> reason text: replan, talk, battle, party, new_map), in that priority order."""
+    (kind -> reason text: item, replan, talk, battle, party, new_map), in that priority order."""
     pending = pending or {}
     if state.plan_failed_at and n - state.plan_failed_at < RETRY_AFTER:
         return None
@@ -80,8 +80,9 @@ def reason_to_plan(state, n: int, pending: dict | None = None, resumed: bool = F
         return "start of run"
     if resumed:
         return "the run was resumed from a checkpoint (check the old plan against the facts)"
-    for kind in ("replan", "talk", "battle", "party", "new_map", "moves"):
-        if kind in pending and (kind != "talk" or not state.last_talk or n - state.last_talk["to"] >= TALK_SETTLE):
+    for kind in ("item", "replan", "talk", "battle", "party", "new_map", "moves"):
+        if kind in pending and (kind not in ("talk", "item") or not state.last_talk
+                                or n - state.last_talk["to"] >= TALK_SETTLE) and not (kind == "item" and state.talk):
             return pending[kind]
     if n - state.plan_at >= REPLAN_MIN_GAP and (why := goals.stuck(state, n)):
         return why
