@@ -844,3 +844,11 @@ def test_go_to_a_cell_with_no_way_found_twice_is_refused_with_the_reason():
     mem.map(13).unreached[(7, 6)] = 2
     option, why = resolve("ANSWER: GO 7 6", opts, obs, mem)
     assert option is None and "No way to x 7, y 6 was found" in why
+
+
+def test_targets_with_no_way_found_are_listed_for_the_planner():
+    from pokemon_agent.prompt import maps_summary
+    st = AgentState()
+    st.memory.map(1).visited.add((30, 10))
+    st.memory.map(1).unreached[(32, 7)] = 2
+    assert "no way found to (walking there failed twice since you arrived): (32,7)" in maps_summary(st)

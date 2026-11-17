@@ -229,7 +229,7 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
         if text.endswith("(outdoors)") and not any(s.endswith(f"reached {text.split(' (')[0]}") for s in state.story):
             add_story(state, f"#{n} reached {text.split(' (')[0]}")
     if party is not None and party_before is not None and party != party_before:
-        names = ", ".join(m.name for m in obs.party)
+        names = ", ".join(m.name for m in obs.party if m.level > 0)  # not "???????????" before the data is written
         add_story(state, f"#{n} party size {party_before} -> {party}" + (f" ({names})" if names else ""))
         pending["party"] = f"your party changed: {party_before} -> {party} Pokémon"
     bag = [list(item) for item in obs.bag]

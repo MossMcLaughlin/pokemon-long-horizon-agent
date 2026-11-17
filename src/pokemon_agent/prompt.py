@@ -137,6 +137,10 @@ def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) ->
             f"x {x0}-{x1}, y {y0}-{y1}" if (x0, y0) != (x1, y1) else f"({x0},{y0})" for x0, y0, x1, y1 in gaps))
     if unused := state.memory.unused_doors(mid):
         facts.append("doors seen but never entered: " + ", ".join(f"({x},{y})" for x, y in unused))
+    if far := sorted(c for c, k in m.unreached.items() if k >= 2):  # D-077: GO found no way there (RUN009: the
+        # planner kept naming Viridian's gym door, which the picker was refused 6 times)
+        facts.append("no way found to (walking there failed twice since you arrived): "
+                     + ", ".join(f"({x},{y})" for x, y in far))
     if state.people_seen.get(mid):
         facts.append("seen here: " + _seen_list(state, mid)
                      + (": nobody and nothing else is here (people may have moved since)" if m.fully_seen() else ""))
