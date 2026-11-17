@@ -223,7 +223,11 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
             if result.startswith(("won", "caught")) and not routine:
                 add_evidence(state, n, f"{record['kind']} battle {result}")
             state.battle = None
-            pending["battle"] = f"a battle just ended: {line}"
+            low = any(m.max_hp and m.hp / m.max_hp < LOW_HP for m in obs.party if m.level > 0)
+            if record["kind"] == "trainer" or not result.startswith(("won", "ran")) or low:
+                pending["battle"] = f"a battle just ended: {line}"
+            # a routine wild battle (won or ran, HP fine) leaves the plan as it was: the move it interrupted comes
+            # up again (RUN009: a replan after each wild battle dropped "go to x 1, y 14", the way to the forest exit)
         state.battle_seen = obs.nav.in_battle
         text = state.places.get(obs.nav.map_id, "")
         if text.endswith("(outdoors)") and not any(s.endswith(f"reached {text.split(' (')[0]}") for s in state.story):
@@ -253,6 +257,7 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
         state.stall_mark, state.stall_since = mark, n
 
 
+LOW_HP = 0.35  # after a wild battle, a Pokémon below this share of its HP makes the planner look again
 EVIDENCE_KEPT = 30
 EVIDENCE_REPEAT = 10  # decisions within which the same evidence text is not added again
 RECEIVED = re.compile(r"\b(received|obtained|got)\b(?!\s+away).+!|\bBADGE\b", re.IGNORECASE)

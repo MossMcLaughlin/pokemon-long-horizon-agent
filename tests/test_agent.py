@@ -890,3 +890,26 @@ def test_getting_an_item_triggers_a_plan_that_quotes_what_was_said():
     assert planner.reason_to_plan(st, 293, pending) is None  # the conversation is still open
     st.talk, st.last_talk = [], {"to": 293, "times": 1}
     assert planner.reason_to_plan(st, 293 + planner.TALK_SETTLE, pending) == pending["item"]
+
+
+def test_a_routine_wild_battle_does_not_replan_but_low_hp_does():
+    """RUN009 segment 3: a replan after every wild battle dropped the move the battle interrupted ("go to x 1, y 14",
+    the way to Viridian Forest's exit), so the forest took 152 decisions."""
+    from pokemon_agent.environment import Observation
+    from pokemon_agent.rom_profile import Nav, PartyMon
+    from pokemon_agent.options import Option, Outcome
+    from pokemon_agent.state import note_changes, note_result
+
+    def battle_then(hp):
+        st, pending = AgentState(), {}
+        mon = (PartyMon("SQUIRTLE", 12, hp, 37, "OK", (("BUBBLE", 20),)),)
+        fight = Observation((0, 0), 0, "battle", Nav("current", 51, 2, 20, "up", "wild"), None, party=mon)
+        note_changes(st, fight, 10, 1, 1, pending)
+        note_result(st, Option("advance"), Outcome("completed", "page_advanced", 1, (), pages=(
+            "Wild METAPOD / appeared!", "Enemy METAPOD / fainted!", "SQUIRTLE gained / 40 EXP. Points!")), fight, 12)
+        note_changes(st, Observation((0, 0), 0, "overworld", Nav("current", 51, 2, 20, "up", "none"), None,
+                                     party=mon), 20, 1, 1, pending)
+        return st, pending
+    st, pending = battle_then(30)
+    assert "battle" not in pending and len(st.battles) == 1  # recorded, no plan
+    assert "battle" in battle_then(10)[1]  # 10/37 HP: the planner looks again (heal?)
