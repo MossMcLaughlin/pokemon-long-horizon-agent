@@ -389,3 +389,7 @@ Why: RUN009 (DeepSeek V4.1 Flash) received OAK's PARCEL at #292 with the clerk's
 What: the "a battle just ended" planner trigger fires only for trainer battles, losses and catches, or when a Pokémon is below LOW_HP = 35% of its HP afterwards. A wild battle won or run from with HP fine is still recorded (battles, counts), but the plan stays, so the move the battle interrupted comes up again (moves advance only on arrival).
 Why: RUN009 segment 3 (`runs/20261116-215139`, 200 calls): 152 decisions in Viridian Forest without reaching its exit. "go to x 1, y 14" (the corridor up to the exit, unseen ground beyond it) was interrupted by a wild battle at #561, and the replan after that battle dropped it; it was never tried again. With 24 wild wins in the segment, each one replaced the plan. The segment ended back at Viridian's Center with SQUIRTLE at 4/37 HP, BUBBLE 0 PP. D-080 fired as intended for an ANTIDOTE and a POTION.
 
+## D-082 2026-11-16 A poisoned Pokémon's party line says it loses HP as you walk
+What: `PartyMon.line` shows "PSN (poisoned: it loses HP as you walk; the screen flashes each time)" instead of a bare "PSN" (what a player sees: the flash and the HP falling on the party screen).
+Why: RUN009 segment 4 (`runs/20261116-221028`): poisoned in Viridian Forest, SQUIRTLE walked from 10/37 HP (#1636) to fainting (#1643) and the run blacked out back to Viridian's Center; every decision showed "HP 7/37 PSN", "HP 4/37 PSN" and the picker kept walking.
+

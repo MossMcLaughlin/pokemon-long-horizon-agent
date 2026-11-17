@@ -913,3 +913,9 @@ def test_a_routine_wild_battle_does_not_replan_but_low_hp_does():
     st, pending = battle_then(30)
     assert "battle" not in pending and len(st.battles) == 1  # recorded, no plan
     assert "battle" in battle_then(10)[1]  # 10/37 HP: the planner looks again (heal?)
+
+
+def test_a_poisoned_pokemon_says_it_loses_hp_as_you_walk():
+    from pokemon_agent.rom_profile import PartyMon
+    assert "PSN (poisoned: it loses HP as you walk" in PartyMon("SQUIRTLE", 13, 10, 37, "PSN", ()).line()
+    assert PartyMon("SQUIRTLE", 13, 10, 37, "OK", ()).line() == "SQUIRTLE L13 HP 10/37 OK; moves: "

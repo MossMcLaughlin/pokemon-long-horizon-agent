@@ -230,7 +230,9 @@ class PartyMon:
 
     def line(self) -> str:
         moves = ", ".join(f"{m} {pp}pp" for m, pp in self.moves)
-        return f"{self.name} L{self.level} HP {self.hp}/{self.max_hp} {self.status}; moves: {moves}"
+        status = self.status + (" (poisoned: it loses HP as you walk; the screen flashes each time)"
+                                if self.status == "PSN" else "")  # RUN009 #1636-1643: walked from 10/37 to fainting
+        return f"{self.name} L{self.level} HP {self.hp}/{self.max_hp} {status}; moves: {moves}"
 
 
 _MOVE_NAMES: dict = {}
