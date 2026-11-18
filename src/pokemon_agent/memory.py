@@ -43,6 +43,11 @@ class MapMemory:
         for c in [c for c in self.seen if c[axis] > value + 1]:
             del self.seen[c]
 
+    def avoided(self) -> set[tuple[int, int, str]]:
+        """Moves (x, y, dir) that failed BLOCKED_AVOID times: routes on the screen map go around them (a cave's
+        raised floor looks walkable from below but cannot be stepped onto, TEST-FREE3 Mt. Moon)."""
+        return {k for k, n in self.blocked.items() if n >= BLOCKED_AVOID}
+
     def neighbours(self, cell: Cell):
         """Moves BFS may use: confirmed edges, and reverses of confirmed 1-tile moves."""
         x, y = cell

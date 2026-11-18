@@ -90,7 +90,7 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
             for d in controller.DIRECTIONS:
                 if smap is None and memory.frontier(obs.nav.map_id, here, d) is not None:
                     opts.append(Option("explore", d, note=_reach_note(visited, d)))
-                elif (smap is not None and smap.furthest(d) is not None and smap.open_edge(d, memory.map(obs.nav.map_id).seen)
+                elif (smap is not None and smap.furthest(d, memory.map(obs.nav.map_id).avoided()) is not None and smap.open_edge(d, memory.map(obs.nav.map_id).seen)
                       and (*here, d) not in memory.map(obs.nav.map_id).warps):  # more to see that way, not a known exit
                     leaves = " (open past this map's edge: leads to the next area)" if smap.off_map(d) else ""
                     opts.append(Option("explore", d, note=_reach_note(visited, d) + leaves))

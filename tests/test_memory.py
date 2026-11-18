@@ -173,3 +173,41 @@ def test_targets_with_no_way_found_are_remembered_and_cleared_on_a_new_visit():
     assert SpatialMemory.from_dict(mem.to_dict()).map(51).unreached == {(25, 23): 2}
     mem.record_step("up", res((47, 5, 0), (51, 4, 47), "map_changed"))  # walked into the forest again
     assert not mem.map(51).unreached
+
+
+def test_explore_goes_around_a_step_that_keeps_failing_and_always_ends(monkeypatch):
+    """TEST-FREE3, Mt. Moon: up from (13,22) looked walkable on screen (a raised floor) but every step bumped;
+    explore counted no step per bump and pressed up for 3 hours."""
+    from pokemon_agent import navigation
+    from pokemon_agent.screen_map import ScreenMap
+
+    pos = [2, 4]
+    wall = {(2, 4, "up")}  # open on screen, never passable
+    cells = {(x, y): "." for x in range(5) for y in range(5)}
+
+    def obs():
+        return NS(mode="overworld", nav=Nav("current", 1, pos[0], pos[1], "up", "none"),
+                  screen_map=ScreenMap(pos[0], pos[1], dict(cells)))
+
+    def step(runner, d, epoch):
+        before = obs()
+        if (*pos, d) not in wall:
+            dx, dy = navigation.DELTAS[d]
+            pos[0], pos[1] = pos[0] + dx, pos[1] + dy
+        after = obs()
+        moved = (before.nav.x, before.nav.y) != (after.nav.x, after.nav.y)
+        return NS(termination="completed" if moved else "no_progress",
+                  reason="position_changed" if moved else "no_progress", outcomes=(), before=before, after=after)
+
+    monkeypatch.setattr(navigation, "observe", lambda r: obs())
+    monkeypatch.setattr(navigation.controller, "step", step)
+    mem = SpatialMemory()
+    res = navigation.explore(NS(epoch=0), mem, "up")
+    assert res.steps >= 4 and pos[1] == 0  # bumped twice, then went round the failing step
+    assert mem.map(1).avoided() == {(2, 4, "up")}
+
+    wall |= {(x, y, d) for x in range(5) for y in range(5) for d in navigation.DELTAS}  # nothing moves at all
+    cells = {(x, y): "." for x in range(5) for y in range(5)} | {(2, -1): "."}
+    mem2 = SpatialMemory()
+    res = navigation.explore(NS(epoch=0), mem2, "up")
+    assert (res.status, res.steps) == ("blocked", 0) and len(res.actions) <= 2 * 2 * navigation.EXPLORE_STEPS * 3

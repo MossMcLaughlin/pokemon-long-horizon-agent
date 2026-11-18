@@ -28,9 +28,9 @@ class ScreenMap:
     def walkable(self, cell) -> bool:
         return self.cells.get(cell) in (".", "D")
 
-    def path(self, goal, avoid_doors: bool = False) -> list[str] | None:
+    def path(self, goal, avoid_doors: bool = False, avoid=frozenset()) -> list[str] | None:
         """Directions over visible walkable cells (people block) from the player to `goal`.
-        With `avoid_doors`, the route never steps on an exit (except the goal)."""
+        With `avoid_doors`, the route never steps on an exit (except the goal); moves (x, y, dir) in `avoid` are not used."""
         start = (self.x, self.y)
         prev = {start: None}
         queue = deque([start])
@@ -44,13 +44,15 @@ class ScreenMap:
                 return out[::-1]
             for d, (dx, dy) in STEPS.items():
                 n = (cell[0] + dx, cell[1] + dy)
+                if (*cell, d) in avoid:
+                    continue
                 ok = self.walkable(n) and not (avoid_doors and self.cells[n] == "D")
                 if n not in prev and (ok or n == goal and n in self.cells and self.cells[n] != "#"):
                     prev[n] = (cell, d)
                     queue.append(n)
         return None
 
-    def furthest(self, direction: str) -> list[str] | None:
+    def furthest(self, direction: str, avoid=frozenset()) -> list[str] | None:
         """Route (avoiding doors) to the reachable visible cell furthest `direction` from here,
         nearest first among equals; None if no reachable cell lies further that way."""
         dx, dy = STEPS[direction]
@@ -58,7 +60,7 @@ class ScreenMap:
         best = None
         for c, ch in self.cells.items():
             if ch == "." and c[0] * dx + c[1] * dy > here:
-                route = self.path(c, avoid_doors=True)
+                route = self.path(c, avoid_doors=True, avoid=avoid)
                 if route:
                     key = (c[0] * dx + c[1] * dy, -len(route))
                     if best is None or key > best[0]:

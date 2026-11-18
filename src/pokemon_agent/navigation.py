@@ -90,7 +90,9 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
     """
     out = SkillResult("failed", "")
     people = None
-    while out.steps < max_steps:
+    tries = 0
+    while out.steps < max_steps and tries < 2 * max_steps:  # a bump adds no step (TEST-FREE3 bumped for 3 hours)
+        tries += 1
         obs = observe(runner)
         if obs.mode != "overworld" or obs.nav.status != "current":
             return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
@@ -105,7 +107,7 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
             return _finish(out, "completed", "new_door_or_person_in_view")
         else:
             people = max(people, len(smap.people()))
-        route = smap.furthest(direction)
+        route = smap.furthest(direction, memory.map(obs.nav.map_id).avoided())
         if not route:
             return _finish(out, "completed" if out.steps else ("blocked" if out.actions else "failed"),
                            "no_more_ground_that_way")
@@ -119,12 +121,14 @@ def explore(runner: Runner, memory: SpatialMemory, direction: str, max_steps: in
         if res.reason in ("position_changed", "no_progress"):
             continue
         return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
-    return _finish(out, "completed", "max_steps")
+    return _explore_end(out, max_steps)
 
 
 def _explore_memory(runner: Runner, memory: SpatialMemory, direction: str, max_steps: int, out: SkillResult) -> SkillResult:
     """Memory-only exploring: go to the open lead furthest toward `direction` and try its edge."""
-    while out.steps < max_steps:
+    tries = 0
+    while out.steps < max_steps and tries < 2 * max_steps:
+        tries += 1
         obs = observe(runner)
         if obs.mode != "overworld" or obs.nav.status != "current":
             return _finish(out, "rejected" if not out.actions else "interrupted", f"mode_{obs.mode}")
@@ -144,7 +148,13 @@ def _explore_memory(runner: Runner, memory: SpatialMemory, direction: str, max_s
         if res.reason in ("position_changed", "no_progress"):
             continue
         return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
-    return _finish(out, "completed", "max_steps")
+    return _explore_end(out, max_steps)
+
+
+def _explore_end(out: SkillResult, max_steps: int) -> SkillResult:
+    if out.steps >= max_steps:
+        return _finish(out, "completed", "max_steps")
+    return _finish(out, "completed" if out.steps else "blocked", "max_tries")
 
 
 UNREACHED = ("unreachable", "no_way_closer_found", "known_blocked_step")
