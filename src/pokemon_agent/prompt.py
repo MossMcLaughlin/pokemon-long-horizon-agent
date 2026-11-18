@@ -223,10 +223,15 @@ def _battle(obs, state, withheld) -> str:
     names = [ln.text for ln in obs.screen.free_text] if obs.screen else []
     enemy = [pct for row, pct in (obs.screen.hp_bars if obs.screen else ()) if row < 9]  # enemy bar is the top one
     used = (state.battle or {}).get("moves") if state else None
-    from pokemon_agent.options import caught_note
+    from pokemon_agent.options import caught_note, wild_enemy, wild_level
     caught = caught_note(obs)
+    shown = {ln.text.strip() for ln in obs.screen.free_text} if obs.screen else set()
+    mine = next((m for m in obs.party if m.name in shown and m.hp > 0), None)
+    level = wild_level(obs)
+    levels = (f" Levels: {wild_enemy(obs)} L{level}" + (f", your {mine.name} L{mine.level}" if mine else "") + "."
+              if level else "")
     return (f"In a {n.in_battle} battle." + (f" On screen: {', '.join(names)}." if names else "")
-            + (f" Pokédex: {caught}." if caught else "")
+            + levels + (f" Pokédex: {caught}." if caught else "")
             + (f" Enemy HP bar about {enemy[0]}% full." if enemy else "")
             + (" Chosen so far this battle: " + ", ".join(f"{m} x{k}" for m, k in used.items()) + "." if used else ""))
 

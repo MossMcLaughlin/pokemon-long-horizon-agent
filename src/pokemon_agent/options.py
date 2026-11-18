@@ -169,6 +169,13 @@ def wild_enemy(obs: Observation) -> str:
                  and ":" not in ln.text), "")
 
 
+def wild_level(obs: Observation) -> int | None:
+    """The wild Pokémon's level as the battle screen prints it (":L3" under its name)."""
+    if obs.nav.in_battle != "wild" or obs.screen is None:
+        return None
+    return next((level for row, level in obs.screen.levels if row <= 3), None)  # the enemy's is the top one
+
+
 def caught_note(obs: Observation) -> str:
     """Whether the wild Pokémon on screen is marked caught in the Pokédex (A14)."""
     enemy = wild_enemy(obs)
@@ -187,7 +194,8 @@ def _catch_options(obs: Observation, labels: list[str]) -> list[Option]:
     if ball is None:
         return []
     why = caught_note(obs)
-    return [Option("catch", ball, note=f"({have[ball]} left" + (f"; {why})" if why else ")"))]
+    return [Option("catch", ball, note=f"({have[ball]} left" + (f"; {why}" if why else "")
+                   + "; a Pokémon that faints can no longer be caught)")]
 
 
 AMOUNT = re.compile(r"×\s*\d+")

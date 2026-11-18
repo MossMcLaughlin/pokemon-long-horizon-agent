@@ -64,6 +64,8 @@ class Line:
     partial: bool  # contains a tile outside the character map
 
 
+LEVEL_TILE = 0x6E  # ":L" in battle and on status screens, followed by the level's digit tiles
+DIGITS = range(0xF6, 0x100)  # "0".."9"
 AMOUNT_LINE = re.compile(r"×\s*\d+|¥\s*\d+")  # a quantity or price line under an item in bag and shop lists
 
 
@@ -135,6 +137,7 @@ class ScreenRead:
     free_text: tuple[Line, ...]  # text runs outside any box (e.g. "YOUR NAME?")
     issues: tuple[str, ...] = field(default=())
     hp_bars: tuple[tuple[int, int], ...] = field(default=())  # (screen row, percent full) of battle HP bars
+    levels: tuple[tuple[int, int], ...] = field(default=())  # (screen row, level) for each ":L<n>" drawn
 
     @property
     def dialogue(self) -> Box | None:
@@ -300,7 +303,20 @@ def decode(tiles: bytes) -> ScreenRead:
             run = []
     if any(b.inline_cursor for b in boxes):
         issues.append("inline_cursor")
-    return ScreenRead(tuple(boxes), tuple(free), tuple(issues), _hp_bars(g))
+    return ScreenRead(tuple(boxes), tuple(free), tuple(issues), _hp_bars(g), _levels(g))
+
+
+def _levels(g: np.ndarray) -> tuple[tuple[int, int], ...]:
+    """Each ":L" tile followed by digit tiles: (row, level)."""
+    out = []
+    for r in range(HEIGHT):
+        for c in range(WIDTH - 1):
+            if g[r, c] == LEVEL_TILE and g[r, c + 1] in DIGITS:
+                k = c + 1
+                while k < WIDTH and g[r, k] in DIGITS:
+                    k += 1
+                out.append((r, int("".join(str(t - 0xF6) for t in g[r, c + 1:k]))))
+    return tuple(out)
 
 
 HP_BAR_START, HP_BAR_EMPTY, HP_BAR_FULL = 0x62, 0x63, 0x6B  # "HP:" cap, then 6 tiles of 0..8 pixels
@@ -342,7 +358,8 @@ def classify_mode(screen: ScreenRead, frame: np.ndarray | None = None, in_battle
         return "transition"
     if in_battle in ("wild", "trainer"):
         inner = classify_mode(replace(screen, issues=()), None, None)  # battle boxes overlap by design
-        return inner if inner in ("dialogue", "menu", "choice") else "battle"
+        return inner if inner in ("dialogue", "menu", "choice", "naming") else "battle"  # naming: a nickname
+        # for the Pokémon just caught (TEST-FREE2b waited 850 times there, "battle" offers only waiting)
     if any(b.is_keyboard for b in screen.boxes):
         return "naming"
     if (screen.issues and any(i.startswith("broken_box") for i in screen.issues) and not screen.menus

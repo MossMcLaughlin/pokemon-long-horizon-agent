@@ -385,6 +385,8 @@ def _into_wild_battle(r, mem):
             r.wait(10, epoch=r.epoch)
         elif o.nav.map_id == 40:
             go_to(r, mem, o.screen_map.doors()[0] if o.screen_map.doors() else (o.nav.x, o.nav.y + 6))
+        elif o.nav.map_id == 12 and (grass := [c for c in o.screen_map.grass if o.screen_map.path(c)]):
+            go_to(r, mem, max(grass, key=lambda c: abs(c[0] - o.nav.x) + abs(c[1] - o.nav.y)))  # pace the grass
         else:
             go_to(r, mem, _toward_route_1(o) if o.nav.map_id == 0 else (o.nav.x, o.nav.y - 8))
     raise AssertionError("no wild battle in the grass")
@@ -396,7 +398,7 @@ def test_catch_option_throws_the_best_ball_and_says_if_it_was_caught_before(yes_
     scrolls. Bag set by TEST FIXTURE RAM writes."""
     from pokemon_agent import battles
     from pokemon_agent.memory import SpatialMemory
-    from pokemon_agent.options import execute, legal_options
+    from pokemon_agent.options import execute, legal_options, resolve
     from pokemon_agent.rom_profile import BAG_COUNT, BAG_ITEMS, read_bag
 
     with Runner.open(ROM, fixture=True) as r:
@@ -417,12 +419,18 @@ def test_catch_option_throws_the_best_ball_and_says_if_it_was_caught_before(yes_
             opts = legal_options(o, mem)
             catch = next((opt for opt in opts if opt.kind == "catch"), None)
             if catch:
+                from pokemon_agent.options import wild_level
+                from pokemon_agent.prompt import describe
+                assert 2 <= wild_level(o) <= 5 and "Levels: " in describe(o) and ", your CHARMANDER L" in describe(o)
                 labels_seen.append(catch.label)
                 res = execute(r, catch, epoch=r.epoch, memory=mem)
                 assert res.termination == "completed", res
                 thrown += 1
-            elif o.mode == "choice" and any("NO" in m.options for m in o.screen.menus):
-                res = execute(r, next(opt for opt in opts if opt.arg == "NO"), epoch=r.epoch, memory=mem)
+            elif o.mode == "choice" and any("YES" in m.options for m in o.screen.menus):  # give a nickname
+                res = execute(r, next(opt for opt in opts if opt.arg == "YES"), epoch=r.epoch, memory=mem)
+            elif o.mode == "naming":  # still "in battle" for the game
+                res = execute(r, resolve("ANSWER: NAME Pidge", opts, o, mem)[0], epoch=r.epoch, memory=mem)
+                assert res.reason == "name_entered", res
             elif o.mode == "dialogue":
                 res = execute(r, opts[0], epoch=r.epoch, memory=mem)
             else:
@@ -431,11 +439,13 @@ def test_catch_option_throws_the_best_ball_and_says_if_it_was_caught_before(yes_
             battles.note(record, catch or opts[0], res.pages, set())
         assert labels_seen and labels_seen[0].startswith("try to catch it: throw a GREAT BALL (3 left; you have never "
                                                          "caught a "), labels_seen
+        assert labels_seen[0].endswith("; a Pokémon that faints can no longer be caught)")
         assert battles.outcome(record) == "caught it", record["texts"]
         assert read_party_count(r) == 2 and len(observe(r).owned) == 2
         assert dict(read_bag(r))["GREAT BALL"] == 3 - thrown and dict(read_bag(r))["MASTER BALL"] == 1
         # the next wild battle, with two in the party: one action switches to the one just caught
         caught = read_party(r)[1].name
+        assert caught == "PIDGE"
         _into_wild_battle(r, mem)
         for _ in range(60):
             o = observe(r)
