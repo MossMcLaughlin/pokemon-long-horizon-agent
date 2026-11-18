@@ -23,6 +23,7 @@ class ScreenMap:
     y: int
     cells: dict  # (cx, cy) -> "." walkable | "#" blocked | "D" exit/door | "S" sign | "P" person
     looks: dict = field(default_factory=dict)  # person cell -> "appearance, facing direction"
+    grass: frozenset = frozenset()  # walkable cells drawn as tall grass (shown "," in text; still "." in cells)
 
     def walkable(self, cell) -> bool:
         return self.cells.get(cell) in (".", "D")
@@ -96,19 +97,22 @@ class ScreenMap:
         lines = ["      " + "".join(f"{x:>3}" for x in xs)]
         for dy in DY:
             cy = self.y + dy
-            row = "".join(f"{'@' if (x, cy) == (self.x, self.y) else self.cells[(x, cy)]:>3}" for x in xs)
+            row = "".join(f"{'@' if (x, cy) == (self.x, self.y) else ',' if (x, cy) in self.grass and self.cells[(x, cy)] == '.' else self.cells[(x, cy)]:>3}" for x in xs)
             lines.append(f"y{cy:>4}:{row}")
         return "\n".join(lines)
 
 
-def build(tiles: bytes, walkable_ids, exits, people, x: int, y: int, signs=()) -> ScreenMap:
+def build(tiles: bytes, walkable_ids, exits, people, x: int, y: int, signs=(), grass_tile=None) -> ScreenMap:
     """`people`: (screen x, screen y, appearance, facing) per drawn sprite (rom_profile.read_people);
-    `signs`: map cells of signs and readable objects (rom_profile.read_sign_cells)."""
-    cells = {}
+    `signs`: map cells of signs and readable objects (rom_profile.read_sign_cells); `grass_tile`: the tileset's
+    tall-grass tile (rom_profile.read_grass_tile)."""
+    cells, grass = {}, set()
     for dy in DY:
         for dx in DX:
             tile = tiles[(9 + 2 * dy) * 20 + 8 + 2 * dx]  # bottom-left tile of the cell
             cells[(x + dx, y + dy)] = "." if tile in walkable_ids else "#"
+            if grass_tile is not None and tile == grass_tile:
+                grass.add((x + dx, y + dy))
     for c in exits:
         if c in cells:
             cells[c] = "D"
@@ -121,4 +125,4 @@ def build(tiles: bytes, walkable_ids, exits, people, x: int, y: int, signs=()) -
         if c in cells and c != (x, y):
             cells[c] = "P"
             looks[c] = f"{look}, facing {facing}"
-    return ScreenMap(x, y, cells, looks)
+    return ScreenMap(x, y, cells, looks, frozenset(grass))

@@ -241,7 +241,9 @@ def _battles(obs, state, withheld) -> str:
 def _party(obs, state, withheld) -> str:
     if not obs.party:
         return ""
-    return "Your party:\n" + "\n".join(m.line() for m in obs.party) + _care(obs, state)
+    caught = f" Pokédex: {len(obs.owned)} species caught." if obs.owned else ""
+    return (f"Your party ({len(obs.party)} of 6 places):{caught}\n" + "\n".join(m.line() for m in obs.party)
+            + _care(obs, state))
 
 
 HEALING = ("POTION", "ANTIDOTE", "HEAL", "AWAKENING", "REVIVE", "ETHER", "ELIXER", "FRESH WATER", "SODA POP", "LEMONADE")
@@ -404,8 +406,13 @@ def _screen(obs, state, withheld) -> str:
     smap, n = obs.screen_map, obs.nav
     if smap is None:
         return ""
-    parts = ["Screen (map cells you can see; @ you, . walkable, # blocked, D door/exit, S sign or thing to read, "
-             "P person):\n" + smap.text()]
+    parts = ["Screen (map cells you can see; @ you, . walkable, , tall grass (walkable), # blocked, D door/exit, "
+             "S sign or thing to read, P person):\n" + smap.text()]
+    if grass := sorted(c for c in smap.grass if smap.cells.get(c) == "." or c == (n.x, n.y)):
+        near = min(grass, key=lambda c: abs(c[0] - n.x) + abs(c[1] - n.y))
+        parts.append(f"Tall grass on screen: {len(grass)} cells, nearest at ({near[0]},{near[1]}); wild Pokémon "
+                     "appear as you walk through it" + (" (you are standing in it)" if (n.x, n.y) in smap.grass else "")
+                     + ".")
     if edge := _edges(smap):
         parts.append(edge)
     read = _signs(state, n.map_id) if state else {}

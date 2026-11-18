@@ -114,9 +114,11 @@ def _run(args, Runner) -> int:
             state = AgentState.from_dict(agent_d)
             base = metrics.get("cumulative", {})
             models.spent_usd = float(base.get("cost_usd", 0.0))  # the spend cap covers the whole run, not one session
-            if args.goal and args.goal != state.goal:
-                raise SystemExit("--goal differs from the checkpoint's goal")
             start = {"resumed_from": str(args.resume)}
+            if args.goal and args.goal != state.goal:  # a directed test from a main-run checkpoint (label checked
+                # above): its own goal, its own to-do list and plan; the map memory and game notes are kept
+                start["goal_replaced"] = state.goal
+                state.goal, state.goals, state.plan, state.plan_parts = args.goal, [], "", {}
         else:
             runner.load_state(args.state)
             state = AgentState(goal=args.goal or GOAL)

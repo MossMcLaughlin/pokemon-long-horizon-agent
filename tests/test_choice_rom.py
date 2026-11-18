@@ -541,3 +541,31 @@ def test_name_answer_types_a_nickname_on_the_keyboard(yes_no_state):
             advance_until_not_dialogue(r)
             r.wait(10, epoch=r.epoch)
         assert read_party(r)[0].name == "EMBER"
+
+
+def test_tall_grass_is_marked_on_the_screen_grid(yes_no_state):
+    """TEST-FREE2 (20261118-095117): asked to catch a wild Pokémon, the agent paced (8,9)-(9,9) on Route 2 for 100+
+    decisions; nothing said where the grass was. Route 1's grass cells are now `,` on the grid (walkable)."""
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.navigation import go_to
+    from pokemon_agent.prompt import describe
+
+    with Runner.open(ROM) as r:
+        r.load_state(yes_no_state)
+        _play_rival_battle(r)
+        mem, o = SpatialMemory(), observe(r)
+        for _ in range(60):
+            o = observe(r)
+            if o.mode == "overworld" and o.nav.map_id == 12 and o.screen_map.grass:
+                break
+            if o.mode == "dialogue":
+                advance_one_page(r, epoch=r.epoch)
+            elif o.mode != "overworld" or o.nav.in_battle != "none":
+                r.wait(10, epoch=r.epoch)
+            elif o.nav.map_id == 40:
+                go_to(r, mem, o.screen_map.doors()[0] if o.screen_map.doors() else (o.nav.x, o.nav.y + 6))
+            else:
+                go_to(r, mem, _toward_route_1(o) if o.nav.map_id == 0 else (o.nav.x, o.nav.y - 3))
+        assert o.nav.map_id == 12 and o.screen_map.grass
+        assert all(o.screen_map.cells[c] == "." for c in o.screen_map.grass if c != (o.nav.x, o.nav.y))
+        assert " ," in o.screen_map.text() and "Tall grass on screen:" in describe(o)

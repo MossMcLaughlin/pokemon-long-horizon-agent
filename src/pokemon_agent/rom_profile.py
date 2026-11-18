@@ -35,6 +35,8 @@ TOWN_MAP_INTERNAL = 0x71382  # ROM InternalMapEntries: (first map id after the r
 TOWN_MAP_OUTDOOR = 0x25  # outdoor map ids 0..0x24 have external entries
 TOWN_MAP_BANK = 0x1C
 MAX_COLLISION_IDS = 64
+TILESETS_ROM = 0xC7BE  # ROM Tilesets headers (bank 3): 12 bytes each; bytes 5-6 collision pointer, byte 10 grass tile
+TILESET_COUNT, TILESET_SIZE = 24, 12
 # Own party (A2 party summary, M07)
 PARTY_MONS = 0xD16B  # wPartyMons: 6 x 44 bytes
 PARTY_MON_SIZE = 44
@@ -117,6 +119,20 @@ def read_walkable_tiles(runner: Runner) -> frozenset[int] | None:
             break
         ids.append(b)
     return frozenset(ids)
+
+
+def read_grass_tile(runner: Runner) -> int | None:
+    """The tile id the current tileset draws tall grass with (None if it has none): the tileset is the one whose
+    header in ROM has the walkable-list pointer A11 already reads. Decodes what is on screen; no new RAM read."""
+    if not is_known(runner) or not runner.rom_path:
+        return None
+    lo, hi = runner.read_bytes(TILESET_COLLISION_PTR, 2)
+    rom = Path(runner.rom_path).read_bytes()
+    for i in range(TILESET_COUNT):
+        e = rom[TILESETS_ROM + i * TILESET_SIZE:TILESETS_ROM + (i + 1) * TILESET_SIZE]
+        if e[5] == lo and e[6] == hi:
+            return None if e[10] == 0xFF else e[10]
+    return None
 
 
 def read_exit_cells(runner: Runner) -> list[tuple[int, int]] | None:
