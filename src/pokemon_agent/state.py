@@ -188,6 +188,12 @@ def journal(state: AgentState, obs: Observation, after, n: int, res: Outcome) ->
 STORY_MAX = 30  # code-written story lines kept (the planner sees the last prompt.STORY_SHOWN)
 
 
+def sign_reads(state: AgentState, map_id: int, cell: tuple) -> int:
+    """Times the sign at `cell` on `map_id` has been read (0: never)."""
+    text = state.sign_texts.get(map_id, {}).get(f"{cell[0]},{cell[1]}")
+    return max((k for t, k in state.heard.items() if t[:SIGN_CHARS] == text), default=0) if text else 0
+
+
 def conversations(state: AgentState) -> int:
     """Distinct conversations and signs heard, battle pages left out (each battle's pages are new text: counting them
     made every wild battle look like progress, RUN008)."""

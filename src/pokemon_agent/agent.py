@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import time
 from collections import Counter
+from dataclasses import replace
 
 from pokemon_agent import benchmark, goals, journey, planner
 from pokemon_agent.environment import Observation, observe
@@ -22,7 +23,8 @@ from pokemon_agent.prompt import build_messages, grid_image, sections, sizes
 from pokemon_agent.rom_profile import location, place_text, read_party_count
 from pokemon_agent.runlog import RunLog
 from pokemon_agent.runner import Runner
-from pokemon_agent.state import AgentState, end_talk, journal, note_changes, note_result, note_screen
+from pokemon_agent.state import (AgentState, end_talk, journal, note_changes, note_result, note_screen,
+                                 sign_reads)
 
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
 STOP_FILE = "STOP"  # `touch runs/<id>/STOP` ends a run between decisions, with its end checkpoint and video
@@ -30,6 +32,14 @@ SCREEN_STUCK_MODES = ("naming", "menu", "choice", "unknown")  # screens a picker
 SCREEN_STUCK_AFTER = 12  # decisions on the same such screen before the planner is asked about it
 TRANSITION_AUTO_WAITS = 3  # a blank, fading or unreadable screen: wait this many decisions in a row before asking
 DIRECTED_LABEL = "TARGETED-AUTONOMY-TEST"  # the only episode type allowed a goal other than GOAL
+
+
+def read_note(option: Option, state: AgentState, map_id: int) -> Option:
+    """A sign read twice or more says so on its option, which the planner's next move quotes too (RUN010: the Route 1
+    sign was read 32 times, mostly because the plan kept naming it)."""
+    if option.kind == "talk" and option.arg == "sign" and (k := sign_reads(state, map_id, option.target)) >= 2:
+        return replace(option, note=f"{option.note} (read {k} times already: the same text each time)".strip())
+    return option
 
 
 def offered(options: list, picks, spot: tuple, state: AgentState, obs) -> list:
@@ -169,7 +179,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                 pending["talk"] = "a new conversation just ended (read it: it may change the plan)"
                 picks.clear()  # something new happened: earlier repeats no longer mean "this gets nowhere"
         spot = (obs.mode, obs.nav.map_id, obs.nav.x, obs.nav.y)
-        all_options = legal_options(obs, memory, state.start_map)
+        all_options = [read_note(o, state, obs.nav.map_id) for o in legal_options(obs, memory, state.start_map)]
         options = all_options
         if obs.mode == "overworld":  # dialogue/menus legitimately repeat the same option in place
             options = offered(all_options, picks, spot, state, obs)

@@ -35,6 +35,7 @@ LABEL = re.compile(r"^\s*(?:(?:note|tried)\s*:\s*)+", re.IGNORECASE)  # "note: n
 CODE_PHRASES = ("nothing has changed since", "worth trying again", "no progress since")
 WORDS_MAX = 12  # per tried approach
 STUCK_AFTER = 30  # decisions an active goal may go without progress before the planner is asked to review it
+STUCK_PARK = 3  # reviews of one active goal after which code marks it blocked and moves to the next open goal
 
 
 def clean(text: str) -> str:
@@ -98,6 +99,9 @@ def apply(state, block: str, n: int, cut_off: bool = False) -> None:
     order = []
     for status, text, note, tried in lines:
         g = next((g for g in state.goals if g not in order and _same(g["text"], text)), None)
+        if g is not None and g.get("parked") and g["status"] == "blocked" and status in ("active", "open") \
+                and not changed_since(state, g):
+            status = "blocked"  # parked by code (STUCK_PARK reviews): it stays blocked until something new happens
         if status == "dropped":
             if g is not None:
                 state.goals.remove(g)
@@ -107,7 +111,7 @@ def apply(state, block: str, n: int, cut_off: bool = False) -> None:
                  "at": n, "since": n, "level": state.progress, "note": "", "tried": []}
             state.goals.append(g)
         if status != g["status"]:
-            g.update(status=status, since=n, level=state.progress, heard=_talks(state))
+            g.update(status=status, since=n, level=state.progress, heard=_talks(state), reviews=0)
         if note:
             g["note"] = " ".join(note.split()[:20])
         for t in tried:  # cumulative: what was tried stays tried (already cut to WORDS_MAX by `approach`)
@@ -149,7 +153,18 @@ def stuck(state, n: int) -> str | None:
     if n - last < STUCK_AFTER:
         return None
     g["reviewed"] = n
+    g["reviews"] = g.get("reviews", 0) + 1
     places = ", ".join(f"map {mid} x{k}" for mid, k in _entered(state, last).most_common(4)) or "none"
+    if g["reviews"] >= STUCK_PARK:
+        # RUN010: the free planner kept "Obtain Pokédex and Poké Balls" active through 10 reviews (~1,000 decisions)
+        # while its open goal "Begin journey ... toward Viridian City" waited
+        g.update(status="blocked", since=n, level=state.progress, parked=n, reviews=0)
+        advance(state, n)
+        nxt = next((x for x in state.goals if x["status"] == "active"), None)
+        return (f'your active goal "{g["text"]}" went {STUCK_PARK} reviews without progress, so code marked it '
+                "blocked (it is worth trying again once something new happens); "
+                + (f'your next open goal "{nxt["text"]}" is now active: plan for it' if nxt
+                   else "write a different goal to pursue meanwhile"))
     return (f'your active goal "{g["text"]}" has had no progress for {n - last} decisions (maps entered '
             f"meanwhile: {places}): note what you tried, then mark it checked or blocked, or change your approach")
 

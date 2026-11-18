@@ -239,3 +239,37 @@ def test_planner_view_of_maps_and_goals_stays_bounded_on_a_long_game():
         _plan(st, k + 1, "\n".join(f"done: Goal {j}" for j in range(k + 1)))
     view = goals.describe(st)
     assert "done: Goal 9" in view and "done: Goal 0" not in view and "(and 7 more done goals)" in view
+
+
+def test_a_goal_reviewed_three_times_without_progress_is_parked_and_the_next_open_goal_starts():
+    """RUN010 (20261118-163249): "Obtain Pokédex and Poké Balls" stayed active through 10 stuck reviews (~1,000
+    decisions) while the open goal "Begin journey through Route 1 toward Viridian City" never started."""
+    st = AgentState()
+    block = "active: Obtain Pokédex and Poké Balls\nopen: Begin journey through Route 1 toward Viridian City"
+    _plan(st, 200, block)
+    assert goals.stuck(st, 230) and goals.stuck(st, 260)
+    _plan(st, 261, block)  # the planner keeps it active after each review
+    why = goals.stuck(st, 291)
+    assert 'code marked it blocked' in why and '"Begin journey through Route 1 toward Viridian City" is now active' in why
+    assert [g["status"] for g in st.goals] == ["blocked", "active"]
+    _plan(st, 292, block)  # copied again: stays parked while nothing has changed
+    assert [g["status"] for g in st.goals] == ["blocked", "active"]
+    assert "nothing has changed since" in goals.describe(st)
+    add_story(st, "#300 reached VIRIDIAN CITY")
+    _plan(st, 301, block)  # something new: the planner may take it up again
+    assert [g["status"] for g in st.goals] == ["active", "open"]
+
+
+def test_a_sign_read_again_says_how_often_on_its_option():
+    """RUN010: the Route 1 sign was read 32 times (the plan kept naming it); nothing on the option said so."""
+    from pokemon_agent.agent import read_note
+    from pokemon_agent.options import Option
+    from pokemon_agent.state import end_talk
+    st = AgentState()
+    sign = Option("talk", "sign", (9, 27))
+    assert read_note(sign, st, 12) == sign
+    for n in (10, 20):
+        st.reading, st.talk = (12, 9, 27), ["ROUTE 1", "PALLET TOWN -", "VIRIDIAN CITY"]
+        end_talk(st, n, 12)
+    assert read_note(sign, st, 12).label.endswith("(read 2 times already: the same text each time)")
+    assert read_note(sign, st, 0) == sign and read_note(Option("talk", "sign", (3, 5)), st, 12).note == ""

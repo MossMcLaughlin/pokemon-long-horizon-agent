@@ -412,7 +412,7 @@ def _screen(obs, state, withheld) -> str:
     if smap is None:
         return ""
     parts = ["Screen (map cells you can see; @ you, . walkable, , tall grass (walkable), # blocked, D door/exit, "
-             "S sign or thing to read, P person):\n" + smap.text()]
+             "S sign or thing to read (not walkable: read it from a cell next to it), P person):\n" + smap.text()]
     if grass := sorted(c for c in smap.grass if smap.cells.get(c) == "." or c == (n.x, n.y)):
         near = min(grass, key=lambda c: abs(c[0] - n.x) + abs(c[1] - n.y))
         parts.append(f"Tall grass on screen: {len(grass)} cells, nearest at ({near[0]},{near[1]}); wild Pokémon "

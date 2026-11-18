@@ -2,7 +2,7 @@
 
 **Current milestone:** M09 passed 2026-11-16 (RUN009 beat Brock); M10 to be scoped
 **Next task:** M10 later game (scope it): RUN009 beat Brock (#2016) and is in Mt. Moon (`checkpoints/20261116-231842-end`, WARTORTLE L19, 1200 calls, $0.52); D-084 planned GO routes work live
-**Last updated:** 2026-11-18 (free-credit test day: D-085–D-091, A14; TEST-FREE1–3b in docs/RUN_LOG.md)
+**Last updated:** 2026-11-18 (free-credit test day: D-085–D-093, A14; TEST-FREE1–3b and RUN010 in docs/RUN_LOG.md)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -43,6 +43,7 @@
 ## Next task: M10 later game (scope it)
 **Main lineage:** RUN009 beat Brock and is in Mt. Moon (`checkpoints/20261116-231842-end`, WARTORTLE L19). Free-model test sessions from there: TEST-FREE3 (hung in explore, fixed by D-090/D-091) and TEST-FREE3b (`checkpoints/20261118-141730-end`, Mt. Moon, no POKé BALLs left).
 **2026-11-18 free-credit tests (TEST-FREE1–3b, $0):** all four owner-requested behaviours seen live in TEST-FREE2 (directed goal from RUN007's Pewter checkpoint): bought 3 POKé BALLs, caught a new RATTATA, nicknamed it RATTY, won a battle with both Pokémon after a switch. New since RUN009: bounded planner view (D-085), catch/switch/nickname/amount options (D-086), tall grass on the screen grid + directed test goals from checkpoints (D-087), battle levels + nickname in battle (D-088), STOP file (D-089), explore around known bumps (D-090), per-action frame budget + recording in parts with a disk floor (D-091).
+**RUN010** (new game, all free, 400 calls, `checkpoints/20261118-163249-end`): starter #133, rival won, wild win, then stuck between Pallet and Route 1 on a wrong goal (fixed by D-092 goal parking, D-093 signs); fixes not yet tried live (free quota used up: 995/1000). Next free day: resume RUN010 from its end checkpoint and check that the parked goal frees it to reach Viridian.
 **Seen on the main goal:** the free planner never plans to buy balls or catch (TEST-FREE1); the picker used the catch option on its own once (TEST-FREE3, CLEFAIRY broke free).
 Owner review items: `Pokémon Agent — Decisions for Owner Review` (Claude Docs, https://claude.ai/artifact/4884mVUg4AGq8NUbQdRCnw); new since then: A14, D-087 grass, directed-goal resume.
 Earlier lineages: RUN008 (Viridian, parcel), RUN007 ended at Pewter City (`checkpoints/20261116-145242-end`, CHARMANDER L14).
