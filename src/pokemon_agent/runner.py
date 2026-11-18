@@ -21,6 +21,10 @@ MAX_HOLD_FRAMES = 600  # 10 s emulated
 MAX_WAIT_FRAMES = 3600  # 60 s emulated
 
 
+class FrameLimitReached(RuntimeError):
+    """A press or wait would start past `Runner.frame_limit`: the action using it has run too long."""
+
+
 @dataclass(frozen=True)
 class Capture:
     """Frozen copy of the screen. Later ticks never change it."""
@@ -66,6 +70,7 @@ class Runner:
         self._fixture = fixture  # TEST FIXTURES ONLY: allows fixture_write (gameplay never opens a fixture runner)
         self.epoch = 0
         self.step = 0
+        self.frame_limit = None  # frame count past which press/wait raise FrameLimitReached (one action's budget)
 
     @classmethod
     def open(cls, rom_path: str | Path, *, watch: bool = False, fixture: bool = False) -> Runner:
@@ -114,6 +119,7 @@ class Runner:
         self._require_open()
         if self._is_stale(epoch):
             return self._rejected()
+        self._check_limit()
         start = self._emu.frame_count
         self._emu.button_press(button)
         try:
@@ -130,6 +136,7 @@ class Runner:
         self._require_open()
         if self._is_stale(epoch):
             return self._rejected()
+        self._check_limit()
         start = self._emu.frame_count
         running = self._tick(frames)
         return self._result(start, (), stopped=not running)
@@ -219,6 +226,10 @@ class Runner:
             if not running:
                 return False
         return True
+
+    def _check_limit(self) -> None:
+        if self.frame_limit is not None and self._emu.frame_count >= self.frame_limit:
+            raise FrameLimitReached(f"frame {self._emu.frame_count} >= limit {self.frame_limit}")
 
     def _require_open(self) -> None:
         if self._closed:

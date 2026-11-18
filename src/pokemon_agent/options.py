@@ -12,9 +12,10 @@ from dataclasses import dataclass, replace
 from pokemon_agent import controller, navigation
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.memory import DELTAS, SpatialMemory
-from pokemon_agent.runner import Runner
+from pokemon_agent.runner import FrameLimitReached, Runner
 
 WAIT_FRAMES = 30
+ACTION_MAX_FRAMES = 18_000  # 5 min of game time per chosen option, ~3x the longest ever (RUN 20261114-195720 explore, 5685)
 PRESS_HOLD, PRESS_RELEASE = 2, 4
 REPEAT_LIMIT = 2  # progress monitor: withhold an option after this many picks from the same spot
 
@@ -287,6 +288,19 @@ def _from_action(res: controller.ActionResult) -> Outcome:
 
 
 def execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory | None = None) -> Outcome:
+    """Carry out one chosen option within ACTION_MAX_FRAMES, whatever loop a skill gets into (TEST-FREE3: an explore
+    bumped one wall for 3 hours and filled the disk with recorded frames)."""
+    start = runner.frame_count
+    runner.frame_limit = start + ACTION_MAX_FRAMES
+    try:
+        return _execute(runner, option, epoch, memory)
+    except FrameLimitReached:
+        return Outcome("budget_exhausted", "action_frame_limit", runner.frame_count - start, ())
+    finally:
+        runner.frame_limit = None
+
+
+def _execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory | None = None) -> Outcome:
     if epoch != runner.epoch:
         return Outcome("rejected", "stale_epoch", 0, ())
     if option.kind in ("explore", "warp", "go", "talk"):

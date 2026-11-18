@@ -29,6 +29,9 @@ COLORS = {"head": (255, 220, 120), "dim": (150, 150, 165), "text": (230, 230, 23
           "pick": (255, 255, 255), "ok": (130, 220, 140), "bad": (240, 130, 120),
           "plan": (255, 190, 110)}
 FONTS = ("/System/Library/Fonts/Menlo.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
+MIN_FREE_BYTES = 2**30  # stop saving frames below 1 GB free (TEST-FREE3 filled the disk: 8.3 GB of frames in 3 hours)
+DISK_CHECK_EVERY = 300  # frames between free-space checks
+PART_FRAMES = 2000  # frames kept as PNGs (~230 MB) before they are encoded into a video part and deleted
 BAD_RESULTS = ("no_progress", "input_ignored", "turn_only", "invalid", "rejected", "no_more_leads", "uncertain")
 
 
@@ -47,6 +50,8 @@ class Recorder:
         self._last_key = None
         self._last_game = np.zeros((144, 160, 4), np.uint8)
         self.error: str | None = None  # set when a write fails (e.g. disk full); recording stops, the run goes on
+        self.parts: list[str] = []  # encoded video parts, in order (frames before `_part_start` are in them)
+        self._part_start = 0
 
     def set_panel(self, *, status=None, options=None, hold_s: float = 0.0) -> None:
         if status is not None:
@@ -70,12 +75,17 @@ class Recorder:
             return
         self._last_key = key
         name = f"{len(self.entries):06d}.png"
+        if len(self.entries) % DISK_CHECK_EVERY == 0 and (free := shutil.disk_usage(self.dir).free) < MIN_FREE_BYTES:
+            self.error = f"recording stopped at frame {len(self.entries)}: only {free // 2**20} MB free on disk"
+            return
         try:
             self._compose(game).save(self.dir / "frames" / name, compress_level=3)
         except OSError as e:
             self.error = f"recording stopped at frame {len(self.entries)}: {e}"
             return
         self.entries.append([name, duration])
+        if len(self.entries) - self._part_start > PART_FRAMES:
+            self._encode_part(len(self.entries) - 1)  # all but the newest frame, whose duration may still grow
 
     def _text(self, d, x, y, text, style="text"):
         d.text((x, y), text, font=self.font, fill=COLORS[style])
@@ -114,14 +124,66 @@ class Recorder:
             self._text(d, x, top + i * LINE_H, text, style)
         return img
 
+    def _encode(self, entries: list, listing: str, out: str) -> bool:
+        """Encode `entries` (frame, duration) into `out` with ffmpeg; on success delete those frames."""
+        lines = []
+        for name, dur in entries:
+            lines += [f"file 'frames/{name}'", f"duration {dur:.4f}"]
+        lines.append(f"file 'frames/{entries[-1][0]}'")  # concat demuxer needs the last file twice
+        try:
+            (self.dir / listing).write_text("\n".join(lines) + "\n")
+        except OSError as e:
+            self.error = self.error or f"could not write {listing}: {e}"
+            return False
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listing,
+               "-vf", f"fps={FPS}", "-pix_fmt", "yuv420p", out]
+        if not shutil.which("ffmpeg") or subprocess.run(cmd, cwd=self.dir, check=False).returncode != 0:
+            return False
+        video = self.dir / out
+        if not video.exists() or video.stat().st_size == 0:
+            return False
+        for name, _ in entries:
+            (self.dir / "frames" / name).unlink(missing_ok=True)
+        (self.dir / listing).unlink(missing_ok=True)
+        return True
+
+    def _encode_part(self, stop: int) -> None:
+        """Encode frames [_part_start, stop) into the next part, so frames on disk stay bounded on a long run."""
+        part = f"part{len(self.parts):03d}.mp4"
+        if self._encode(self.entries[self._part_start:stop], "part.txt", part):
+            self.parts.append(part)
+            self._part_start = stop
+
     def close(self) -> Path:
-        """Write the ffmpeg concat list; encode video.mp4 if ffmpeg exists. Returns the output path."""
+        """Encode the frames left and join the parts into video.mp4 if ffmpeg exists. Returns the output path:
+        video.mp4, or make_video.sh (with frames.txt and any parts) to encode the frames left by hand."""
+        rest = self.entries[self._part_start:]
+        if rest and self._encode(rest, "part.txt", f"part{len(self.parts):03d}.mp4"):
+            self.parts.append(f"part{len(self.parts):03d}.mp4")
+            rest = []
+        video = self.dir / "video.mp4"
+        if self.parts and not rest:
+            if len(self.parts) == 1:
+                (self.dir / self.parts[0]).rename(video)
+                self.parts = []
+            else:
+                (self.dir / "parts.txt").write_text("".join(f"file '{p}'\n" for p in self.parts))
+                cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "parts.txt",
+                       "-c", "copy", "video.mp4"]
+                if subprocess.run(cmd, cwd=self.dir, check=False).returncode == 0 and video.exists():
+                    for p in self.parts + ["parts.txt"]:
+                        (self.dir / p).unlink(missing_ok=True)
+                    self.parts = []
+            if not self.parts:
+                shutil.rmtree(self.dir / "frames", ignore_errors=True)
+                return video
+        # no ffmpeg, or an encode failed: leave the frames and a script that encodes them
         listing = self.dir / "frames.txt"
         lines = []
-        for name, dur in self.entries:
+        for name, dur in rest:
             lines += [f"file 'frames/{name}'", f"duration {dur:.4f}"]
-        if self.entries:
-            lines.append(f"file 'frames/{self.entries[-1][0]}'")  # concat demuxer needs the last file twice
+        if rest:
+            lines.append(f"file 'frames/{rest[-1][0]}'")
         try:
             listing.write_text("\n".join(lines) + "\n")
         except OSError as e:
@@ -133,15 +195,6 @@ class Recorder:
         script.write_text("#!/bin/sh\ncd \"$(dirname \"$0\")\" && " + " ".join(
             f"'{c}'" if " " in c else c for c in cmd) + "\n")
         script.chmod(0o755)
-        if shutil.which("ffmpeg") and self.entries:
-            done = subprocess.run(cmd, cwd=self.dir, check=False).returncode == 0
-            video = self.dir / "video.mp4"
-            if done and video.exists() and video.stat().st_size > 0:
-                # frames are only encoder input (~100 MB a run); the video is the record
-                shutil.rmtree(self.dir / "frames", ignore_errors=True)
-                listing.unlink(missing_ok=True)
-                script.unlink(missing_ok=True)
-                return video
         return script
 
 

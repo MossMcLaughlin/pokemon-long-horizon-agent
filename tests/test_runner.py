@@ -166,3 +166,31 @@ def test_frame_sink_sees_every_second_frame():
     res = r.press("a", hold_frames=3, release_frames=2)
     r.wait(4)
     assert res.frames == 5 and seen == [2, 4, 6, 8]
+
+
+def test_frame_limit_raises_before_sending_anything():
+    from pokemon_agent.runner import FrameLimitReached
+    emu = FakeEmulator()
+    r = Runner(emu)
+    r.frame_limit = 5
+    r.wait(5)
+    with pytest.raises(FrameLimitReached):
+        r.press("up")
+    with pytest.raises(FrameLimitReached):
+        r.wait(1)
+    assert emu.log == [] and emu.held == set() and emu.frame_count == 5
+
+
+def test_execute_ends_a_runaway_option_at_the_action_frame_limit(monkeypatch):
+    """TEST-FREE3: one explore bumped a wall for 3 hours. Whatever loop a skill gets into, execute ends it."""
+    from pokemon_agent import options
+
+    def runaway(runner, option, epoch, memory):
+        while True:
+            runner.wait(600)
+
+    monkeypatch.setattr(options, "_execute", runaway)
+    r = Runner(FakeEmulator())
+    out = options.execute(r, options.Option("wait"), r.epoch)
+    assert (out.termination, out.reason) == ("budget_exhausted", "action_frame_limit")
+    assert options.ACTION_MAX_FRAMES <= out.frames < options.ACTION_MAX_FRAMES + 600 and r.frame_limit is None
