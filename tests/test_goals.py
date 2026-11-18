@@ -218,3 +218,24 @@ def test_an_active_goal_naming_a_place_left_long_ago_says_so():
     assert "you left VIRIDIAN CITY at #569, now in VIRIDIAN FOREST; " in goals.describe(st)
     _plan(st, 901, "active: Reach PEWTER CITY through VIRIDIAN FOREST")
     assert "you left" not in goals.describe(st)  # names where it is (and a place never visited)
+
+
+def test_planner_view_of_maps_and_goals_stays_bounded_on_a_long_game():
+    """RUN009 at Mt. Moon: the planner's maps section was 8.8k characters and grew with every map and conversation;
+    150 maps in 40 places with 30 conversations each must not grow it past what 8 places hold."""
+    from pokemon_agent import prompt
+    from types import SimpleNamespace
+    st = AgentState()
+    for mid in range(150):
+        st.places[mid] = f"PLACE {mid // 4} (outdoors)" if mid % 4 == 0 else f"PLACE {mid // 4} (indoors: a building)"
+        st.memory.map(mid).arrivals = 1
+        st.entered_at[mid] = mid
+        st.heard_on[mid] = [f"conversation {k} " + "x" * 300 for k in range(30)]
+    obs = SimpleNamespace(nav=SimpleNamespace(map_id=149))
+    text = prompt._maps_all(obs, st, [])
+    assert len(text) < 9000
+    assert "Earlier places: PLACE 27 (4 maps)" in text and "PLACE 0 (" in text and "(and 26 earlier)" in text
+    for k in range(10):
+        _plan(st, k + 1, "\n".join(f"done: Goal {j}" for j in range(k + 1)))
+    view = goals.describe(st)
+    assert "done: Goal 9" in view and "done: Goal 0" not in view and "(and 7 more done goals)" in view

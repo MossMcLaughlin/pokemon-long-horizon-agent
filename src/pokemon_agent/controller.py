@@ -373,3 +373,100 @@ def press_a_to_talk(runner: Runner, *, epoch: int) -> ActionResult:
             return ActionResult("no_progress", "nothing_happened", (), runner.frame_count - start, press.inputs,
                                 before, now)
         runner.wait(1)
+
+
+NAME_MAX = 10  # letters the naming screen takes
+NAME_ROW = 2  # screen row where the typed letters appear (above "NICKNAME?" / "YOUR NAME?")
+KEY_PRESSES_MAX = 16  # cursor moves per letter (the grid is 9 x 5)
+KEY_WAIT_FRAMES = 20  # a press -> the cursor or the typed letters drawn
+NAMING_DONE_MAX_FRAMES = 120  # START -> the naming screen closes
+
+
+def _keyboard(obs: Observation):
+    return next((b for b in obs.screen.boxes if b.is_keyboard), None) if obs.screen else None
+
+
+def _typed(obs: Observation) -> str:
+    return next((ln.text.strip() for ln in obs.screen.free_text if ln.row == NAME_ROW), "")
+
+
+def _keys(box) -> dict[str, tuple[int, int]]:
+    """Letter -> (row, column) of the letter on the keyboard grid (rows of single letters only)."""
+    out = {}
+    for ln in box.lines:
+        if all(len(t) == 1 for t in ln.text.split()):
+            for i, ch in enumerate(ln.text):
+                if ch.isalpha():
+                    out[ch] = (ln.row, box.left + 1 + i)
+    return out
+
+
+def _press_until(runner: Runner, button: str, changed, epoch: int) -> Observation | None:
+    """Press `button` once and wait until `changed(observation)`; None if nothing changed in KEY_WAIT_FRAMES."""
+    runner.press(button, A_TAP_FRAMES, MENU_SETTLE_FRAMES, epoch=epoch)
+    for _ in range(KEY_WAIT_FRAMES // 2):
+        now = observe(runner)
+        if changed(now):
+            return now
+        runner.wait(2, epoch=epoch)
+    return None
+
+
+def type_name(runner: Runner, name: str, *, epoch: int) -> ActionResult:
+    """On the naming keyboard: delete what is typed, type `name` (capital letters A-Z) letter by letter, moving ▶ with
+    the arrows and checking each move and each letter on screen, then START to finish. Never types blind."""
+    if epoch != runner.epoch:
+        return _rejected("stale_epoch")
+    before = observe(runner)
+    box = _keyboard(before)
+    if box is None:
+        return _rejected(f"precondition_mode_{before.mode}", before)
+    if not name or len(name) > NAME_MAX or not all("A" <= c <= "Z" for c in name):
+        return _rejected("name_not_capital_letters", before)
+    start, inputs, now = runner.frame_count, [], before
+
+    def result(term, reason, after):
+        return ActionResult(term, reason, (), runner.frame_count - start, tuple(inputs), before, after)
+
+    def cursor(obs):
+        kb = _keyboard(obs)
+        return (kb.cursor_row, kb.cursor_col + 1) if kb and kb.cursor_row is not None and kb.cursor_col is not None else None
+
+    for _ in range(NAME_MAX):  # delete letters typed earlier
+        if not _typed(now):
+            break
+        was = _typed(now)
+        inputs.append("b")
+        now = _press_until(runner, "b", lambda o: _typed(o) != was, epoch)
+        if now is None:
+            return result("uncertain", "delete_not_seen", observe(runner))
+    keys = _keys(box)
+    for k, ch in enumerate(name):
+        target = keys[ch]
+        for _ in range(KEY_PRESSES_MAX):
+            at = cursor(now)
+            if at is None:
+                return result("uncertain", "cursor_not_visible", now)
+            if at == target:
+                break
+            d = ("up" if target[0] < at[0] else "down") if target[0] != at[0] else ("left" if target[1] < at[1] else "right")
+            inputs.append(d)
+            moved = _press_until(runner, d, lambda o: cursor(o) != at, epoch)
+            if moved is None:
+                return result("uncertain", "cursor_did_not_move", observe(runner))
+            now = moved
+        else:
+            return result("budget_exhausted", "letter_not_reached", now)
+        inputs.append("a")
+        typed = _press_until(runner, "a", lambda o: _typed(o) == name[:k + 1], epoch)
+        if typed is None:
+            return result("uncertain", "letter_not_seen", observe(runner))
+        now = typed
+    runner.press("start", A_TAP_FRAMES, MENU_SETTLE_FRAMES, epoch=epoch)
+    inputs.append("start")
+    for _ in range(NAMING_DONE_MAX_FRAMES // 4):
+        now = observe(runner)
+        if now.mode != "naming":
+            return result("completed", "name_entered", now)
+        runner.wait(4, epoch=epoch)
+    return result("uncertain", "naming_screen_still_open", now)

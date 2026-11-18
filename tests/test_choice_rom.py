@@ -373,6 +373,93 @@ def test_r13_catch_a_wild_pokemon_with_a_ball_from_the_bag(yes_no_state):
         assert read_party_count(r) == 2  # (the ball count stayed 5 in this fixture-made bag; not checked)
 
 
+def _into_wild_battle(r, mem):
+    from pokemon_agent.navigation import go_to
+    for _ in range(80):  # north into the Route 1 grass until a wild battle starts
+        o = observe(r)
+        if o.nav.in_battle == "wild":
+            return
+        if o.mode == "dialogue":
+            advance_one_page(r, epoch=r.epoch)
+        elif o.mode != "overworld":
+            r.wait(10, epoch=r.epoch)
+        elif o.nav.map_id == 40:
+            go_to(r, mem, o.screen_map.doors()[0] if o.screen_map.doors() else (o.nav.x, o.nav.y + 6))
+        else:
+            go_to(r, mem, _toward_route_1(o) if o.nav.map_id == 0 else (o.nav.x, o.nav.y - 8))
+    raise AssertionError("no wild battle in the grass")
+
+
+def test_catch_option_throws_the_best_ball_and_says_if_it_was_caught_before(yes_no_state):
+    """Owner, 2026-11-18: in wild battles one action throws the best ball in the bag (never the MASTER BALL) and
+    says whether that Pokémon was caught before (Pokédex, A14). The GREAT BALL is 6th in the bag, so the list
+    scrolls. Bag set by TEST FIXTURE RAM writes."""
+    from pokemon_agent import battles
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import execute, legal_options
+    from pokemon_agent.rom_profile import BAG_COUNT, BAG_ITEMS, read_bag
+
+    with Runner.open(ROM, fixture=True) as r:
+        r.load_state(yes_no_state)
+        _play_rival_battle(r)
+        items = [0x14, 1, 0x0B, 1, 0x1D, 1, 0x01, 1, 0x04, 5, 0x03, 3]  # POTION, ANTIDOTE, ESCAPE ROPE, MASTER BALL,
+        r.fixture_write(BAG_COUNT, bytes([6]))                              # POKé BALL x5, GREAT BALL x3
+        r.fixture_write(BAG_ITEMS, bytes(items + [0xFF]))
+        assert read_bag(r)[-1] == ("GREAT BALL", 3) and read_bag(r)[3] == ("MASTER BALL", 1)
+        assert observe(r).owned == {"CHARMANDER"}
+        mem = SpatialMemory()
+        _into_wild_battle(r, mem)
+        record, labels_seen, thrown = battles.start("wild", 1), [], 0
+        for _ in range(150):
+            o = observe(r)
+            if o.nav.in_battle == "none" and o.mode == "overworld":
+                break
+            opts = legal_options(o, mem)
+            catch = next((opt for opt in opts if opt.kind == "catch"), None)
+            if catch:
+                labels_seen.append(catch.label)
+                res = execute(r, catch, epoch=r.epoch, memory=mem)
+                assert res.termination == "completed", res
+                thrown += 1
+            elif o.mode == "choice" and any("NO" in m.options for m in o.screen.menus):
+                res = execute(r, next(opt for opt in opts if opt.arg == "NO"), epoch=r.epoch, memory=mem)
+            elif o.mode == "dialogue":
+                res = execute(r, opts[0], epoch=r.epoch, memory=mem)
+            else:
+                r.wait(10, epoch=r.epoch)
+                continue
+            battles.note(record, catch or opts[0], res.pages, set())
+        assert labels_seen and labels_seen[0].startswith("try to catch it: throw a GREAT BALL (3 left; you have never "
+                                                         "caught a "), labels_seen
+        assert battles.outcome(record) == "caught it", record["texts"]
+        assert read_party_count(r) == 2 and len(observe(r).owned) == 2
+        assert dict(read_bag(r))["GREAT BALL"] == 3 - thrown and dict(read_bag(r))["MASTER BALL"] == 1
+        # the next wild battle, with two in the party: one action switches to the one just caught
+        caught = read_party(r)[1].name
+        _into_wild_battle(r, mem)
+        for _ in range(60):
+            o = observe(r)
+            switch = next((opt for opt in legal_options(o, mem) if opt.kind == "switch"), None)
+            if switch:
+                break
+            if o.mode == "dialogue":
+                advance_one_page(r, epoch=r.epoch)
+            else:
+                r.wait(10, epoch=r.epoch)
+        assert switch.label.startswith(f"switch to {caught} (selects PKMN")
+        assert execute(r, switch, epoch=r.epoch, memory=mem).termination == "completed"
+        for _ in range(60):  # "come back!" ... "Go! PIDGEY!", then the menu with PIDGEY's moves
+            o = observe(r)
+            if o.mode == "menu" and any("FIGHT" in m.options for m in o.screen.menus):
+                break
+            if o.mode == "dialogue":
+                advance_one_page(r, epoch=r.epoch)
+            else:
+                r.wait(10, epoch=r.epoch)
+        assert caught in {ln.text.strip() for ln in o.screen.free_text}
+        assert [opt.arg for opt in legal_options(o, mem) if opt.kind == "switch"] == ["CHARMANDER"]
+
+
 def test_one_step_fight_option_uses_the_move(yes_no_state):
     """In the battle menu, "use SCRATCH" selects FIGHT and then SCRATCH in one action (one model call a turn)."""
     from pokemon_agent.memory import SpatialMemory
@@ -429,3 +516,28 @@ def test_r17_finish_naming_keeps_the_usual_name(yes_no_state):
                 break
             r.wait(10, epoch=r.epoch)
         assert observe(r).mode != "naming" and [m.name for m in read_party(r)] == ["CHARMANDER"]
+
+
+def test_name_answer_types_a_nickname_on_the_keyboard(yes_no_state):
+    """Owner, 2026-11-18: nicknaming in one decision. `ANSWER: NAME Ember` types E-M-B-E-R with checked cursor moves
+    and finishes with START; the party then shows the nickname."""
+    from pokemon_agent.options import execute, legal_options, resolve
+
+    with Runner.open(ROM) as r:
+        r.load_state(yes_no_state)
+        select_visible_option(r, "YES", epoch=r.epoch)
+        advance_until_not_dialogue(r)
+        select_visible_option(r, "YES", epoch=r.epoch)  # yes, give a nickname
+        obs = wait_mode(r, leave=("dialogue", "choice", "transition", "unknown"))
+        opts = legal_options(obs, None)
+        assert resolve("ANSWER: 2", opts, obs)[1] == "Give the name: ANSWER: NAME <letters>."
+        option, why = resolve('Fire type. ANSWER: NAME "Ember"', opts, obs)
+        assert option.label == 'type the name "EMBER" and finish', why
+        res = execute(r, option, epoch=r.epoch)
+        assert (res.termination, res.reason) == ("completed", "name_entered"), res
+        for _ in range(40):
+            if read_party(r):
+                break
+            advance_until_not_dialogue(r)
+            r.wait(10, epoch=r.epoch)
+        assert read_party(r)[0].name == "EMBER"

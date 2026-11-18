@@ -586,6 +586,12 @@ def test_an_amount_box_offers_up_down_and_confirm():
     obs = Observation((0, 0), 0, "menu", Nav("current", 42, 3, 4, "up", "none"), ScreenRead((items, amount), ()))
     labels = [o.label for o in legal_options(obs)]
     assert "press up (more)" in labels and "press down (fewer)" in labels and "press a (confirm the amount)" in labels
+    assert "set the amount to 1 and confirm (up/down, then A)" not in labels  # money unknown
+    rich = Observation((0, 0), 0, "menu", obs.nav, obs.screen, money=1100)
+    assert [o.label for o in legal_options(rich) if o.kind == "amount"] == [
+        "set the amount to 1 and confirm (up/down, then A) (¥200 of your ¥1100)", "set the amount to 2 and confirm "
+        "(up/down, then A) (¥400 of your ¥1100)", "set the amount to 3 and confirm (up/down, then A) (¥600 of your ¥1100)",
+        "set the amount to 5 and confirm (up/down, then A) (¥1000 of your ¥1100)"]
     plain = Observation((0, 0), 0, "menu", obs.nav, ScreenRead((items,), ()))
     assert not [o for o in legal_options(plain) if o.arg == "up"]
 

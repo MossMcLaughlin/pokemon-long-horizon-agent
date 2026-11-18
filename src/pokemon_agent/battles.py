@@ -31,6 +31,10 @@ def note(record: dict, option, pages, move_names) -> None:
     if option.kind == "fight" or option.kind == "select" and (option.arg in move_names
                                                                or option.arg in ("RUN", "ITEM", "PKMN")):
         record["moves"][option.arg] = record["moves"].get(option.arg, 0) + 1
+    elif option.kind == "switch":
+        record["moves"][f"switched to {option.arg}"] = record["moves"].get(f"switched to {option.arg}", 0) + 1
+    elif option.kind == "catch":
+        record["moves"][f"threw {option.arg}"] = record["moves"].get(f"threw {option.arg}", 0) + 1
     record["texts"] = (record["texts"] + [p.replace(" / ", " ") for p in pages])[-TEXTS_KEPT:]
 
 

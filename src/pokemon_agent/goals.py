@@ -19,6 +19,8 @@ import re
 STATUSES = ("active", "open", "checked", "blocked", "done")
 GOALS_MAX = 12  # done goals are dropped first when the list is full
 SINCE_SHOWN = 3  # progress lines shown under a checked/blocked goal
+SINCE_CHARS = 120  # ... each cut to this (a battle line lists every move used)
+DONE_SHOWN = 3  # planner view: the newest done goals, without their notes (RUN009: 5 done goals, 600 characters)
 LINE = re.compile(r"^\s*[-*]?\s*(?:\[?\d+\]?[.):]?\s*)?\[?(active|open|done|checked|blocked|dropped)\]?\s*[:\-]?\s*(.+)$",
                   re.IGNORECASE)
 NOTE = re.compile(r"\s+(?:\||—|--)\s+")  # "<goal> | <note or reason> | tried: a; b"
@@ -206,29 +208,36 @@ def describe(state, full: bool = True) -> str:
     view: the active goal, plus what is checked or blocked (so it does not walk back into it)."""
     if not state.goals:
         return "Your goals: none yet. Write your own in GOALS." if full else ""
-    rows = []
+    rows, done = [], sorted((g for g in state.goals if g["status"] == "done"), key=lambda g: -g["since"])
     for g in sorted(state.goals, key=lambda g: STATUSES.index(g["status"])):  # stable: the agent's order within
         if not full and g["status"] in ("open", "done"):
             continue
         row = f"- {g['status']}: {g['text']}"
+        if g["status"] == "done":  # finished: its notes and tried approaches no longer help
+            if g in done[:DONE_SHOWN]:
+                rows.append(row)
+            continue
         tried = g.get("tried", [])
         earlier = f" (and {len(tried) - TRIED_SHOWN} earlier)" if len(tried) > TRIED_SHOWN else ""
         kept = ([f"note: {g['note']}"] if g["note"] else []) + (["tried: " + "; ".join(tried[-TRIED_SHOWN:]) + earlier]
                                                                  if tried else [])
         if g["status"] in ("checked", "blocked"):
-            since = changed_since(state, g)
+            since = [line[:SINCE_CHARS] for line in changed_since(state, g)]
             row += (f" [{g['status']} at #{g['since']}; changed since: {'; '.join(since)}: worth trying again]"
                     if since else f" [{g['status']} at #{g['since']}; nothing has changed since]")
         elif full and g["status"] == "active":
             places = ", ".join(f"map {mid} x{k}" for mid, k in _entered(state, g["since"]).most_common(4))
             row += (f" [active since #{g['since']}; " + (f"maps entered since: {places}; " if places else "")
                     + _left(state, g["text"])
-                    + ("progress since: " + "; ".join(changed_since(state, g)) if state.progress > g["level"]
+                    + ("progress since: " + "; ".join(line[:SINCE_CHARS] for line in changed_since(state, g))
+                       if state.progress > g["level"]
                        else "no progress since") + "]")
         elif full and g["status"] == "open":
             row += f" [open since #{g['since']}]"
         if kept:  # on its own line, so the planner copies the goal line without its history
             row += "\n    kept by code, do not copy: " + " | ".join(kept) if full else " | " + " | ".join(kept)
         rows.append(row)
+    if full and len(done) > DONE_SHOWN:
+        rows.append(f"(and {len(done) - DONE_SHOWN} more done goals)")
     head = "Your goals (your own list, kept by code between plans):" if full else "Your goals:"
     return head + "\n" + "\n".join(rows) if rows else ""

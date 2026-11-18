@@ -90,3 +90,8 @@ What a human player has, added to the allowed list:
 - **People's appearance**: the picture id of each sprite the game is drawing (`wSpriteStateData1` 0xC100: picture id, image index 0xFF = not drawn, screen y/x, facing), shown as appearance words; characters a player recognises on sight get their name (PROF.OAK, MOM, rival, nurse). Visible sprites only; hidden ones (image 0xFF) stay hidden. Person positions now come from this table (screen pixels, same geometry as A11) instead of OAM.
 - **Sign positions** (added 15 Nov 2026, owner-approved): cells of signs and readable objects on the current map (`wNumSigns` 0xD4B0, `wSignCoords` 0xD4B1, (y, x) pairs), marked `S` only when on screen. Which text a sign shows (`wSignTextIDs`) is never read.
 Still denied: warp destinations, off-screen collision/NPCs, event flags, enemy hidden data, RNG, item/bag contents beyond what the menus show.
+
+## A14 Pokédex caught marks (owner-requested 18 Nov 2026)
+What a player sees in the Pokédex (a ball beside each species caught), added to the allowed list:
+- **Caught marks**: `wPokedexOwned` (0xD2F7, 19 bytes, one bit per Pokédex number), mapped to species names with the ROM's `MonsterNames` (0x1C21E, 10 bytes each by internal id) and `PokedexOrder` (0x41024) tables. Used to tell, in a wild battle, whether the Pokémon on screen (by the name the battle screen prints) was caught before. The enemy's species is never read from RAM; seen marks (`wPokedexSeen`) are not used.
+

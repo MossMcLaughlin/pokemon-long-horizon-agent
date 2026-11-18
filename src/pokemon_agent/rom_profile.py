@@ -47,6 +47,11 @@ MONEY = 0xD347  # wPlayerMoney: 3 bytes BCD
 ITEM_NAMES_ROM = 0x472B  # ROM offset of ItemNames (bank 1): ids 1..0x53, 0x50-terminated
 ITEM_NAME_COUNT = 0x53
 HM_FIRST, TM_FIRST = 0xC4, 0xC9  # machines are named HM01.., TM01.. by the game, not by the table
+# A14 (owner-requested 2026-11-18): the Pokédex's caught marks, to tag the wild Pokémon on screen as caught before
+POKEDEX_OWNED = 0xD2F7  # wPokedexOwned: 19 bytes, one bit per Pokédex number (bit 0 of byte 0 = No. 1)
+MON_NAMES_ROM = 0x1C21E  # ROM MonsterNames: 190 x 10 bytes by internal species id, 0x50-padded
+MON_NAME_COUNT, MON_NAME_LEN = 190, 10
+DEX_ORDER_ROM = 0x41024  # ROM PokedexOrder: internal species id -> Pokédex number (0 = not a Pokémon)
 STATUS_NAMES = ((0x40, "PAR"), (0x20, "FRZ"), (0x10, "BRN"), (0x08, "PSN"), (0x07, "SLP"))
 
 FACING_NAMES = {0x0: "down", 0x4: "up", 0x8: "left", 0xC: "right"}
@@ -274,6 +279,33 @@ def item_name(runner: Runner, item: int) -> str:
         _ITEM_NAMES[runner.rom_path] = names
     names = _ITEM_NAMES[runner.rom_path]
     return names[item - 1] if 0 < item <= len(names) else f"item {item}"
+
+
+_DEX: dict = {}
+
+
+def pokedex_numbers(rom_path) -> dict[str, int]:
+    """Species name (as the game prints it) -> Pokédex number, from the ROM's name and Pokédex-order tables."""
+    if rom_path not in _DEX:
+        from pokemon_agent.screen import CHARMAP
+
+        rom = Path(rom_path).read_bytes()
+        out = {}
+        for i in range(MON_NAME_COUNT):
+            raw = rom[MON_NAMES_ROM + i * MON_NAME_LEN:MON_NAMES_ROM + (i + 1) * MON_NAME_LEN].split(b"\x50")[0]
+            if dex := rom[DEX_ORDER_ROM + i]:
+                out["".join(CHARMAP.get(b, "?") for b in raw)] = dex
+        _DEX[rom_path] = out
+    return _DEX[rom_path]
+
+
+def read_owned(runner: Runner) -> frozenset[str] | None:
+    """Species marked caught in the Pokédex (A14), by name."""
+    if not is_known(runner) or not runner.rom_path:
+        return None
+    flags = runner.read_bytes(POKEDEX_OWNED, 19)
+    return frozenset(name for name, dex in pokedex_numbers(runner.rom_path).items()
+                     if flags[(dex - 1) // 8] >> ((dex - 1) % 8) & 1)
 
 
 def read_bag(runner: Runner) -> list[tuple[str, int]] | None:

@@ -22,9 +22,12 @@ HISTORY = 10
 TRAIL_PICKER, TRAIL_PLANNER = 8, 15  # map visits shown
 EVENTS_SHOWN = 20  # planner view
 TALK_SHOWN_FOR = 12  # decisions the last conversation stays in the prompt
-MAPS_FULL = 8  # planner view: maps shown in full besides the current one (most recently entered); the rest by name
+MAPS_FULL = 6  # planner view: maps shown in full besides the current one (most recently entered); the rest by place
+PLACES_LISTED = 8  # planner view: places (Town Map names) whose other maps are listed one by one; older ones by name
+HEARD_SHOWN = 4  # newest conversations in a map's full line (RUN009: Pewter City's line was 1,700 characters)
 SHORT_TEXT = 70  # characters of each remembered conversation in the picker's map lines
-PLAN_TEXT = 300  # ... and in the planner's
+PLAN_TEXT = 300  # ... and in the planner's (current map)
+PLAN_TEXT_OTHER = 150  # ... and in the planner's other full map lines
 STORY_SHOWN = 15
 BATTLES_SHOWN = 5
 
@@ -42,7 +45,7 @@ def system_prompt(goal: str, max_tokens: int = 300) -> str:
             "Use explore only when nothing useful is visible. "
             "Map numbers are arbitrary ids: a new number can be another room of the same building. "
             "Write ONE short sentence (under 30 words) about what you see and what makes progress, then on a new line "
-            "ANSWER: followed by an action number, or ANSWER: GO x y. "
+            "ANSWER: followed by an action number, or ANSWER: GO x y (on the naming keyboard: ANSWER: NAME <letters>). "
             "If what you see contradicts the plan, or the plan is finished, add a last line REPLAN: and a few words. "
             f"Your reply is cut off after {max_tokens} tokens (about {int(max_tokens * 0.6)} words): a reply "
             "without its ANSWER line is wasted, so write the ANSWER line right after your one sentence.")
@@ -162,14 +165,42 @@ def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) ->
     if state.sign_texts.get(mid):
         facts.append("signs: " + "; ".join(f'({x},{y}) "{t}"' for (x, y), t in sorted(_signs(state, mid).items())))
     if said := state.heard_on.get(mid, []):
-        facts.append("heard here: " + " | ".join(f'"{t[:chars or SHORT_TEXT]}"' for t in said))
+        earlier = f" (and {len(said) - HEARD_SHOWN} earlier)" if len(said) > HEARD_SHOWN else ""
+        facts.append("heard here: " + " | ".join(f'"{t[:chars or SHORT_TEXT]}"' for t in said[-HEARD_SHOWN:]) + earlier)
     return (f"map {mid}{tag}: {len(m.visited)} cells walked, entered {m.arrivals} times; "
             f"exits: {exits or 'none found yet'}" + "".join(f"; {f}" for f in facts))
 
 
-def maps_summary(state: AgentState, maps=None, chars: int = 0) -> str:
-    """Lines for `maps` (default: every known map) in full; with `maps` given, the rest by name only."""
-    return "\n".join(_map_line(state, mid, maps is None or mid in maps, chars) for mid in state.memory.maps)
+def maps_summary(state: AgentState, maps=None, chars: int = 0, here=None, chars_here: int = 0) -> str:
+    """Lines for `maps` (default: every known map) in full; with `maps` given, the rest grouped by place. Text heard
+    is cut to `chars`, on map `here` to `chars_here`."""
+    if maps is None:
+        return "\n".join(_map_line(state, mid, True, chars) for mid in state.memory.maps)
+    full = [_map_line(state, mid, True, chars_here if mid == here and chars_here else chars)
+            for mid in state.memory.maps if mid in maps]
+    return "\n".join(full + _places_brief(state, [mid for mid in state.memory.maps if mid not in maps]))
+
+
+def _brief(state: AgentState, mid: int) -> str:
+    """A map in a few words: `map 40 (sign at its door: "OAK POKéMON / RESEARCH LAB") x4`."""
+    kind = "outdoors" if journey.outdoors(state, mid) else ""
+    tag = ("your home" if mid in journey.home(state) else f'sign at its door: "{sign}"'
+           if (sign := journey.door_sign(state, mid)) else kind)
+    return f"map {mid}" + (f" ({tag})" if tag else "") + f" x{state.memory.map(mid).arrivals}"
+
+
+def _places_brief(state: AgentState, mids: list[int]) -> list[str]:
+    """Maps not shown in full, one line per place (Town Map name), the place entered most recently first; past
+    PLACES_LISTED places only the names, so the list stays short however far the game goes."""
+    by_place: dict[str, list[int]] = {}
+    for mid in sorted(mids, key=lambda mid: -state.entered_at.get(mid, 0)):
+        by_place.setdefault(state.places.get(mid, "unnamed place").split(" (")[0], []).append(mid)
+    rows = [f"{place}: " + "; ".join(_brief(state, mid) for mid in group)
+            for place, group in list(by_place.items())[:PLACES_LISTED]]
+    if older := list(by_place)[PLACES_LISTED:]:
+        rows.append("Earlier places: " + ", ".join(
+            f"{place} ({len(by_place[place])} maps)" for place in older))
+    return (["Other maps, by place (x = times entered):"] if rows else []) + rows
 
 
 # Sections: each takes (obs, state, withheld) and returns text or "". The two views below choose and order them:
@@ -192,7 +223,10 @@ def _battle(obs, state, withheld) -> str:
     names = [ln.text for ln in obs.screen.free_text] if obs.screen else []
     enemy = [pct for row, pct in (obs.screen.hp_bars if obs.screen else ()) if row < 9]  # enemy bar is the top one
     used = (state.battle or {}).get("moves") if state else None
+    from pokemon_agent.options import caught_note
+    caught = caught_note(obs)
     return (f"In a {n.in_battle} battle." + (f" On screen: {', '.join(names)}." if names else "")
+            + (f" Pokédex: {caught}." if caught else "")
             + (f" Enemy HP bar about {enemy[0]}% full." if enemy else "")
             + (" Chosen so far this battle: " + ", ".join(f"{m} x{k}" for m, k in used.items()) + "." if used else ""))
 
@@ -345,7 +379,8 @@ def _maps_all(obs, state, withheld) -> str:
     if not (state and state.memory.maps):
         return ""
     recent = sorted(state.memory.maps, key=lambda mid: state.entered_at.get(mid, 0))[-MAPS_FULL:]
-    return "Maps you know:\n" + maps_summary(state, set(recent) | {obs.nav.map_id}, PLAN_TEXT)
+    return "Maps you know:\n" + maps_summary(state, set(recent) | {obs.nav.map_id}, PLAN_TEXT_OTHER, obs.nav.map_id,
+                                              PLAN_TEXT)
 
 
 def _last_talk(obs, state, withheld) -> str:

@@ -286,7 +286,7 @@ def decode(tiles: bytes) -> ScreenRead:
                 boxes.append(box)
                 covered[box.top + 1 : box.bottom, box.left : box.right + 1] = True
 
-    free = []
+    free, keyboard = [], any(b.is_keyboard for b in boxes)
     for r in range(HEIGHT):
         run: list[int] = []
         for c in range(WIDTH + 1):
@@ -295,7 +295,7 @@ def decode(tiles: bytes) -> ScreenRead:
                 run.append(t)
                 continue
             text = _decode(run)[0].strip()
-            if sum(ch.isalpha() for ch in text) >= 2:
+            if sum(ch.isalpha() for ch in text) >= (1 if keyboard else 2):  # one typed letter of a name counts
                 free.append(Line(r, text, False))
             run = []
     if any(b.inline_cursor for b in boxes):
@@ -345,8 +345,10 @@ def classify_mode(screen: ScreenRead, frame: np.ndarray | None = None, in_battle
         return inner if inner in ("dialogue", "menu", "choice") else "battle"
     if any(b.is_keyboard for b in screen.boxes):
         return "naming"
-    if screen.issues and any(i.startswith("broken_box") for i in screen.issues) and not screen.menus:
-        return "unknown"  # (a box partly covered by the menu on top, e.g. START menu under the bag, is fine)
+    if (screen.issues and any(i.startswith("broken_box") for i in screen.issues) and not screen.menus
+            and screen.dialogue is None):
+        return "unknown"  # (a box partly covered by the menu on top, e.g. START menu under the bag, is fine; so is
+        # one covered by a text page: the shop's "That will be ¥600. OK?" over its item list)
     dialogue, menus = screen.dialogue, screen.menus
     # An empty non-dialogue box is still being drawn (e.g. YES/NO before its text); it
     # carries no information yet, so it does not change the mode.
