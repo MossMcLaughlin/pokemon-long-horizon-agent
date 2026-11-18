@@ -53,6 +53,19 @@ def test_agent_loop_with_scripted_model(tmp_path):
     assert "step right -> completed:turn_only" in text
 
 
+def test_a_stop_file_ends_the_run_between_decisions(tmp_path):
+    """TEST-FREE2 was stopped with Ctrl-C once its goal was met: no end checkpoint, and the video encode was cut."""
+    from pokemon_agent.agent import STOP_FILE
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "ng.state")
+        models = Models(CONFIG, transport=ScriptedModel(), sleep=lambda s: None)
+        log = RunLog(tmp_path / "runs", {"label": "SCRIPTED/REGRESSION"}, run_id="t")
+        (log.dir / STOP_FILE).touch()
+        summary = run_episode(r, models, log, max_actions=4)
+    assert (summary["status"], summary["reason"]) == ("stopped", "stop file")
+    assert "actions_attempted" not in summary["counters"]
+
+
 class ExplorerModel(ScriptedModel):
     """Always explores up when offered, otherwise the first option; no garbage replies."""
 

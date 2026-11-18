@@ -25,6 +25,7 @@ from pokemon_agent.runner import Runner
 from pokemon_agent.state import AgentState, end_talk, journal, note_changes, note_result, note_screen
 
 MAX_CONSECUTIVE_MODEL_ERRORS = 3
+STOP_FILE = "STOP"  # `touch runs/<id>/STOP` ends a run between decisions, with its end checkpoint and video
 SCREEN_STUCK_MODES = ("naming", "menu", "choice", "unknown")  # screens a picker can get lost in (not battle/text)
 SCREEN_STUCK_AFTER = 12  # decisions on the same such screen before the planner is asked about it
 TRANSITION_AUTO_WAITS = 3  # a blank, fading or unreadable screen: wait this many decisions in a row before asking
@@ -144,6 +145,8 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
     evidence_seen = state.evidence[-1] if state.evidence else None
     first = state.decisions + 1
     for n in range(first, state.decisions + max_actions + 1):
+        if (log.dir / STOP_FILE).exists():  # the owner asked the run to end: a safe boundary, end checkpoint follows
+            return log.close("stopped", "stop file")
         started = time.monotonic()
         obs = observe(runner)
         note_screen(state, obs, n)
