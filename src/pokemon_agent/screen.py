@@ -232,13 +232,18 @@ PARTY_ROWS = range(0, 12, 2)  # party screen: a name every other row from the to
 
 def _party_list(g: np.ndarray, r: int) -> Box | None:
     """The party screen (switch in battle, "Choose a POKéMON.", "Use item on which POKéMON?"): names at column 3 of
-    rows 0, 2, 4..., each with its HP below; the ▶ for an entry is at column 0 of that HP row."""
+    rows 0, 2, 4..., each with its HP below; the ▶ for an entry is at column 0 of that HP row. For a TM or HM
+    ("Use TM on which POKéMON?") the HP row says ABLE or NOT ABLE instead (it was read as dialogue, and A taught the
+    move to whoever the cursor was on)."""
     entries = []
     for row in PARTY_ROWS:
         name = _decode(g[row, 3:13])[0].replace("?", " ").strip()
         hp = _decode(g[row + 1, 13:WIDTH])[0].replace(" ", "")
+        able = _decode(g[row + 1, 1:WIDTH])[0].replace("▶", "").split()
         if sum(ch.isalpha() for ch in name) >= 2 and "/" in hp:
             entries.append(Line(row + 1, f"{name} {hp}", False))
+        elif sum(ch.isalpha() for ch in name) >= 2 and able in (["ABLE"], ["NOT", "ABLE"]):
+            entries.append(Line(row + 1, f"{name} ({' '.join(able)} to learn it)", False))
     if not entries or r not in {ln.row for ln in entries}:
         return None
     return Box(-1, -1, entries[-1].row + 1, WIDTH, "", tuple(entries), r, None, False, False, None, None, 0)

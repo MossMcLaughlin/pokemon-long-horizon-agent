@@ -579,3 +579,41 @@ def test_tall_grass_is_marked_on_the_screen_grid(yes_no_state):
         assert o.nav.map_id == 12 and o.screen_map.grass
         assert all(o.screen_map.cells[c] == "." for c in o.screen_map.grass if c != (o.nav.x, o.nav.y))
         assert " ," in o.screen_map.text() and "Tall grass on screen:" in describe(o)
+
+
+def test_teach_an_hm_from_the_bag_and_use_it_from_the_party_menu(yes_no_state):
+    """Later game: HM01 from the bag (START, ITEM, HM01, USE, YES), the party screen says ABLE / NOT ABLE instead of
+    HP (it was read as dialogue, so A taught whoever the cursor was on), then CUT from POKéMON, CHARMANDER.
+    Bag set by TEST FIXTURE RAM writes."""
+    from pokemon_agent.memory import SpatialMemory
+    from pokemon_agent.options import execute, legal_options
+    from pokemon_agent.rom_profile import BAG_COUNT, BAG_ITEMS
+
+    plan = ["press start", "select ITEM", "select HM01", "select USE", "select YES",
+            "select CHARMANDER (ABLE to learn it)", "select CANCEL", "select POKéMON", "select CHARMANDER",
+            "select CUT"]
+    with Runner.open(ROM, fixture=True) as r:
+        r.load_state(yes_no_state)
+        _play_rival_battle(r)
+        r.fixture_write(BAG_COUNT, bytes([1]))
+        r.fixture_write(BAG_ITEMS, bytes([0xC4, 1, 0xFF]))  # HM01
+        mem = SpatialMemory()
+        for _ in range(80):
+            if not plan:
+                break
+            o = observe(r)
+            opts = legal_options(o, mem)
+            want = next((x for x in opts if x.label.startswith(plan[0])), None)
+            want = want or next((x for x in opts if x.kind == "advance"), None)
+            if want is None:
+                r.wait(20, epoch=r.epoch)
+                continue
+            if execute(r, want, o.ref[0], mem).termination == "completed" and want.label.startswith(plan[0]):
+                if plan[0] == "press start":  # pressed during the rival's exit scene, it opens nothing
+                    r.wait(20, epoch=r.epoch)
+                    if observe(r).mode != "menu":
+                        continue
+                plan.pop(0)
+            if plan and plan[0] == "select CANCEL":
+                assert [m for m, _ in read_party(r)[0].moves][-1] == "CUT"
+        assert not plan
