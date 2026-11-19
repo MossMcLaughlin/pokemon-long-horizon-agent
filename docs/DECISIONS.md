@@ -453,3 +453,7 @@ Why: owner, 2026-11-19: an eval suite that tracks the relevant metrics, reports 
 ## D-097 2026-11-19 Each map line says how far you walked (x and y range)
 What: the map lines (planner and picker) read "map 12 ROUTE 1 (outdoors): 120 cells walked (x 3-17, y 6-35), entered 6 times; ...". Test: `test_describe_includes_arrival_maps_plan_and_events`.
 Why: RUN010 session 2 (`runs/20261119-125516`, nemotron planner): after the goal was parked (D-092, worked as designed: new goal "Heal Charmander and reach Viridian City"), the planner wrote "The northern route to Viridian City is blocked by a solid # wall at y=32 with no visible gaps", having walked Route 1 up to y 6 the day before; nothing in its view said how far it had been. A player remembers that. Session stopped with the STOP file at 150 calls (no new progress) for a planner A/B from the same checkpoint.
+
+## D-098 2026-11-19 The picker sees the newest 3 ruled-out guesses
+What: the `choose` prompt's "Already ruled out" lists the newest `RULED_OUT_PICKER` = 3 entries and "(and N earlier)"; the planner still sees all (up to 8). Test: `test_the_picker_sees_only_the_newest_ruled_out_guesses`.
+Why: efficiency (owner 2026-11-19: tokens per run will be published). In RUN010 session 2 the picker prompt averaged 7.3k characters, 1.1k of them the planner's eight ruled-out guesses, which the planner already turns into its plan.

@@ -974,3 +974,12 @@ def test_a_talk_target_that_could_not_be_reached_twice_is_not_offered():
     opts = legal_options(obs, mem)
     assert not any(o.kind == "talk" for o in opts)
     assert "could not be reached" in resolve("ANSWER: TALK 5 1", opts, obs, mem)[1]
+
+
+def test_the_picker_sees_only_the_newest_ruled_out_guesses():
+    from pokemon_agent.prompt import RULED_OUT_PICKER, _ruled_out, _ruled_out_short
+    st = AgentState()
+    st.ruled_out = [{"text": f"guess {i}", "at": i} for i in range(8)]
+    short = _ruled_out_short(None, st, [])
+    assert short.count("\n- ") == RULED_OUT_PICKER and "guess 7" in short and "guess 4" not in short
+    assert short.endswith("(and 5 earlier)") and _ruled_out(None, st, []).count("\n- ") == 8

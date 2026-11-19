@@ -356,10 +356,19 @@ def _notes_checked(obs, state, withheld) -> str:
             + "\n".join(f"- {k['text']}" for k in notes)) if notes else ""
 
 
-def _ruled_out(obs, state, withheld) -> str:
+RULED_OUT_PICKER = 3  # the picker sees the newest ones (RUN010: 1.1k of its 7.3k characters were the planner's 8)
+
+
+def _ruled_out(obs, state, withheld, shown: int | None = None) -> str:
     if not (state and state.ruled_out):
         return ""
-    return "Already ruled out, do not retry:\n" + "\n".join(f"- {r['text']} (#{r['at']})" for r in state.ruled_out)
+    rows = state.ruled_out[-shown:] if shown else state.ruled_out
+    earlier = f"\n(and {len(state.ruled_out) - len(rows)} earlier)" if len(rows) < len(state.ruled_out) else ""
+    return "Already ruled out, do not retry:\n" + "\n".join(f"- {r['text']} (#{r['at']})" for r in rows) + earlier
+
+
+def _ruled_out_short(obs, state, withheld) -> str:
+    return _ruled_out(obs, state, withheld, RULED_OUT_PICKER)
 
 
 def _trail(obs, state, withheld) -> str:
@@ -477,7 +486,7 @@ def _withheld(obs, state, withheld) -> str:
 
 
 CHOOSE_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("bag", _bag),
-                   ("goals", _goals_short), ("notes", _notes_checked), ("ruled_out", _ruled_out), ("trail", _trail), ("arrival", _arrival), ("plan", _plan_steps), ("maps", _maps_nearby),
+                   ("goals", _goals_short), ("notes", _notes_checked), ("ruled_out", _ruled_out_short), ("trail", _trail), ("arrival", _arrival), ("plan", _plan_steps), ("maps", _maps_nearby),
                    ("last_talk", _last_talk), ("talk_now", _talk_now), ("screen", _screen),
                    ("screen_text", _screen_text), ("history", _history), ("withheld", _withheld))
 PLAN_SECTIONS = (("where", _where), ("battle", _battle), ("party", _party), ("bag", _bag), ("story", _story),
