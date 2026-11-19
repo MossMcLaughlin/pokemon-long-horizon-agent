@@ -51,11 +51,22 @@ def planned_option(state: AgentState, options: list, obs, memory) -> Option | No
     return option
 
 
+RETURN_GRACE = 3  # decisions after arriving on a map during which the exit straight back is not offered
+
+
 def offered(options: list, picks, spot: tuple, state: AgentState, obs) -> list:
-    """Overworld options minus those already picked REPEAT_LIMIT times here without getting anywhere new. The plan's
+    """Overworld options minus those already picked REPEAT_LIMIT times here without getting anywhere new, and minus
+    the exit back to the map just left during the first RETURN_GRACE decisions here (RUN011: on Route 2 the picker
+    said "I need to return to Viridian City to continue toward Route 2" and crossed back ~20 times). The plan's
     current move stays offered (RUN005: entering the lab was withheld when the planner had sent it there)."""
     planned, _ = planner.next_option(planner.current_cmd(state), options, obs, state.memory)
-    return [o for o in options if picks[pick_key(spot, o)] < REPEAT_LIMIT or o == planned] or options
+    came = state.arrived
+    just_came = bool(came) and came[0] == obs.nav.map_id and state.decisions + 1 - came[2] <= RETURN_GRACE
+
+    def back(o: Option) -> bool:
+        return just_came and o.kind == "warp" and o.target[3] == came[1]
+
+    return [o for o in options if (picks[pick_key(spot, o)] < REPEAT_LIMIT and not back(o)) or o == planned] or options
 
 
 def choose(models: Models, log: RunLog, obs: Observation, options: list[Option], state: AgentState,

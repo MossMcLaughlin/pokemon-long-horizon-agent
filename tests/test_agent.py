@@ -762,6 +762,26 @@ def test_the_plans_move_is_never_withheld_as_a_repeat():
     assert offered([lab, step], picks, spot, st, obs) == [lab, step]
 
 
+def test_the_exit_straight_back_is_not_offered_just_after_arriving():
+    """RUN011 (20261119-133749, #657-#671): on entering Route 2 the picker took the exit back to Viridian at once,
+    ~20 times ("I need to return to Viridian City to continue toward Route 2")."""
+    from collections import Counter
+
+    from pokemon_agent.agent import RETURN_GRACE, offered
+
+    back, other = Option("warp", target=(7, 71, "down", 1)), Option("explore", "up")
+    st = AgentState()
+    st.arrived, st.decisions = [13, 1, 657, 7, 71], 657
+    obs = Observation((0, 0), 0, "overworld", Nav("current", 13, 7, 71, "up", "none"), None, None)
+    spot = ("overworld", 13, 7, 71)
+    assert offered([back, other], Counter(), spot, st, obs) == [other]
+    st.decisions = 657 + RETURN_GRACE
+    assert offered([back, other], Counter(), spot, st, obs) == [back, other]
+    st.decisions = 657
+    st.plan_parts, st.move_at = {"moves": ["EXIT 7 71"]}, 0  # the planner's own move stays offered
+    assert back in offered([back, other], Counter(), spot, st, obs)
+
+
 def test_battle_pages_are_not_what_was_heard_on_a_map():
     """RUN006: Route 1's "heard here" was six battle pages ("Wild PIDGEY / appeared!", "Go! BULBASAUR!", ...)."""
     from pokemon_agent.state import end_talk
