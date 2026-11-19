@@ -167,7 +167,12 @@ def _map_line(state: AgentState, mid: int, full: bool = True, chars: int = 0) ->
     if said := state.heard_on.get(mid, []):
         earlier = f" (and {len(said) - HEARD_SHOWN} earlier)" if len(said) > HEARD_SHOWN else ""
         facts.append("heard here: " + " | ".join(f'"{t[:chars or SHORT_TEXT]}"' for t in said[-HEARD_SHOWN:]) + earlier)
-    return (f"map {mid}{tag}: {len(m.visited)} cells walked, entered {m.arrivals} times; "
+    span = ""
+    if m.visited:  # how far you got each way (RUN010: walked Route 1 up to y 6, later planned "the way north is
+        # blocked by a wall at y 32")
+        xs, ys = [c[0] for c in m.visited], [c[1] for c in m.visited]
+        span = f" (x {min(xs)}-{max(xs)}, y {min(ys)}-{max(ys)})"
+    return (f"map {mid}{tag}: {len(m.visited)} cells walked{span}, entered {m.arrivals} times; "
             f"exits: {exits or 'none found yet'}" + "".join(f"; {f}" for f in facts))
 
 

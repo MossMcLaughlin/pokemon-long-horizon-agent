@@ -87,6 +87,7 @@ def test_describe_includes_arrival_maps_plan_and_events():
     st = AgentState(start_map=38)
     st.memory.map(37).warps[(3, 7, "down")] = (0, 5, 6)
     st.memory.map(0).arrivals = 1
+    st.memory.map(0).visited |= {(5, 6), (10, 1), (11, 2)}
     st.arrived = [0, 37, 4, 5, 6]
     st.plan, st.plan_at = "NEXT: the house to the right", 4
     st.events = ["#4 map 37 -> map 0 at x 5, y 6 (first visit)"]
@@ -94,6 +95,7 @@ def test_describe_includes_arrival_maps_plan_and_events():
     plan_view = describe(_overworld(), st, role="plan")
     assert "You came onto map 0 from map 37 at decision 4" in plan_view and "first visit" in plan_view
     assert "map 37: 0 cells walked, entered 0 times; exits: (3,7) going down -> map 0" in plan_view
+    assert "map 0: 3 cells walked (x 5-11, y 1-6), entered 1 times" in plan_view  # how far you got (RUN010)
     assert "Current plan (from the planner, decision 4, 3 decisions ago):\nNEXT: the house to the right" in plan_view
     assert "Recent events:\n#4 map 37 -> map 0" in plan_view
     pick_view = describe(_overworld(), st)  # the picker: no journal, and only the maps here / behind visible doors
