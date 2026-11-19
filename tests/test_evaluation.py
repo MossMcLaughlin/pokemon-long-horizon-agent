@@ -77,7 +77,7 @@ def test_missing_early_sessions_are_counted_from_the_manifest(tmp_path):
     _session(runs, "20261119-100000", "RUN052", {"model_calls": 10}, [], [], before={"model_calls": 90})
     run = evaluation.load("RUN052", runs)
     assert evaluation.metrics(run)["model_calls"] == 100
-    assert "Earlier sessions' folders are missing: their 90 calls" in evaluation.report_md(run)
+    assert "Started from a checkpoint with 90 calls already made" in evaluation.report_md(run)
 
 
 def test_report_and_compare_commands(tmp_path, capsys):

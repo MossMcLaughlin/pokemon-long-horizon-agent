@@ -1,0 +1,324 @@
+{
+  "metrics": {
+    "ladder_reached": 3,
+    "furthest": "Reached VIRIDIAN CITY",
+    "milestones_reached": 4,
+    "sessions": 1,
+    "decisions": 1224,
+    "model_calls": 550,
+    "plan_calls": 143,
+    "choose_calls": 407,
+    "prompt_tokens": 1987394,
+    "completion_tokens": 77541,
+    "cost_usd": 0.0,
+    "wall_hours": 1.1,
+    "game_hours": 0.47,
+    "steps": 1780,
+    "calls_per_ladder_milestone": 183.3,
+    "tokens_per_call": 3754,
+    "decisions_per_call": 2.23,
+    "steps_per_call": 3.24,
+    "seconds_per_call": 7.2,
+    "invalid_reply_rate": 0.004,
+    "fallback_answers": 39,
+    "model_errors": 0,
+    "plan_moves_direct": 39,
+    "stuck_reviews": 5,
+    "goals_parked": 1,
+    "options_withheld": 257,
+    "actions_completed_share": 0.743,
+    "battles": {
+      "won": 9,
+      "ran away": 26
+    },
+    "party": "CHARMANDER L8",
+    "maps_known": 8
+  },
+  "ladder": [
+    {
+      "id": "starter",
+      "title": "Got a starter Pok\u00e9mon",
+      "decision": 133,
+      "calls": 83,
+      "tokens": 259418,
+      "cost_usd": 0.0,
+      "wall_min": 8.0,
+      "game_min": 3.1,
+      "calls_since": 83,
+      "party": "CHARMANDER L5"
+    },
+    {
+      "id": "first_trainer_win",
+      "title": "Won a trainer battle",
+      "decision": 194,
+      "calls": 102,
+      "tokens": 320659,
+      "cost_usd": 0.0,
+      "wall_min": 10.3,
+      "game_min": 4.5,
+      "calls_since": 19,
+      "party": "CHARMANDER L6"
+    },
+    {
+      "id": "town_viridian_city",
+      "title": "Reached VIRIDIAN CITY",
+      "decision": 1050,
+      "calls": 494,
+      "tokens": 1847544,
+      "cost_usd": 0.0,
+      "wall_min": 58.3,
+      "game_min": 23.8,
+      "calls_since": 392,
+      "party": "CHARMANDER L7"
+    }
+  ],
+  "name": "TEST-P1",
+  "sessions": [
+    {
+      "session": "20261119-131757",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "45293cf",
+      "models": {
+        "plan": "particle-ai/particle-1:free",
+        "choose": "inclusionai/ling-3.2-flash:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "checkpoints/20261118-163249-end",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 150,
+      "wall_min": 18.8
+    }
+  ],
+  "missing_before": {
+    "plan_calls": 104,
+    "model_calls": 400,
+    "calls_plan": 104,
+    "model_tokens": 1478564,
+    "prompt_tokens": 1418877,
+    "completion_tokens": 59687,
+    "calls_choose": 296,
+    "actions_attempted": 850,
+    "frames": 70889,
+    "steps_confirmed": 1161,
+    "map_transitions": 28,
+    "wall_ms": 2825217,
+    "invalid_replies": 6,
+    "options_withheld": 95
+  },
+  "milestones": {
+    "starter": {
+      "source": "code",
+      "id": "starter",
+      "title": "Got a starter Pok\u00e9mon",
+      "status": "confirmed",
+      "decision": 133,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 133,
+        "game_time_min": 3.1,
+        "wall_time_min": 8.0,
+        "model_calls": 83,
+        "calls_by_role": {
+          "choose": 59,
+          "plan": 24
+        },
+        "prompt_tokens": 246938,
+        "completion_tokens": 12480,
+        "cost_usd": 0.0,
+        "fallback_answers": 0,
+        "invalid_replies": 1,
+        "model_errors": 0,
+        "actions": 133,
+        "steps": 200,
+        "maps_known": 5,
+        "battles": {},
+        "party": [
+          "CHARMANDER L5"
+        ],
+        "money": 3000
+      },
+      "checkpoint": "checkpoints/20261118-163249-b-starter",
+      "session": "20261119-131757"
+    },
+    "first_trainer_win": {
+      "source": "code",
+      "id": "first_trainer_win",
+      "title": "Won a trainer battle",
+      "status": "confirmed",
+      "decision": 194,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 194,
+        "game_time_min": 4.5,
+        "wall_time_min": 10.3,
+        "model_calls": 102,
+        "calls_by_role": {
+          "choose": 74,
+          "plan": 28
+        },
+        "prompt_tokens": 305846,
+        "completion_tokens": 14813,
+        "cost_usd": 0.0,
+        "fallback_answers": 0,
+        "invalid_replies": 1,
+        "model_errors": 0,
+        "actions": 194,
+        "steps": 203,
+        "maps_known": 5,
+        "battles": {
+          "won": 1
+        },
+        "party": [
+          "CHARMANDER L6"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261118-163249-b-first_trainer_win",
+      "session": "20261119-131757"
+    },
+    "first_wild_win": {
+      "source": "code",
+      "id": "first_wild_win",
+      "title": "Won a wild battle",
+      "status": "confirmed",
+      "decision": 309,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 309,
+        "game_time_min": 7.8,
+        "wall_time_min": 18.6,
+        "model_calls": 178,
+        "calls_by_role": {
+          "choose": 132,
+          "plan": 46
+        },
+        "prompt_tokens": 591684,
+        "completion_tokens": 25320,
+        "cost_usd": 0.0,
+        "fallback_answers": 0,
+        "invalid_replies": 1,
+        "model_errors": 0,
+        "actions": 309,
+        "steps": 471,
+        "maps_known": 6,
+        "battles": {
+          "won": 2
+        },
+        "party": [
+          "CHARMANDER L6"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261118-163249-b-first_wild_win",
+      "session": "20261119-131757"
+    },
+    "town_viridian_city": {
+      "source": "code",
+      "id": "town_viridian_city",
+      "title": "Reached VIRIDIAN CITY",
+      "status": "confirmed",
+      "decision": 1050,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 1050,
+        "game_time_min": 23.8,
+        "wall_time_min": 58.3,
+        "model_calls": 494,
+        "calls_by_role": {
+          "choose": 365,
+          "plan": 129
+        },
+        "prompt_tokens": 1776311,
+        "completion_tokens": 71233,
+        "cost_usd": 0.0,
+        "fallback_answers": 24,
+        "invalid_replies": 8,
+        "model_errors": 0,
+        "actions": 1050,
+        "steps": 1513,
+        "maps_known": 7,
+        "battles": {
+          "won": 5,
+          "ran away": 25
+        },
+        "party": [
+          "CHARMANDER L7"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261119-131757-b-town_viridian_city",
+      "session": "20261119-131757"
+    }
+  },
+  "totals": {
+    "plan_calls": 143,
+    "model_calls": 550,
+    "calls_plan": 143,
+    "model_tokens": 2064935,
+    "prompt_tokens": 1987394,
+    "completion_tokens": 77541,
+    "calls_choose": 407,
+    "actions_attempted": 1224,
+    "frames": 101162,
+    "steps_confirmed": 1780,
+    "map_transitions": 38,
+    "wall_ms": 3953137,
+    "invalid_replies": 8,
+    "options_withheld": 257,
+    "plan_moves_direct": 39,
+    "fallback_answers": 39
+  },
+  "behaviour": {
+    "fallback_answers": 39,
+    "plans_cut_off": 0,
+    "stuck_reviews": 5,
+    "goals_parked": 1,
+    "picker_reports": 10,
+    "nothing_new": 6,
+    "plan_finished": 8,
+    "new_conversation": 1,
+    "battle_ended": 6,
+    "new_map": 1,
+    "plan_move_directs": 39,
+    "invalid_replys": 2
+  },
+  "actions": {
+    "completed": 278,
+    "interrupted": 74,
+    "blocked": 6,
+    "uncertain": 3,
+    "no_progress": 13
+  },
+  "end": {
+    "decision": 1224,
+    "game_time_min": 28.1,
+    "wall_time_min": 65.9,
+    "model_calls": 550,
+    "calls_by_role": {
+      "choose": 407,
+      "plan": 143
+    },
+    "prompt_tokens": 1987394,
+    "completion_tokens": 77541,
+    "cost_usd": 0.0,
+    "fallback_answers": 39,
+    "invalid_replies": 8,
+    "model_errors": 0,
+    "actions": 1224,
+    "steps": 1780,
+    "maps_known": 8,
+    "battles": {
+      "won": 9,
+      "ran away": 26
+    },
+    "party": [
+      "CHARMANDER L8"
+    ],
+    "money": 3175
+  },
+  "latency_s": {
+    "plan": 3.23,
+    "choose": 4.55
+  }
+}

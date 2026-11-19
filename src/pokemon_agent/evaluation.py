@@ -193,8 +193,9 @@ def report_md(run: dict) -> str:
              f"{_fmt(m['wall_hours'])} h wall, {_fmt(m['game_hours'])} h game time, {len(run['sessions'])} session(s).  ",
              "**Models:** " + "; ".join(models), ""]
     if run.get("missing_before"):
-        lines += [f"Earlier sessions' folders are missing: their {run['missing_before'].get('model_calls', 0):,} calls "
-                  "are in the totals and milestones, but not in the behaviour counts below.", ""]
+        lines += [f"Started from a checkpoint with {run['missing_before'].get('model_calls', 0):,} calls already made "
+                  f"({run['sessions'][0]['start']}: another run's, or sessions whose folders are gone): they are in "
+                  "the totals and milestones, not in the behaviour counts below.", ""]
     lines += ["## Story milestones", "",
               "| Milestone | Decision | Calls | Calls since previous | Tokens | Cost (USD) | Wall (min) | Party |",
               "|---|---|---|---|---|---|---|---|"]
