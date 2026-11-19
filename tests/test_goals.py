@@ -273,3 +273,12 @@ def test_a_sign_read_again_says_how_often_on_its_option():
         end_talk(st, n, 12)
     assert read_note(sign, st, 12).label.endswith("(read 2 times already: the same text each time)")
     assert read_note(sign, st, 0) == sign and read_note(Option("talk", "sign", (3, 5)), st, 12).note == ""
+
+
+def test_the_flee_page_is_not_a_conversation_heard_on_the_map():
+    """RUN010: "Got away safely!" was listed under Route 1's "heard here" (and counted as a new conversation)."""
+    from pokemon_agent.state import end_talk
+    st = AgentState()
+    st.talk = ["Got away safely!"]
+    end_talk(st, 5, 12)
+    assert st.heard_on.get(12, []) == []

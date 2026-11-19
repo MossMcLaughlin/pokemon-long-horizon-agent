@@ -150,7 +150,8 @@ def end_talk(state: AgentState, n: int, map_id) -> bool:
     times = state.heard[text] = state.heard.get(text, 0) + 1
     said = state.heard_on.setdefault(map_id, []) if map_id is not None else []
     flat = text.replace(" / ", " ")
-    fight = state.battle is not None or battles.ENEMY.search(flat) or " used " in flat  # kept in battle records
+    fight = (state.battle is not None or battles.ENEMY.search(flat) or " used " in flat
+             or "Got away safely" in flat)  # kept in battle records (the flee page closes after the battle ends)
     if times == 1 and len(said) < HEARD_PER_MAP and not fight:
         said.append(text[:HEARD_CHARS])
     if state.reading and state.reading[0] == map_id:  # the conversation was a sign: remember what it says there

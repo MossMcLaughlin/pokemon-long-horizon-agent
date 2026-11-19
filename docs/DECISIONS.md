@@ -457,3 +457,7 @@ Why: RUN010 session 2 (`runs/20261119-125516`, nemotron planner): after the goal
 ## D-098 2026-11-19 The picker sees the newest 3 ruled-out guesses
 What: the `choose` prompt's "Already ruled out" lists the newest `RULED_OUT_PICKER` = 3 entries and "(and N earlier)"; the planner still sees all (up to 8). Test: `test_the_picker_sees_only_the_newest_ruled_out_guesses`.
 Why: efficiency (owner 2026-11-19: tokens per run will be published). In RUN010 session 2 the picker prompt averaged 7.3k characters, 1.1k of them the planner's eight ruled-out guesses, which the planner already turns into its plan.
+
+## D-099 2026-11-19 "Got away safely!" is battle text, not a conversation on the map
+What: `end_talk` treats a closed text containing "Got away safely" as battle text (kept out of a map's "heard here" and out of the conversation count). Test: `test_the_flee_page_is_not_a_conversation_heard_on_the_map`.
+Why: RUN010's Route 1 line listed "Got away safely!" among what was heard there; the flee page closes after the battle record has ended, so the battle filter missed it, and a new "conversation" also restarts the stuck clock (goals.stuck).
