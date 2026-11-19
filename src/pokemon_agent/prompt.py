@@ -13,6 +13,7 @@ from pokemon_agent.memory import DELTAS
 from pokemon_agent.models import image_part
 from pokemon_agent.options import REPEAT_LIMIT, Option
 from pokemon_agent.runner import Runner
+from pokemon_agent.screen_map import STEPS
 from pokemon_agent.screenshot import with_grid
 
 if TYPE_CHECKING:
@@ -432,7 +433,15 @@ def _terrain_legend(smap) -> str:
     shown = [t for ch, t in TERRAIN.items() if ch in smap.cells.values()]
     if smap.surfing:
         shown = [TERRAIN_SURFING] + [t for t in shown if not t.startswith("~")]
+    pairs = sorted({tuple(sorted([(x, y), (x + STEPS[d][0], y + STEPS[d][1])])) for x, y, d in smap.walls})
+    if pairs:  # both cells look walkable, but the game allows no step between them (a raised floor's edge)
+        shown.append("no step between these neighbouring cells, either way (an edge of raised ground): " + ", ".join(
+            f"({a[0]},{a[1]})-({b[0]},{b[1]})" for a, b in pairs[:WALLS_SHOWN])
+            + (f" and {len(pairs) - WALLS_SHOWN} more" if len(pairs) > WALLS_SHOWN else ""))
     return ("Also on screen: " + "; ".join(shown) + ".") if shown else ""
+
+
+WALLS_SHOWN = 6
 
 
 TERRAIN_SURFING = "~ water (you are surfing: you can move over it; stepping onto land gets off)"

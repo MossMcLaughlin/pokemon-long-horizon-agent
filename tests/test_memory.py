@@ -249,3 +249,13 @@ def test_routes_jump_ledges_one_way_cross_water_only_surfing_and_respect_walls()
     m.walls.add((0, 2, "right"))
     assert mem.route(1, (0, 2), (2, 2)) is None
     assert SpatialMemory.from_dict(mem.to_dict()).map(1).walls == {(0, 2, "right")}
+
+
+def test_the_screen_legend_names_special_ground_and_raised_edges():
+    from pokemon_agent.prompt import _terrain_legend
+    from pokemon_agent.screen_map import ScreenMap
+    cells = {(0, 0): ".", (1, 0): "~", (0, 1): "v", (2, 0): ".", (3, 0): "."}
+    text = _terrain_legend(ScreenMap(0, 0, cells, walls=frozenset({(2, 0, "right"), (3, 0, "left")})))
+    assert "~ water (not walkable; SURF crosses it)" in text and "v ledge" in text and "T small tree" not in text
+    assert text.endswith("(an edge of raised ground): (2,0)-(3,0).")
+    assert "you are surfing" in _terrain_legend(ScreenMap(1, 0, cells, surfing=True))
