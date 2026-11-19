@@ -1,0 +1,520 @@
+{
+  "metrics": {
+    "ladder_reached": 7,
+    "furthest": "Reached PEWTER CITY",
+    "milestones_reached": 8,
+    "sessions": 2,
+    "decisions": 3319,
+    "model_calls": 1485,
+    "plan_calls": 284,
+    "choose_calls": 1201,
+    "prompt_tokens": 7886489,
+    "completion_tokens": 284192,
+    "cost_usd": 0.7714,
+    "wall_hours": 1.23,
+    "game_hours": 1.45,
+    "steps": 7204,
+    "calls_per_ladder_milestone": 212.1,
+    "tokens_per_call": 5502,
+    "decisions_per_call": 2.24,
+    "steps_per_call": 4.85,
+    "seconds_per_call": 3.0,
+    "invalid_reply_rate": 0.001,
+    "fallback_answers": 0,
+    "model_errors": 0,
+    "plan_moves_direct": 0,
+    "stuck_reviews": 1,
+    "goals_parked": 0,
+    "options_withheld": 113,
+    "actions_completed_share": 0.972
+  },
+  "ladder": [
+    {
+      "id": "starter",
+      "title": "Got a starter Pok\u00e9mon",
+      "decision": 64,
+      "calls": 32,
+      "tokens": 111690,
+      "cost_usd": 0.0141,
+      "wall_min": 1.0,
+      "game_min": 1.3,
+      "calls_since": 32,
+      "party": "CHARMANDER L5"
+    },
+    {
+      "id": "town_viridian_city",
+      "title": "Reached VIRIDIAN CITY",
+      "decision": 177,
+      "calls": 77,
+      "tokens": 300760,
+      "cost_usd": 0.0367,
+      "wall_min": 2.4,
+      "game_min": 4.1,
+      "calls_since": 45,
+      "party": "CHARMANDER L5"
+    },
+    {
+      "id": "parcel_received",
+      "title": "Received OAK's PARCEL",
+      "decision": 811,
+      "calls": 424,
+      "tokens": 1955353,
+      "cost_usd": 0.2281,
+      "wall_min": 13.0,
+      "game_min": 28.3,
+      "calls_since": 347,
+      "party": "CHARMANDER L7"
+    },
+    {
+      "id": "parcel_delivered",
+      "title": "Delivered OAK's PARCEL",
+      "decision": 894,
+      "calls": 477,
+      "tokens": 2245239,
+      "cost_usd": 0.2616,
+      "wall_min": 14.6,
+      "game_min": 30.8,
+      "calls_since": 53,
+      "party": "CHARMANDER L8"
+    },
+    {
+      "id": "pokedex",
+      "title": "Received the POK\u00e9DEX",
+      "decision": 913,
+      "calls": 486,
+      "tokens": 2300867,
+      "cost_usd": 0.2681,
+      "wall_min": 14.9,
+      "game_min": 31.2,
+      "calls_since": 9,
+      "party": "CHARMANDER L8"
+    },
+    {
+      "id": "first_trainer_win",
+      "title": "Won a trainer battle",
+      "decision": 1474,
+      "calls": 676,
+      "tokens": 3336002,
+      "cost_usd": 0.3889,
+      "wall_min": 21.3,
+      "game_min": 47.7,
+      "calls_since": 190,
+      "party": "CHARMANDER L12"
+    },
+    {
+      "id": "town_pewter_city",
+      "title": "Reached PEWTER CITY",
+      "decision": 1615,
+      "calls": 737,
+      "tokens": 3693596,
+      "cost_usd": 0.4306,
+      "wall_min": 23.5,
+      "game_min": 51.6,
+      "calls_since": 61,
+      "party": "CHARMANDER L13"
+    }
+  ],
+  "name": "TEST-FREE2",
+  "sessions": [
+    {
+      "session": "20261118-101335",
+      "label": "TARGETED-AUTONOMY-TEST",
+      "code": "0bfa42f",
+      "models": {
+        "plan": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "choose": "inclusionai/ling-3.2-flash:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "checkpoints/20261118-095117-end",
+      "status": "budget_exhausted",
+      "reason": "max_actions",
+      "calls": 35,
+      "wall_min": 4.1
+    },
+    {
+      "session": "20261118-101931",
+      "label": "TARGETED-AUTONOMY-TEST",
+      "code": "3ad53d2",
+      "models": {
+        "plan": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "choose": "inclusionai/ling-3.2-flash:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "checkpoints/20261118-101335-end",
+      "status": "running?",
+      "reason": "",
+      "calls": 0,
+      "wall_min": 0.0
+    }
+  ],
+  "missing_before": {
+    "plan_calls": 278,
+    "model_calls": 1450,
+    "calls_plan": 278,
+    "model_tokens": 7995692,
+    "prompt_tokens": 7714849,
+    "completion_tokens": 280843,
+    "cost_usd": 0.7714344999999999,
+    "calls_choose": 1172,
+    "actions_attempted": 2419,
+    "frames": 284247,
+    "steps_confirmed": 7184,
+    "map_transitions": 84,
+    "wall_ms": 4184826,
+    "milestone_candidates": 2,
+    "milestones_confirmed": 1,
+    "invalid_replies": 71,
+    "options_withheld": 113,
+    "milestones_pending": 1,
+    "recoveries": 17,
+    "plan_cut_off": 7,
+    "rejected": 2
+  },
+  "milestones": {
+    "starter": {
+      "source": "code",
+      "id": "starter",
+      "title": "Got a starter Pok\u00e9mon",
+      "status": "confirmed",
+      "decision": 64,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 64,
+        "game_time_min": 1.3,
+        "wall_time_min": 1.0,
+        "model_calls": 32,
+        "calls_by_role": {
+          "choose": 21,
+          "plan": 11
+        },
+        "prompt_tokens": 104405,
+        "completion_tokens": 7285,
+        "cost_usd": 0.0141,
+        "fallback_answers": 0,
+        "invalid_replies": 0,
+        "model_errors": 0,
+        "actions": 64,
+        "steps": 58,
+        "maps_known": 4,
+        "battles": {},
+        "party": [
+          "CHARMANDER L5"
+        ],
+        "money": 3000
+      },
+      "checkpoint": "checkpoints/20261116-120635-b-starter",
+      "session": "20261118-101335"
+    },
+    "first_wild_win": {
+      "source": "code",
+      "id": "first_wild_win",
+      "title": "Won a wild battle",
+      "status": "confirmed",
+      "decision": 155,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 155,
+        "game_time_min": 3.4,
+        "wall_time_min": 2.0,
+        "model_calls": 65,
+        "calls_by_role": {
+          "choose": 47,
+          "plan": 18
+        },
+        "prompt_tokens": 231733,
+        "completion_tokens": 13584,
+        "cost_usd": 0.03,
+        "fallback_answers": 0,
+        "invalid_replies": 0,
+        "model_errors": 0,
+        "actions": 155,
+        "steps": 106,
+        "maps_known": 5,
+        "battles": {
+          "lost": 1,
+          "won": 1
+        },
+        "party": [
+          "CHARMANDER L5"
+        ],
+        "money": 3000
+      },
+      "checkpoint": "checkpoints/20261116-120635-b-first_wild_win",
+      "session": "20261118-101335"
+    },
+    "town_viridian_city": {
+      "source": "code",
+      "id": "town_viridian_city",
+      "title": "Reached VIRIDIAN CITY",
+      "status": "confirmed",
+      "decision": 177,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 177,
+        "game_time_min": 4.1,
+        "wall_time_min": 2.4,
+        "model_calls": 77,
+        "calls_by_role": {
+          "choose": 55,
+          "plan": 22
+        },
+        "prompt_tokens": 284098,
+        "completion_tokens": 16662,
+        "cost_usd": 0.0367,
+        "fallback_answers": 0,
+        "invalid_replies": 0,
+        "model_errors": 0,
+        "actions": 177,
+        "steps": 185,
+        "maps_known": 6,
+        "battles": {
+          "lost": 1,
+          "won": 1,
+          "ran away": 1
+        },
+        "party": [
+          "CHARMANDER L5"
+        ],
+        "money": 3000
+      },
+      "checkpoint": "checkpoints/20261116-120635-b-town_viridian_city",
+      "session": "20261118-101335"
+    },
+    "parcel_received": {
+      "source": "code",
+      "id": "parcel_received",
+      "title": "Received OAK's PARCEL",
+      "status": "confirmed",
+      "decision": 811,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 811,
+        "game_time_min": 28.3,
+        "wall_time_min": 13.0,
+        "model_calls": 424,
+        "calls_by_role": {
+          "choose": 343,
+          "plan": 81
+        },
+        "prompt_tokens": 1873923,
+        "completion_tokens": 81430,
+        "cost_usd": 0.2281,
+        "fallback_answers": 0,
+        "invalid_replies": 7,
+        "model_errors": 0,
+        "actions": 811,
+        "steps": 2528,
+        "maps_known": 11,
+        "battles": {
+          "lost": 1,
+          "won": 9,
+          "ran away": 8
+        },
+        "party": [
+          "CHARMANDER L7"
+        ],
+        "money": 3000
+      },
+      "checkpoint": "checkpoints/20261116-120635-b-parcel_received",
+      "session": "20261118-101335"
+    },
+    "parcel_delivered": {
+      "source": "code",
+      "id": "parcel_delivered",
+      "title": "Delivered OAK's PARCEL",
+      "status": "confirmed",
+      "decision": 894,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 894,
+        "game_time_min": 30.8,
+        "wall_time_min": 14.6,
+        "model_calls": 477,
+        "calls_by_role": {
+          "choose": 387,
+          "plan": 90
+        },
+        "prompt_tokens": 2152668,
+        "completion_tokens": 92571,
+        "cost_usd": 0.2616,
+        "fallback_answers": 0,
+        "invalid_replies": 12,
+        "model_errors": 0,
+        "actions": 894,
+        "steps": 2700,
+        "maps_known": 12,
+        "battles": {
+          "lost": 1,
+          "won": 10,
+          "ran away": 8
+        },
+        "party": [
+          "CHARMANDER L8"
+        ],
+        "money": 3000
+      },
+      "checkpoint": "checkpoints/20261116-120635-b-parcel_delivered",
+      "session": "20261118-101335"
+    },
+    "pokedex": {
+      "source": "code",
+      "id": "pokedex",
+      "title": "Received the POK\u00e9DEX",
+      "status": "confirmed",
+      "decision": 913,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 913,
+        "game_time_min": 31.2,
+        "wall_time_min": 14.9,
+        "model_calls": 486,
+        "calls_by_role": {
+          "choose": 393,
+          "plan": 93
+        },
+        "prompt_tokens": 2205794,
+        "completion_tokens": 95073,
+        "cost_usd": 0.2681,
+        "fallback_answers": 0,
+        "invalid_replies": 12,
+        "model_errors": 0,
+        "actions": 913,
+        "steps": 2700,
+        "maps_known": 12,
+        "battles": {
+          "lost": 1,
+          "won": 10,
+          "ran away": 8
+        },
+        "party": [
+          "CHARMANDER L8"
+        ],
+        "money": 3000
+      },
+      "checkpoint": "checkpoints/20261116-120635-b-pokedex",
+      "session": "20261118-101335"
+    },
+    "first_trainer_win": {
+      "source": "code",
+      "id": "first_trainer_win",
+      "title": "Won a trainer battle",
+      "status": "confirmed",
+      "decision": 1474,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 1474,
+        "game_time_min": 47.7,
+        "wall_time_min": 21.3,
+        "model_calls": 676,
+        "calls_by_role": {
+          "choose": 545,
+          "plan": 131
+        },
+        "prompt_tokens": 3197840,
+        "completion_tokens": 138162,
+        "cost_usd": 0.3889,
+        "fallback_answers": 0,
+        "invalid_replies": 12,
+        "model_errors": 0,
+        "actions": 1474,
+        "steps": 4017,
+        "maps_known": 15,
+        "battles": {
+          "lost": 1,
+          "won": 30,
+          "ran away": 8
+        },
+        "party": [
+          "CHARMANDER L12"
+        ],
+        "money": 3060
+      },
+      "checkpoint": "checkpoints/20261116-120635-b-first_trainer_win",
+      "session": "20261118-101335"
+    },
+    "town_pewter_city": {
+      "source": "code",
+      "id": "town_pewter_city",
+      "title": "Reached PEWTER CITY",
+      "status": "confirmed",
+      "decision": 1615,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 1615,
+        "game_time_min": 51.6,
+        "wall_time_min": 23.5,
+        "model_calls": 737,
+        "calls_by_role": {
+          "choose": 590,
+          "plan": 147
+        },
+        "prompt_tokens": 3540598,
+        "completion_tokens": 152998,
+        "cost_usd": 0.4306,
+        "fallback_answers": 0,
+        "invalid_replies": 12,
+        "model_errors": 0,
+        "actions": 1615,
+        "steps": 4315,
+        "maps_known": 17,
+        "battles": {
+          "lost": 1,
+          "won": 34,
+          "ran away": 8
+        },
+        "party": [
+          "CHARMANDER L13"
+        ],
+        "money": 3220
+      },
+      "checkpoint": "checkpoints/20261116-120635-b-town_pewter_city",
+      "session": "20261118-101335"
+    }
+  },
+  "totals": {
+    "plan_calls": 284,
+    "model_calls": 1485,
+    "calls_plan": 284,
+    "model_tokens": 8170681,
+    "prompt_tokens": 7886489,
+    "completion_tokens": 284192,
+    "cost_usd": 0.7714344999999999,
+    "calls_choose": 1201,
+    "actions_attempted": 3319,
+    "frames": 312386,
+    "steps_confirmed": 7204,
+    "map_transitions": 84,
+    "wall_ms": 4426178,
+    "milestone_candidates": 2,
+    "milestones_confirmed": 1,
+    "invalid_replies": 72,
+    "options_withheld": 113,
+    "milestones_pending": 1,
+    "recoveries": 17,
+    "plan_cut_off": 7,
+    "rejected": 2
+  },
+  "behaviour": {
+    "fallback_answers": 0,
+    "plans_cut_off": 0,
+    "stuck_reviews": 1,
+    "goals_parked": 0,
+    "picker_reports": 5,
+    "nothing_new": 2,
+    "plan_finished": 0,
+    "new_conversation": 0,
+    "battle_ended": 1,
+    "new_map": 0,
+    "invalid_replys": 1
+  },
+  "actions": {
+    "completed": 915,
+    "interrupted": 20,
+    "no_progress": 6
+  },
+  "end": null,
+  "latency_s": {
+    "plan": 6.8,
+    "choose": 4.71
+  }
+}

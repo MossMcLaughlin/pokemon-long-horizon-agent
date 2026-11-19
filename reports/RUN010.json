@@ -1,0 +1,241 @@
+{
+  "metrics": {
+    "ladder_reached": 2,
+    "furthest": "Won a trainer battle",
+    "milestones_reached": 3,
+    "sessions": 2,
+    "decisions": 850,
+    "model_calls": 400,
+    "plan_calls": 104,
+    "choose_calls": 296,
+    "prompt_tokens": 1418877,
+    "completion_tokens": 59687,
+    "cost_usd": 0.0,
+    "wall_hours": 0.78,
+    "game_hours": 0.33,
+    "steps": 1161,
+    "calls_per_ladder_milestone": 200.0,
+    "tokens_per_call": 3696,
+    "decisions_per_call": 2.12,
+    "steps_per_call": 2.9,
+    "seconds_per_call": 7.1,
+    "invalid_reply_rate": 0.037,
+    "fallback_answers": 51,
+    "model_errors": 0,
+    "plan_moves_direct": 0,
+    "stuck_reviews": 13,
+    "goals_parked": 1,
+    "options_withheld": 95,
+    "actions_completed_share": 0.749
+  },
+  "ladder": [
+    {
+      "id": "starter",
+      "title": "Got a starter Pok\u00e9mon",
+      "decision": 133,
+      "calls": 83,
+      "tokens": 259418,
+      "cost_usd": 0.0,
+      "wall_min": 8.0,
+      "game_min": 3.1,
+      "calls_since": 83,
+      "party": "CHARMANDER L5"
+    },
+    {
+      "id": "first_trainer_win",
+      "title": "Won a trainer battle",
+      "decision": 194,
+      "calls": 102,
+      "tokens": 320659,
+      "cost_usd": 0.0,
+      "wall_min": 10.3,
+      "game_min": 4.5,
+      "calls_since": 19,
+      "party": "CHARMANDER L6"
+    }
+  ],
+  "name": "RUN010",
+  "sessions": [
+    {
+      "session": "20261118-163249",
+      "label": "AUTONOMOUS-NEW",
+      "code": "0166cbe",
+      "models": {
+        "plan": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "choose": "inclusionai/ling-3.2-flash:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "fixtures/states/newgame.state",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 400,
+      "wall_min": 47.1
+    },
+    {
+      "session": "20261119-125516",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "bcde27b",
+      "models": {
+        "plan": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "choose": "inclusionai/ling-3.2-flash:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "checkpoints/20261118-163249-end",
+      "status": "running?",
+      "reason": "",
+      "calls": 0,
+      "wall_min": 0.0
+    }
+  ],
+  "missing_before": {},
+  "milestones": {
+    "starter": {
+      "source": "code",
+      "id": "starter",
+      "title": "Got a starter Pok\u00e9mon",
+      "status": "confirmed",
+      "decision": 133,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 133,
+        "game_time_min": 3.1,
+        "wall_time_min": 8.0,
+        "model_calls": 83,
+        "calls_by_role": {
+          "choose": 59,
+          "plan": 24
+        },
+        "prompt_tokens": 246938,
+        "completion_tokens": 12480,
+        "cost_usd": 0.0,
+        "fallback_answers": 0,
+        "invalid_replies": 1,
+        "model_errors": 0,
+        "actions": 133,
+        "steps": 200,
+        "maps_known": 5,
+        "battles": {},
+        "party": [
+          "CHARMANDER L5"
+        ],
+        "money": 3000
+      },
+      "checkpoint": "checkpoints/20261118-163249-b-starter",
+      "session": "20261118-163249"
+    },
+    "first_trainer_win": {
+      "source": "code",
+      "id": "first_trainer_win",
+      "title": "Won a trainer battle",
+      "status": "confirmed",
+      "decision": 194,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 194,
+        "game_time_min": 4.5,
+        "wall_time_min": 10.3,
+        "model_calls": 102,
+        "calls_by_role": {
+          "choose": 74,
+          "plan": 28
+        },
+        "prompt_tokens": 305846,
+        "completion_tokens": 14813,
+        "cost_usd": 0.0,
+        "fallback_answers": 0,
+        "invalid_replies": 1,
+        "model_errors": 0,
+        "actions": 194,
+        "steps": 203,
+        "maps_known": 5,
+        "battles": {
+          "won": 1
+        },
+        "party": [
+          "CHARMANDER L6"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261118-163249-b-first_trainer_win",
+      "session": "20261118-163249"
+    },
+    "first_wild_win": {
+      "source": "code",
+      "id": "first_wild_win",
+      "title": "Won a wild battle",
+      "status": "confirmed",
+      "decision": 309,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 309,
+        "game_time_min": 7.8,
+        "wall_time_min": 18.6,
+        "model_calls": 178,
+        "calls_by_role": {
+          "choose": 132,
+          "plan": 46
+        },
+        "prompt_tokens": 591684,
+        "completion_tokens": 25320,
+        "cost_usd": 0.0,
+        "fallback_answers": 0,
+        "invalid_replies": 1,
+        "model_errors": 0,
+        "actions": 309,
+        "steps": 471,
+        "maps_known": 6,
+        "battles": {
+          "won": 2
+        },
+        "party": [
+          "CHARMANDER L6"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261118-163249-b-first_wild_win",
+      "session": "20261118-163249"
+    }
+  },
+  "totals": {
+    "plan_calls": 104,
+    "model_calls": 400,
+    "calls_plan": 104,
+    "model_tokens": 1478564,
+    "prompt_tokens": 1418877,
+    "completion_tokens": 59687,
+    "calls_choose": 296,
+    "actions_attempted": 850,
+    "frames": 70889,
+    "steps_confirmed": 1161,
+    "map_transitions": 28,
+    "wall_ms": 2825217,
+    "invalid_replies": 6,
+    "options_withheld": 95
+  },
+  "behaviour": {
+    "fallback_answers": 51,
+    "plans_cut_off": 0,
+    "stuck_reviews": 13,
+    "goals_parked": 1,
+    "picker_reports": 36,
+    "nothing_new": 21,
+    "plan_finished": 24,
+    "new_conversation": 10,
+    "battle_ended": 15,
+    "new_map": 5,
+    "invalid_replys": 15
+  },
+  "actions": {
+    "completed": 786,
+    "interrupted": 197,
+    "uncertain": 4,
+    "blocked": 25,
+    "failed": 1,
+    "no_progress": 37
+  },
+  "end": null,
+  "latency_s": {
+    "plan": 6.16,
+    "choose": 3.99
+  }
+}

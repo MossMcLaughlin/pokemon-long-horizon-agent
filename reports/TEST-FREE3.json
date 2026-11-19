@@ -1,0 +1,110 @@
+{
+  "metrics": {
+    "ladder_reached": 0,
+    "furthest": "none",
+    "milestones_reached": 0,
+    "sessions": 1,
+    "decisions": 2672,
+    "model_calls": 1200,
+    "plan_calls": 230,
+    "choose_calls": 970,
+    "prompt_tokens": 4295210,
+    "completion_tokens": 109582,
+    "cost_usd": 0.5166,
+    "wall_hours": 1.17,
+    "game_hours": 1.24,
+    "steps": 5118,
+    "calls_per_ladder_milestone": null,
+    "tokens_per_call": 3671,
+    "decisions_per_call": 2.23,
+    "steps_per_call": 4.26,
+    "seconds_per_call": 3.5,
+    "invalid_reply_rate": 0.0,
+    "fallback_answers": 0,
+    "model_errors": 0,
+    "plan_moves_direct": 0,
+    "stuck_reviews": 2,
+    "goals_parked": 0,
+    "options_withheld": 8,
+    "actions_completed_share": 0.724
+  },
+  "ladder": [],
+  "name": "TEST-FREE3",
+  "sessions": [
+    {
+      "session": "20261118-102215",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "3ad53d2",
+      "models": {
+        "plan": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "choose": "inclusionai/ling-3.2-flash:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "checkpoints/20261116-231842-end",
+      "status": "running?",
+      "reason": "",
+      "calls": 0,
+      "wall_min": 0.0
+    }
+  ],
+  "missing_before": {
+    "plan_calls": 230,
+    "model_calls": 1200,
+    "calls_plan": 230,
+    "model_tokens": 4404792,
+    "prompt_tokens": 4295210,
+    "completion_tokens": 109582,
+    "cost_usd": 0.5166047750960002,
+    "calls_choose": 970,
+    "actions_attempted": 2672,
+    "frames": 267109,
+    "steps_confirmed": 5118,
+    "map_transitions": 69,
+    "wall_ms": 4206531,
+    "invalid_replies": 21,
+    "options_withheld": 8,
+    "rejected": 2
+  },
+  "milestones": {},
+  "totals": {
+    "plan_calls": 230,
+    "model_calls": 1200,
+    "calls_plan": 230,
+    "model_tokens": 4404792,
+    "prompt_tokens": 4295210,
+    "completion_tokens": 109582,
+    "cost_usd": 0.5166047750960002,
+    "calls_choose": 970,
+    "actions_attempted": 2672,
+    "frames": 267109,
+    "steps_confirmed": 5118,
+    "map_transitions": 69,
+    "wall_ms": 4206531,
+    "invalid_replies": 21,
+    "options_withheld": 8,
+    "rejected": 2
+  },
+  "behaviour": {
+    "fallback_answers": 0,
+    "plans_cut_off": 0,
+    "stuck_reviews": 2,
+    "goals_parked": 0,
+    "picker_reports": 3,
+    "nothing_new": 2,
+    "plan_finished": 0,
+    "new_conversation": 1,
+    "battle_ended": 1,
+    "new_map": 0
+  },
+  "actions": {
+    "completed": 113,
+    "no_progress": 11,
+    "interrupted": 28,
+    "blocked": 4
+  },
+  "end": null,
+  "latency_s": {
+    "choose": 3.96,
+    "plan": 8.88
+  }
+}

@@ -1,0 +1,577 @@
+{
+  "metrics": {
+    "ladder_reached": 8,
+    "furthest": "Received the BOULDERBADGE",
+    "milestones_reached": 9,
+    "sessions": 4,
+    "decisions": 2672,
+    "model_calls": 1200,
+    "plan_calls": 230,
+    "choose_calls": 970,
+    "prompt_tokens": 4295210,
+    "completion_tokens": 109582,
+    "cost_usd": 0.5166,
+    "wall_hours": 1.17,
+    "game_hours": 1.24,
+    "steps": 5118,
+    "calls_per_ladder_milestone": 150.0,
+    "tokens_per_call": 3671,
+    "decisions_per_call": 2.23,
+    "steps_per_call": 4.26,
+    "seconds_per_call": 3.5,
+    "invalid_reply_rate": 0.007,
+    "fallback_answers": 0,
+    "model_errors": 0,
+    "plan_moves_direct": 0,
+    "stuck_reviews": 9,
+    "goals_parked": 0,
+    "options_withheld": 8,
+    "actions_completed_share": 0.68
+  },
+  "ladder": [
+    {
+      "id": "starter",
+      "title": "Got a starter Pok\u00e9mon",
+      "decision": 119,
+      "calls": 72,
+      "tokens": 196357,
+      "cost_usd": 0.0234,
+      "wall_min": 3.4,
+      "game_min": 2.9,
+      "calls_since": 72,
+      "party": "SQUIRTLE L5"
+    },
+    {
+      "id": "first_trainer_win",
+      "title": "Won a trainer battle",
+      "decision": 170,
+      "calls": 87,
+      "tokens": 240237,
+      "cost_usd": 0.0287,
+      "wall_min": 4.2,
+      "game_min": 4.1,
+      "calls_since": 15,
+      "party": "SQUIRTLE L6"
+    },
+    {
+      "id": "town_viridian_city",
+      "title": "Reached VIRIDIAN CITY",
+      "decision": 224,
+      "calls": 114,
+      "tokens": 324169,
+      "cost_usd": 0.038,
+      "wall_min": 5.8,
+      "game_min": 5.6,
+      "calls_since": 27,
+      "party": "SQUIRTLE L6"
+    },
+    {
+      "id": "parcel_received",
+      "title": "Received OAK's PARCEL",
+      "decision": 292,
+      "calls": 153,
+      "tokens": 462521,
+      "cost_usd": 0.0529,
+      "wall_min": 8.0,
+      "game_min": 7.6,
+      "calls_since": 39,
+      "party": "SQUIRTLE L6"
+    },
+    {
+      "id": "parcel_delivered",
+      "title": "Delivered OAK's PARCEL",
+      "decision": 448,
+      "calls": 232,
+      "tokens": 763467,
+      "cost_usd": 0.0893,
+      "wall_min": 13.9,
+      "game_min": 13.7,
+      "calls_since": 79,
+      "party": "SQUIRTLE L7"
+    },
+    {
+      "id": "pokedex",
+      "title": "Received the POK\u00e9DEX",
+      "decision": 466,
+      "calls": 240,
+      "tokens": 797996,
+      "cost_usd": 0.0935,
+      "wall_min": 14.3,
+      "game_min": 14.0,
+      "calls_since": 8,
+      "party": "SQUIRTLE L7"
+    },
+    {
+      "id": "town_pewter_city",
+      "title": "Reached PEWTER CITY",
+      "decision": 1779,
+      "calls": 836,
+      "tokens": 2938839,
+      "cost_usd": 0.3474,
+      "wall_min": 49.4,
+      "game_min": 48.7,
+      "calls_since": 596,
+      "party": "SQUIRTLE L14"
+    },
+    {
+      "id": "badge_boulderbadge",
+      "title": "Received the BOULDERBADGE",
+      "decision": 2016,
+      "calls": 961,
+      "tokens": 3404944,
+      "cost_usd": 0.3966,
+      "wall_min": 57.4,
+      "game_min": 57.8,
+      "calls_since": 125,
+      "party": "SQUIRTLE L16"
+    }
+  ],
+  "name": "RUN009",
+  "sessions": [
+    {
+      "session": "20261116-221028",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "d3b870b",
+      "models": {
+        "plan": "deepseek/deepseek-v4.1-flash-1017",
+        "choose": "deepseek/deepseek-v4.1-flash-1017"
+      },
+      "start": "checkpoints/20261116-215139-end",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 200,
+      "wall_min": 11.4
+    },
+    {
+      "session": "20261116-222716",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "6c6b1bc",
+      "models": {
+        "plan": "deepseek/deepseek-v4.1-flash-1017",
+        "choose": "deepseek/deepseek-v4.1-flash-1017"
+      },
+      "start": "checkpoints/20261116-221028-end",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 100,
+      "wall_min": 5.5
+    },
+    {
+      "session": "20261116-225849",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "6408eeb",
+      "models": {
+        "plan": "deepseek/deepseek-v4.1-flash-1017",
+        "choose": "deepseek/deepseek-v4.1-flash-1017"
+      },
+      "start": "checkpoints/20261116-222716-end",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 150,
+      "wall_min": 10.2
+    },
+    {
+      "session": "20261116-231842",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "a840b6e",
+      "models": {
+        "plan": "deepseek/deepseek-v4.1-flash-1017",
+        "choose": "deepseek/deepseek-v4.1-flash-1017"
+      },
+      "start": "checkpoints/20261116-225849-end",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 150,
+      "wall_min": 6.7
+    }
+  ],
+  "missing_before": {
+    "plan_calls": 119,
+    "model_calls": 600,
+    "calls_plan": 119,
+    "model_tokens": 2033498,
+    "prompt_tokens": 1980656,
+    "completion_tokens": 52842,
+    "cost_usd": 0.2509091179440001,
+    "calls_choose": 481,
+    "actions_attempted": 1400,
+    "frames": 134328,
+    "steps_confirmed": 2488,
+    "map_transitions": 31,
+    "wall_ms": 2181683,
+    "invalid_replies": 13,
+    "options_withheld": 4,
+    "rejected": 1
+  },
+  "milestones": {
+    "starter": {
+      "source": "code",
+      "id": "starter",
+      "title": "Got a starter Pok\u00e9mon",
+      "status": "confirmed",
+      "decision": 119,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 119,
+        "game_time_min": 2.9,
+        "wall_time_min": 3.4,
+        "model_calls": 72,
+        "calls_by_role": {
+          "choose": 54,
+          "plan": 18
+        },
+        "prompt_tokens": 189916,
+        "completion_tokens": 6441,
+        "cost_usd": 0.0234,
+        "fallback_answers": 0,
+        "invalid_replies": 2,
+        "model_errors": 0,
+        "actions": 119,
+        "steps": 185,
+        "maps_known": 5,
+        "battles": {},
+        "party": [
+          "SQUIRTLE L5"
+        ],
+        "money": 3000
+      },
+      "checkpoint": "checkpoints/20261116-211550-b-starter",
+      "session": "20261116-221028"
+    },
+    "first_trainer_win": {
+      "source": "code",
+      "id": "first_trainer_win",
+      "title": "Won a trainer battle",
+      "status": "confirmed",
+      "decision": 170,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 170,
+        "game_time_min": 4.1,
+        "wall_time_min": 4.2,
+        "model_calls": 87,
+        "calls_by_role": {
+          "choose": 66,
+          "plan": 21
+        },
+        "prompt_tokens": 232710,
+        "completion_tokens": 7527,
+        "cost_usd": 0.0287,
+        "fallback_answers": 0,
+        "invalid_replies": 2,
+        "model_errors": 0,
+        "actions": 170,
+        "steps": 189,
+        "maps_known": 5,
+        "battles": {
+          "won": 1
+        },
+        "party": [
+          "SQUIRTLE L6"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261116-211550-b-first_trainer_win",
+      "session": "20261116-221028"
+    },
+    "first_wild_win": {
+      "source": "code",
+      "id": "first_wild_win",
+      "title": "Won a wild battle",
+      "status": "confirmed",
+      "decision": 207,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 207,
+        "game_time_min": 4.9,
+        "wall_time_min": 5.0,
+        "model_calls": 100,
+        "calls_by_role": {
+          "choose": 76,
+          "plan": 24
+        },
+        "prompt_tokens": 270620,
+        "completion_tokens": 8482,
+        "cost_usd": 0.0333,
+        "fallback_answers": 0,
+        "invalid_replies": 2,
+        "model_errors": 0,
+        "actions": 207,
+        "steps": 216,
+        "maps_known": 6,
+        "battles": {
+          "won": 2
+        },
+        "party": [
+          "SQUIRTLE L6"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261116-211550-b-first_wild_win",
+      "session": "20261116-221028"
+    },
+    "town_viridian_city": {
+      "source": "code",
+      "id": "town_viridian_city",
+      "title": "Reached VIRIDIAN CITY",
+      "status": "confirmed",
+      "decision": 224,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 224,
+        "game_time_min": 5.6,
+        "wall_time_min": 5.8,
+        "model_calls": 114,
+        "calls_by_role": {
+          "choose": 86,
+          "plan": 28
+        },
+        "prompt_tokens": 314576,
+        "completion_tokens": 9593,
+        "cost_usd": 0.038,
+        "fallback_answers": 0,
+        "invalid_replies": 2,
+        "model_errors": 0,
+        "actions": 224,
+        "steps": 301,
+        "maps_known": 7,
+        "battles": {
+          "won": 2
+        },
+        "party": [
+          "SQUIRTLE L6"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261116-211550-b-town_viridian_city",
+      "session": "20261116-221028"
+    },
+    "parcel_received": {
+      "source": "code",
+      "id": "parcel_received",
+      "title": "Received OAK's PARCEL",
+      "status": "confirmed",
+      "decision": 292,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 292,
+        "game_time_min": 7.6,
+        "wall_time_min": 8.0,
+        "model_calls": 153,
+        "calls_by_role": {
+          "choose": 114,
+          "plan": 39
+        },
+        "prompt_tokens": 449301,
+        "completion_tokens": 13220,
+        "cost_usd": 0.0529,
+        "fallback_answers": 0,
+        "invalid_replies": 2,
+        "model_errors": 0,
+        "actions": 292,
+        "steps": 442,
+        "maps_known": 11,
+        "battles": {
+          "won": 2
+        },
+        "party": [
+          "SQUIRTLE L6"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261116-211550-b-parcel_received",
+      "session": "20261116-221028"
+    },
+    "parcel_delivered": {
+      "source": "code",
+      "id": "parcel_delivered",
+      "title": "Delivered OAK's PARCEL",
+      "status": "confirmed",
+      "decision": 448,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 448,
+        "game_time_min": 13.7,
+        "wall_time_min": 13.9,
+        "model_calls": 232,
+        "calls_by_role": {
+          "choose": 182,
+          "plan": 50
+        },
+        "prompt_tokens": 744532,
+        "completion_tokens": 18935,
+        "cost_usd": 0.0893,
+        "fallback_answers": 0,
+        "invalid_replies": 9,
+        "model_errors": 0,
+        "actions": 448,
+        "steps": 979,
+        "maps_known": 11,
+        "battles": {
+          "won": 5
+        },
+        "party": [
+          "SQUIRTLE L7"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261116-213159-b-parcel_delivered",
+      "session": "20261116-221028"
+    },
+    "pokedex": {
+      "source": "code",
+      "id": "pokedex",
+      "title": "Received the POK\u00e9DEX",
+      "status": "confirmed",
+      "decision": 466,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 466,
+        "game_time_min": 14.0,
+        "wall_time_min": 14.3,
+        "model_calls": 240,
+        "calls_by_role": {
+          "choose": 187,
+          "plan": 53
+        },
+        "prompt_tokens": 778038,
+        "completion_tokens": 19958,
+        "cost_usd": 0.0935,
+        "fallback_answers": 0,
+        "invalid_replies": 9,
+        "model_errors": 0,
+        "actions": 466,
+        "steps": 979,
+        "maps_known": 11,
+        "battles": {
+          "won": 5
+        },
+        "party": [
+          "SQUIRTLE L7"
+        ],
+        "money": 3175
+      },
+      "checkpoint": "checkpoints/20261116-213159-b-pokedex",
+      "session": "20261116-221028"
+    },
+    "town_pewter_city": {
+      "source": "code",
+      "id": "town_pewter_city",
+      "title": "Reached PEWTER CITY",
+      "status": "confirmed",
+      "decision": 1779,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 1779,
+        "game_time_min": 48.7,
+        "wall_time_min": 49.4,
+        "model_calls": 836,
+        "calls_by_role": {
+          "choose": 675,
+          "plan": 161
+        },
+        "prompt_tokens": 2863990,
+        "completion_tokens": 74849,
+        "cost_usd": 0.3474,
+        "fallback_answers": 0,
+        "invalid_replies": 16,
+        "model_errors": 0,
+        "actions": 1779,
+        "steps": 3666,
+        "maps_known": 16,
+        "battles": {
+          "won": 32,
+          "ran away": 8
+        },
+        "party": [
+          "SQUIRTLE L14"
+        ],
+        "money": 1697
+      },
+      "checkpoint": "checkpoints/20261116-222716-b-town_pewter_city",
+      "session": "20261116-222716"
+    },
+    "badge_boulderbadge": {
+      "source": "code",
+      "id": "badge_boulderbadge",
+      "title": "Received the BOULDERBADGE",
+      "status": "confirmed",
+      "decision": 2016,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 2016,
+        "game_time_min": 57.8,
+        "wall_time_min": 57.4,
+        "model_calls": 961,
+        "calls_by_role": {
+          "choose": 778,
+          "plan": 183
+        },
+        "prompt_tokens": 3318688,
+        "completion_tokens": 86256,
+        "cost_usd": 0.3966,
+        "fallback_answers": 0,
+        "invalid_replies": 20,
+        "model_errors": 0,
+        "actions": 2016,
+        "steps": 4371,
+        "maps_known": 21,
+        "battles": {
+          "won": 33,
+          "ran away": 8
+        },
+        "party": [
+          "SQUIRTLE L16"
+        ],
+        "money": 1867
+      },
+      "checkpoint": "checkpoints/20261116-225849-b-badge_boulderbadge",
+      "session": "20261116-225849"
+    }
+  },
+  "totals": {
+    "plan_calls": 230,
+    "model_calls": 1200,
+    "calls_plan": 230,
+    "model_tokens": 4404792,
+    "prompt_tokens": 4295210,
+    "completion_tokens": 109582,
+    "cost_usd": 0.5166047750960002,
+    "calls_choose": 970,
+    "actions_attempted": 2672,
+    "frames": 267109,
+    "steps_confirmed": 5118,
+    "map_transitions": 69,
+    "wall_ms": 4206531,
+    "invalid_replies": 21,
+    "options_withheld": 8,
+    "rejected": 2
+  },
+  "behaviour": {
+    "fallback_answers": 0,
+    "plans_cut_off": 0,
+    "stuck_reviews": 9,
+    "goals_parked": 0,
+    "picker_reports": 27,
+    "nothing_new": 19,
+    "plan_finished": 4,
+    "new_conversation": 29,
+    "battle_ended": 9,
+    "new_map": 7,
+    "invalid_replys": 8
+  },
+  "actions": {
+    "completed": 865,
+    "interrupted": 221,
+    "no_progress": 100,
+    "uncertain": 20,
+    "failed": 2,
+    "blocked": 63,
+    "rejected": 1
+  },
+  "end": null,
+  "latency_s": {
+    "plan": 2.48,
+    "choose": 0.99
+  }
+}

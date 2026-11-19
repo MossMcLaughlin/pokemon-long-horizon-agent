@@ -96,13 +96,14 @@ def check(state, obs, n: int, counters: dict) -> list[dict]:
     return new
 
 
-def write(run_dir, manifest: dict, state, counters: dict) -> None:
-    """benchmark.json (everything) and benchmark.md (one table) for this session of the run."""
+def write(run_dir, manifest: dict, state, counters: dict, end: dict | None = None) -> None:
+    """benchmark.json (everything) and benchmark.md (one table) for this session of the run; `end` is the
+    `snapshot` at the end of the session (party, battles, maps known: evaluation.py reports them)."""
     records = sorted(state.benchmark.values(), key=lambda r: r["decision"])
     data = {"run_name": state.run_name or manifest.get("run_id"), "session": manifest.get("run_id"),
             "code_commit": manifest.get("code_commit"), "models": manifest.get("models"),
             "vision": manifest.get("vision"), "config_overrides": manifest.get("config_overrides"),
-            "milestones": records, "totals": {k: v for k, v in counters.items()}}
+            "milestones": records, "totals": {k: v for k, v in counters.items()}, "end": end}
     (run_dir / "benchmark.json").write_text(json.dumps(data, indent=2, default=str))
     rows = ["| Milestone | Decision | Game time (min) | Model calls | Tokens in / out | Cost (USD) | Party |",
             "|---|---|---|---|---|---|---|"]

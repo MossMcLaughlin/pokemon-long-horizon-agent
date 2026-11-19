@@ -43,6 +43,20 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--watch", action="store_true", help="show a real-time window")
     run.add_argument("--record", action="store_true", help="save video frames + decision panel (video.mp4 if ffmpeg)")
     run.add_argument("--verbose", action="store_true", help="print each model decision live")
+    run.add_argument("--reports-dir", type=Path, default=Path("reports"))
+
+    report = sub.add_parser("report", help="write reports/<RUN>.md and .json for a run (all its sessions), or the "
+                                           "leaderboard of all named runs with --all")
+    report.add_argument("run_name", nargs="?", help="e.g. RUN010 (a session id for an unnamed run)")
+    report.add_argument("--all", action="store_true", help="every named run, then reports/LEADERBOARD.md")
+    report.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    report.add_argument("--reports-dir", type=Path, default=Path("reports"))
+
+    compare = sub.add_parser("compare", help="compare two runs: reports/compare-<A>-vs-<B>.md")
+    compare.add_argument("run_a")
+    compare.add_argument("run_b")
+    compare.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    compare.add_argument("--reports-dir", type=Path, default=Path("reports"))
     return parser
 
 
@@ -59,6 +73,8 @@ def _commit() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command in ("report", "compare"):
+        return _report(args)
     from pokemon_agent.runner import Runner
 
     if args.command == "setup-newgame":
@@ -78,13 +94,36 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _report(args) -> int:
+    from pokemon_agent import evaluation
+
+    if args.command == "compare":
+        a, b = evaluation.load(args.run_a, args.runs_dir), evaluation.load(args.run_b, args.runs_dir)
+        args.reports_dir.mkdir(parents=True, exist_ok=True)
+        out = args.reports_dir / f"compare-{a['name']}-vs-{b['name']}.md"
+        out.write_text(evaluation.compare_md(a, b))
+        print(out)
+    elif args.all:
+        for name in evaluation.run_names(args.runs_dir):
+            print(evaluation.write_report(name, args.runs_dir, args.reports_dir))
+        args.reports_dir.mkdir(parents=True, exist_ok=True)
+        (args.reports_dir / "LEADERBOARD.md").write_text(evaluation.leaderboard_md(args.runs_dir))
+        print(args.reports_dir / "LEADERBOARD.md")
+    elif args.run_name:
+        print(evaluation.write_report(args.run_name, args.runs_dir, args.reports_dir))
+    else:
+        raise SystemExit("give a run name, or --all")
+    return 0
+
+
 QUOTA_MARGIN = 2  # leave a couple of free requests for diagnosis
 MIN_FREE_DISK_RECORD = 1 << 30  # a 60-decision recording is ~200 MB of frames
 
 
 def _run(args, Runner) -> int:
-    from pokemon_agent import benchmark, checkpoint
+    from pokemon_agent import benchmark, checkpoint, evaluation
     from pokemon_agent.agent import DIRECTED_LABEL, run_episode
+    from pokemon_agent.environment import observe
     from pokemon_agent.state import GOAL, AgentState
     from pokemon_agent.models import Models
     from pokemon_agent.recording import ConsoleObserver, Recorder, TranscriptObserver, VideoObserver
@@ -170,8 +209,14 @@ def _run(args, Runner) -> int:
                     print("recording:", recorder.error)
         # the episode returned between decisions: a safe boundary for the end-of-run checkpoint
         ckpt = checkpoint.write(args.checkpoints_dir, f"{log.run_id}-end", runner, state.to_dict(), metrics())
-        benchmark.write(log.dir, manifest | {"run_id": log.run_id}, state, metrics()["cumulative"])
+        cumulative = metrics()["cumulative"]
+        benchmark.write(log.dir, manifest | {"run_id": log.run_id}, state, cumulative,
+                        end=benchmark.snapshot(state, observe(runner), state.decisions, cumulative))
         print(json.dumps(summary))
         print(log.dir)
         print("checkpoint:", ckpt)
+        try:  # the run's report, all sessions so far (evaluation.py)
+            print("report:", evaluation.write_report(state.run_name or log.run_id, args.runs_dir, args.reports_dir))
+        except (OSError, ValueError, KeyError) as e:
+            print("report failed:", e)
     return 0
