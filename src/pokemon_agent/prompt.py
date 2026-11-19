@@ -421,12 +421,31 @@ def _events(obs, state, withheld) -> str:
     return ("Recent events:\n" + "\n".join(state.events[-EVENTS_SHOWN:])) if state and state.events else ""
 
 
+TERRAIN = {"~": "~ water (not walkable; SURF crosses it)", "T": "T small tree (blocks the way; CUT clears it)",
+           "v": "v ledge (walking down into it jumps over it; one way, it cannot be climbed back)",
+           "<": "< ledge (walking left into it jumps over it; one way)",
+           ">": "> ledge (walking right into it jumps over it; one way)"}
+
+
+def _terrain_legend(smap) -> str:
+    """Legend for the special ground on this screen only (D-103)."""
+    shown = [t for ch, t in TERRAIN.items() if ch in smap.cells.values()]
+    if smap.surfing:
+        shown = [TERRAIN_SURFING] + [t for t in shown if not t.startswith("~")]
+    return ("Also on screen: " + "; ".join(shown) + ".") if shown else ""
+
+
+TERRAIN_SURFING = "~ water (you are surfing: you can move over it; stepping onto land gets off)"
+
+
 def _screen(obs, state, withheld) -> str:
     smap, n = obs.screen_map, obs.nav
     if smap is None:
         return ""
     parts = ["Screen (map cells you can see; @ you, . walkable, , tall grass (walkable), # blocked, D door/exit, "
              "S sign or thing to read (not walkable: read it from a cell next to it), P person):\n" + smap.text()]
+    if terrain := _terrain_legend(smap):
+        parts.append(terrain)
     if grass := sorted(c for c in smap.grass if smap.cells.get(c) == "." or c == (n.x, n.y)):
         near = min(grass, key=lambda c: abs(c[0] - n.x) + abs(c[1] - n.y))
         parts.append(f"Tall grass on screen: {len(grass)} cells, nearest at ({near[0]},{near[1]}); wild Pokémon "

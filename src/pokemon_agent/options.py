@@ -13,6 +13,7 @@ from pokemon_agent import controller, navigation
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.memory import DELTAS, SpatialMemory
 from pokemon_agent.runner import FrameLimitReached, Runner
+from pokemon_agent.screen_map import SOLID
 
 WAIT_FRAMES = 30
 ACTION_MAX_FRAMES = 18_000  # 5 min of game time per chosen option, ~3x the longest ever (RUN 20261114-195720 explore, 5685)
@@ -22,7 +23,7 @@ REPEAT_LIMIT = 2  # progress monitor: withhold an option after this many picks f
 
 @dataclass(frozen=True)
 class Option:
-    kind: str  # go | talk | explore | warp | step | advance | select | press | wait | fight | catch | name
+    kind: str  # go | talk | face | explore | warp | step | advance | select | press | wait | fight | catch | name
     arg: str = ""
     target: tuple = ()  # warp: (x, y, direction, to_map); go, talk: (x, y)
     note: str = ""  # facts shown to the model, e.g. counts; not part of the option's identity
@@ -35,6 +36,9 @@ class Option:
             text = f"go to x {self.target[0]}, y {self.target[1]}"
         elif self.kind == "talk" and self.arg == "sign":
             text = f"read the sign at x {self.target[0]}, y {self.target[1]} (walks next to it, faces it, presses A)"
+        elif self.kind == "face":
+            text = (f"face the {self.arg} at x {self.target[0]}, y {self.target[1]} (walks next to it and faces it; "
+                    f"then use {FIELD_MOVES[self.arg]} from the START menu's POKéMON list)")
         elif self.kind == "talk":
             text = f"talk to the {self.arg} at x {self.target[0]}, y {self.target[1]} (walks next to it, faces it, presses A)"
         elif self.kind == "warp":
@@ -69,6 +73,8 @@ class Option:
         return (self.kind, self.arg, self.target)
 
 
+FIELD_MOVES = {"water": "SURF", "tree": "CUT"}  # D-103: a move that works on that cell when faced
+FACE_CELLS = {"water": "~", "tree": "T"}
 UNREACHED_LIMIT = 2  # an off-screen GO target with no way found this many times is not offered again (RUN008)
 
 
@@ -86,6 +92,7 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
                 opts += [Option("talk", look.split(",")[0], c) for c, look in sorted(obs.screen_map.looks.items())
                          if not _unreachable(memory, obs, c)]
                 opts += [Option("talk", "sign", c) for c in obs.screen_map.signs() if not _unreachable(memory, obs, c)]
+                opts += _face_options(obs, memory)
             visited = memory.map(obs.nav.map_id).visited
             smap = obs.screen_map
             for d in controller.DIRECTIONS:
@@ -303,11 +310,13 @@ def execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory | 
 def _execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory | None = None) -> Outcome:
     if epoch != runner.epoch:
         return Outcome("rejected", "stale_epoch", 0, ())
-    if option.kind in ("explore", "warp", "go", "talk"):
+    if option.kind in ("explore", "warp", "go", "talk", "face"):
         if option.kind == "go":
             sk = navigation.go_to(runner, memory, option.target)
         elif option.kind == "talk":
             sk = navigation.talk_to(runner, memory, option.target)
+        elif option.kind == "face":
+            sk = navigation.talk_to(runner, memory, option.target, press=False)
         elif option.kind == "explore":
             sk = navigation.explore(runner, memory, option.arg)
         else:
@@ -494,7 +503,10 @@ def resolve(reply: str, options: list[Option], obs: Observation,
         cell = (obs.screen_map.cells if obs.screen_map is not None else {}).get(go) or seen.get(go)
         if cell in ("P", "S"):  # nobody can stand on a person or sign: walking to one means talking to it
             return resolve(f"ANSWER: TALK {go[0]} {go[1]}", options, obs, memory)
-        if cell == "#":  # a wall or counter: go as close as the ground allows (the planner often names the goal)
+        surfing = obs.screen_map is not None and obs.screen_map.surfing
+        if cell == "T" or cell == "~" and not surfing:  # walking onto it is impossible: go next to it and face it
+            return Option("face", "tree" if cell == "T" else "water", _shore(obs, go, cell)), ""
+        if cell in SOLID and not (cell == "~" and surfing):  # a wall or counter: go as close as the ground allows (the planner often names the goal)
             near = _nearest_walkable(obs, memory, go)
             if near is None:
                 return None, (f"x {go[0]}, y {go[1]} is blocked (a wall, counter or object) and no walkable cell "
@@ -513,6 +525,29 @@ def resolve(reply: str, options: list[Option], obs: Observation,
     if options[idx].kind == "name" and not options[idx].arg:
         return None, "Give the name: ANSWER: NAME <letters>."
     return options[idx], ""
+
+
+def _face_options(obs: Observation, memory: SpatialMemory) -> list[Option]:
+    """The nearest visible water / small tree with walkable ground next to it, when a party Pokémon knows the move
+    that works on it (SURF, CUT) and the player is not already surfing."""
+    smap, here, out = obs.screen_map, (obs.nav.x, obs.nav.y), []
+    known = {m for p in obs.party for m, _ in p.moves}
+    for kind, ch in FACE_CELLS.items():
+        if FIELD_MOVES[kind] not in known or smap.surfing:
+            continue
+        cells = [c for c, v in smap.cells.items() if v == ch and not _unreachable(memory, obs, c)
+                 and any(smap.cells.get((c[0] + dx, c[1] + dy)) == "." for dx, dy in DELTAS.values())]
+        if cells:
+            out.append(Option("face", kind, min(cells, key=lambda c: abs(c[0] - here[0]) + abs(c[1] - here[1]))))
+    return out
+
+
+def _shore(obs: Observation, go, ch: str):
+    """`go`, or (water far out) the visible cell of the same kind nearest it that has walkable ground next to it."""
+    cells = obs.screen_map.cells if obs.screen_map is not None else {}
+    edge = [c for c, v in cells.items() if v == ch
+            and any(cells.get((c[0] + dx, c[1] + dy)) == "." for dx, dy in DELTAS.values())]
+    return min(edge, key=lambda c: (abs(c[0] - go[0]) + abs(c[1] - go[1]), c)) if edge else go
 
 
 def _exit_from(memory: SpatialMemory | None, map_id: int, cell) -> str | None:

@@ -203,7 +203,8 @@ def _go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_ste
                     if "map_changed" in res.outcomes or res.termination != "completed":
                         return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)
             return _finish(out, "completed", "arrived")
-        route = memory.route(obs.nav.map_id, here, goal, obs.screen_map.cells if obs.screen_map else None)
+        smap = obs.screen_map
+        route = memory.route(obs.nav.map_id, here, goal, smap.cells if smap else None, bool(smap and smap.surfing))
         if not route:
             return _finish(out, "blocked", "no_way_closer_found" if out.steps else "unreachable")
         if len(route) == 1 and memory.map(obs.nav.map_id).blocked[(*here, route[0])] >= BLOCKED_AVOID:
@@ -238,11 +239,12 @@ def _talk_spot(smap, target, here, reach):
     return None
 
 
-def talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_steps: int = 40) -> SkillResult:
-    """`_talk_to`, remembering on the map a target no cell next to which could be reached (options stop offering it
+def talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_steps: int = 40,
+            press: bool = True) -> SkillResult:
+    """`_talk_to` (with `press` False: only walk next to it and face it, e.g. water or a tree), remembering on the map a target no cell next to which could be reached (options stop offering it
     after two such failures, as for GO targets: RUN009 tried one item ball in a closed pocket of the forest 6 times)."""
     m = memory.map(observe(runner).nav.map_id)
-    out = _talk_to(runner, memory, target, max_steps)
+    out = _talk_to(runner, memory, target, max_steps, press)
     if out.reason in ("no_reachable_cell_next_to_target", "could_not_get_next_to_target"):
         m.unreached[target] += 1
     elif out.status == "completed":
@@ -250,7 +252,8 @@ def talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_
     return out
 
 
-def _talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_steps: int = 40) -> SkillResult:
+def _talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max_steps: int = 40,
+             press: bool = True) -> SkillResult:
     """Walk next to the person or thing on visible cell `target`, face it, press A. Completed when a text
     box (or menu) opens. A person who walks off is followed if still within FOLLOW_RADIUS of where they were."""
     out = SkillResult("failed", "")
@@ -269,7 +272,7 @@ def _talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max
             if not near:
                 return _finish(out, "blocked", "person_walked_away")
             target = min(near, key=lambda c: abs(c[0] - target[0]) + abs(c[1] - target[1]))
-        spot = _talk_spot(smap, target, here, lambda c: memory.route(obs.nav.map_id, here, c, smap.cells))
+        spot = _talk_spot(smap, target, here, lambda c: memory.route(obs.nav.map_id, here, c, smap.cells, smap.surfing))
         if spot is None:
             return _finish(out, "blocked", "no_reachable_cell_next_to_target")
         cell, facing = spot
@@ -293,6 +296,8 @@ def _talk_to(runner: Runner, memory: SpatialMemory, target: tuple[int, int], max
                 return _finish(out, "interrupted", res.reason)
             if res.reason == "input_ignored":  # the game ignored the turn (a script just ended): not facing it yet
                 continue  # (RUN008 #1792: A was pressed facing away from the gym sign: "nothing to talk to")
+        if not press:
+            return _finish(out, "completed", "facing_target")
         res = controller.press_a_to_talk(runner, epoch=runner.epoch)
         out.actions.append(res)
         if res.termination == "completed":

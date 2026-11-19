@@ -69,3 +69,8 @@ Code: `src/pokemon_agent/screen.py` (`CHARMAP`). Anything not in the map decodes
 | Bag | wNumBagItems / wBagItems | 0xD31D / 0xD31E | count, then (item id, quantity) pairs, 0xFF ends, max 20 (A2 bag) | yes: empty after the starter (`test_party_reader_after_taking_the_starter`) |
 | Money | wPlayerMoney | 0xD347 | 3 bytes BCD (A2 money) | yes: ¥3000 at the start of a new game |
 | Item names | ROM ItemNames | 0x472B (bank 1) | 0x53 names, 0x50-terminated, id 1 = MASTER BALL; HM01.. from 0xC4, TM01.. from 0xC9 (named by number, as the game does) | yes: POKé BALL = 4, OAK's PARCEL = 0x46 |
+| Tileset headers (D-087) | ROM Tilesets | 0xC7BE (24 × 12 B) | bytes 5-6 collision pointer (matched against wTilesetCollisionPtr), byte 10 grass tile | yes: overworld grass 0x52, forest 0x20, plateau 0x45 |
+| Water tilesets (D-103) | ROM WaterTilesets | 0xE8E0 (0xFF ends) | tileset ids where SURF works; water 0x14, shore 0x32/0x48 (not 0x32 in SHIP_PORT) | yes: Pallet Town south shore (4-7, 14-17), SURF and back onto land |
+| Cut trees (D-103) | UsedCut compares | 0xEF65 | 0x3D overworld, 0x50 gym (DOJO shares the gym's header) | yes: Route 2 (5,10) cut with the agent's options |
+| Ledges (D-103) | ROM LedgeTiles | 0x1A6CF (4 B, 0xFF ends) | (facing, tile stood on, ledge tile, button); overworld tileset only | yes: Viridian row 27 under the Center jumped; Route 2 gate-house wall tiles are not ledges |
+| Tile-pair walls (D-103) | ROM TilePairCollisionsLand / Water | 0x0C7E (3 B, 0xFF ends, water table next) | (tileset, tile, tile): no step between the two, either way | yes: Mt. Moon 1F (9,22)-(10,22) |

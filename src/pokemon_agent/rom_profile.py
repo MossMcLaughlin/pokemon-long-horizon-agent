@@ -8,6 +8,7 @@ Reads are enabled only when the ROM's SHA-1 is known; otherwise readers return
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from pokemon_agent.runner import Runner
@@ -37,6 +38,15 @@ TOWN_MAP_BANK = 0x1C
 MAX_COLLISION_IDS = 64
 TILESETS_ROM = 0xC7BE  # ROM Tilesets headers (bank 3): 12 bytes each; bytes 5-6 collision pointer, byte 10 grass tile
 TILESET_COUNT, TILESET_SIZE = 24, 12
+# D-103 terrain on screen (like the grass tile): ROM tables and the tile ids the game's own code compares against
+WATER_TILESETS_ROM = 0xE8E0  # WaterTilesets (bank 3): tilesets where SURF works, 0xFF-terminated
+WATER_TILES = (0x14, 0x32, 0x48)  # water, and the two shore tiles SURF also crosses (IsNextTileShoreOrWater, 0xE8D0)
+SHIP_PORT_TILESET = 0x0E  # Vermilion dock: there 0x32 is the gangway, not water
+CUT_TREE_TILES = {0x00: 0x3D, 0x05: 0x50, 0x07: 0x50}  # tileset -> tree CUT clears (UsedCut, 0xEF65; DOJO = GYM graphics)
+LEDGES_ROM = 0x1A6CF  # LedgeTiles (overworld tileset only): (facing, tile stood on, ledge tile, button) per row, 0xFF
+LEDGE_BUTTONS = {0x80: "down", 0x40: "up", 0x20: "left", 0x10: "right"}
+TILE_PAIRS_ROM = 0x0C7E  # TilePairCollisionsLand, then ...Water: (tileset, tile, tile) per row, 0xFF each; no step
+# between two cells drawn with such a pair, either way (a cave's raised floor, the forest's edges)
 # Own party (A2 party summary, M07)
 PARTY_MONS = 0xD16B  # wPartyMons: 6 x 44 bytes
 PARTY_MON_SIZE = 44
@@ -121,18 +131,51 @@ def read_walkable_tiles(runner: Runner) -> frozenset[int] | None:
     return frozenset(ids)
 
 
-def read_grass_tile(runner: Runner) -> int | None:
-    """The tile id the current tileset draws tall grass with (None if it has none): the tileset is the one whose
-    header in ROM has the walkable-list pointer A11 already reads. Decodes what is on screen; no new RAM read."""
+@dataclass(frozen=True)
+class Terrain:
+    """Tile ids the current tileset draws special ground with, applied to visible cells only (D-087 grass, D-103)."""
+    grass: int | None = None
+    water: frozenset = frozenset()  # not walkable; SURF crosses it
+    trees: frozenset = frozenset()  # small trees CUT clears
+    ledges: tuple = ()  # (tile stood on, ledge tile, direction): the jump the game makes (other pairs: a wall)
+    edges: frozenset = frozenset()  # (tile, tile) pairs no step crosses, both orders (walking)
+    water_edges: frozenset = frozenset()  # ... while surfing
+
+
+@lru_cache(maxsize=4)
+def _terrain_tables(rom_path: str) -> dict[tuple[int, int], Terrain]:
+    """Collision pointer -> Terrain, for every tileset (tilesets sharing a pointer share graphics too)."""
+    rom = Path(rom_path).read_bytes()
+    water_sets = set(rom[WATER_TILESETS_ROM:WATER_TILESETS_ROM + TILESET_COUNT].split(b"\xff")[0])
+    ledges, i = {}, LEDGES_ROM
+    while rom[i] != 0xFF:
+        ledges[rom[i + 1], rom[i + 2]] = LEDGE_BUTTONS[rom[i + 3]]
+        i += 4
+    pairs, i = ({}, {}), TILE_PAIRS_ROM
+    for table in pairs:
+        while rom[i] != 0xFF:
+            table.setdefault(rom[i], set()).update({(rom[i + 1], rom[i + 2]), (rom[i + 2], rom[i + 1])})
+            i += 3
+        i += 1
+    out = {}
+    for t in range(TILESET_COUNT):
+        e = rom[TILESETS_ROM + t * TILESET_SIZE:TILESETS_ROM + (t + 1) * TILESET_SIZE]
+        water = WATER_TILES[:1] if t == SHIP_PORT_TILESET else WATER_TILES
+        out.setdefault((e[5], e[6]), Terrain(None if e[10] == 0xFF else e[10],
+                                             frozenset(water if t in water_sets else ()),
+                                             frozenset([CUT_TREE_TILES[t]] if t in CUT_TREE_TILES else ()),
+                                             tuple((*k, v) for k, v in sorted(ledges.items())) if t == 0 else (),
+                                             frozenset(pairs[0].get(t, ())), frozenset(pairs[1].get(t, ()))))
+    return out
+
+
+def read_terrain(runner: Runner) -> Terrain | None:
+    """Special ground of the current tileset: the tileset is the one whose header in ROM has the walkable-list pointer
+    A11 already reads. Decodes what is on screen; no new RAM read."""
     if not is_known(runner) or not runner.rom_path:
         return None
     lo, hi = runner.read_bytes(TILESET_COLLISION_PTR, 2)
-    rom = Path(runner.rom_path).read_bytes()
-    for i in range(TILESET_COUNT):
-        e = rom[TILESETS_ROM + i * TILESET_SIZE:TILESETS_ROM + (i + 1) * TILESET_SIZE]
-        if e[5] == lo and e[6] == hi:
-            return None if e[10] == 0xFF else e[10]
-    return None
+    return _terrain_tables(str(runner.rom_path)).get((lo, hi))
 
 
 def read_exit_cells(runner: Runner) -> list[tuple[int, int]] | None:

@@ -45,7 +45,7 @@ def observe(runner: Runner) -> Observation:
     if mode == "overworld" and nav.status == "current":
         smap = screen_map.build(tiles, rom_profile.read_walkable_tiles(runner), rom_profile.read_exit_cells(runner),
                                 rom_profile.read_people(runner) or [], nav.x, nav.y,
-                                rom_profile.read_sign_cells(runner) or [], rom_profile.read_grass_tile(runner))
+                                rom_profile.read_sign_cells(runner) or [], rom_profile.read_terrain(runner))
     place = rom_profile.location(runner.rom_path, nav.map_id) if nav.status != "unavailable" else None
     return Observation(cap.ref, cap.frame_count, mode, nav, screen, smap, tuple(rom_profile.read_party(runner) or ()),
                        place, tuple(rom_profile.read_bag(runner) or ()), rom_profile.read_money(runner),

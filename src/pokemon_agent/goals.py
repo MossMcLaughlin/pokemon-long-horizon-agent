@@ -36,6 +36,10 @@ CODE_PHRASES = ("nothing has changed since", "worth trying again", "no progress 
 WORDS_MAX = 12  # per tried approach
 STUCK_AFTER = 30  # decisions an active goal may go without progress before the planner is asked to review it
 STUCK_PARK = 3  # reviews of one active goal after which code marks it blocked and moves to the next open goal
+PARK_HOLD = 150  # decisions after parking from which any progress brings a parked goal back (before: only related)
+COMMON = frozenset("the and with from into then that this there their find get got reach reached go talk talked "
+                   "explore visit obtain return back pokemon pokémon your for more some next new first way out try "
+                   "use used near".split())  # words that relate any goal to any progress line
 
 
 def clean(text: str) -> str:
@@ -100,7 +104,7 @@ def apply(state, block: str, n: int, cut_off: bool = False) -> None:
     for status, text, note, tried in lines:
         g = next((g for g in state.goals if g not in order and _same(g["text"], text)), None)
         if g is not None and g.get("parked") and g["status"] == "blocked" and status in ("active", "open") \
-                and not changed_since(state, g):
+                and not worth_retrying(state, g):
             status = "blocked"  # parked by code (STUCK_PARK reviews): it stays blocked until something new happens
         if status == "dropped":
             if g is not None:
@@ -213,6 +217,22 @@ def changed_since(state, g: dict) -> list[str]:
     return sorted(set(lines), key=_decision)[-SINCE_SHOWN:] or ["something new happened"]
 
 
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-zé']{3,}", text.lower()) if w not in COMMON}
+
+
+def worth_retrying(state, g: dict) -> list[str]:
+    """`changed_since`; but a goal parked by code (STUCK_PARK) comes back only on progress lines sharing a word with
+    it, or on any progress once PARK_HOLD decisions have passed since parking. TEST-P1: reaching VIRIDIAN CITY
+    brought back the parked "get the Pokédex from Oak", and the agent walked back to Pallet with nothing new for Oak;
+    "received OAK's PARCEL" would have been related."""
+    lines = changed_since(state, g)
+    if not g.get("parked") or not lines or state.decisions - g["parked"] >= PARK_HOLD:
+        return lines
+    words = _words(g["text"])
+    return [line for line in lines if words & _words(line)]
+
+
 def _decision(line: str) -> int:
     m = re.match(r"#(\d+)", line)
     return int(m.group(1)) if m else 0
@@ -237,7 +257,7 @@ def describe(state, full: bool = True) -> str:
         kept = ([f"note: {g['note']}"] if g["note"] else []) + (["tried: " + "; ".join(tried[-TRIED_SHOWN:]) + earlier]
                                                                  if tried else [])
         if g["status"] in ("checked", "blocked"):
-            since = [line[:SINCE_CHARS] for line in changed_since(state, g)]
+            since = [line[:SINCE_CHARS] for line in worth_retrying(state, g)]
             row += (f" [{g['status']} at #{g['since']}; changed since: {'; '.join(since)}: worth trying again]"
                     if since else f" [{g['status']} at #{g['since']}; nothing has changed since]")
         elif full and g["status"] == "active":

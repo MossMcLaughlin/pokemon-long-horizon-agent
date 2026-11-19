@@ -12,6 +12,8 @@ import heapq
 from collections import Counter, deque
 from dataclasses import dataclass, field
 
+from pokemon_agent.screen_map import SOLID, ground, jump
+
 DELTAS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
 BLOCKED_AVOID = 2  # BFS avoids an edge after this many failed attempts (it stays retryable)
@@ -30,6 +32,7 @@ class MapMemory:
     seen: dict[Cell, str] = field(default_factory=dict)  # every cell ever on screen: "." walkable, "#" blocked, "D" exit
     limits: dict[str, int] = field(default_factory=dict)  # "down": last row, "right": last column, once crossed
     unreached: Counter = field(default_factory=Counter)  # cell -> GO attempts that found no way there (since arriving)
+    walls: set = field(default_factory=set)  # (x, y, dir) moves seen to be impossible (screen tile pairs, D-103)
 
     def inside(self, c: Cell) -> bool:
         """On this map as far as known: x, y >= 0 and not past a bottom/right edge learned by crossing it."""
@@ -194,6 +197,7 @@ class SpatialMemory:
             down, right = m.limits.get("down"), m.limits.get("right")
             m.seen.update({c: "." if ch == "P" else ch for c, ch in smap.cells.items()
                            if (down is None or c[1] <= down + 1) and (right is None or c[0] <= right + 1)})
+            m.walls |= getattr(smap, "walls", frozenset())
 
     def seen_path(self, map_id: int, start: Cell, goal: Cell, live: dict | None = None) -> list[str] | None:
         """Directions over remembered walkable cells (exits only as the goal); `live` cells (the current
@@ -216,9 +220,11 @@ class SpatialMemory:
                     queue.append(n)
         return None
 
-    def route(self, map_id: int, start: Cell, goal: Cell, live: dict | None = None) -> list[str] | None:
+    def route(self, map_id: int, start: Cell, goal: Cell, live: dict | None = None,
+              surfing: bool = False) -> list[str] | None:
         """Directions to `goal`, planned before moving: over cells seen anywhere on this map (`live` = the current
         screen, where people block), avoiding doors (except the goal) and moves that failed BLOCKED_AVOID times;
+        down a ledge (one way, D-103) and, while `surfing`, over water;
         if none, through never-seen cells too, but only within ROUTE_WINDOW of `start` (2x the screen: a fence
         that bends off screen is walked round, a walk across unknown ground is not tried). None = unreachable."""
         m = self.map(map_id)
@@ -238,13 +244,15 @@ class SpatialMemory:
                     continue
                 for d, (dx, dy) in DELTAS.items():
                     n = (cell[0] + dx, cell[1] + dy)
-                    ch = cells.get(n)
-                    if m.blocked[(*cell, d)] >= BLOCKED_AVOID:
+                    if m.blocked[(*cell, d)] >= BLOCKED_AVOID or (*cell, d) in m.walls:
                         continue
+                    if (over := jump(cells, cell, d)) and ground(cells.get(over)):
+                        n = over
+                    ch = cells.get(n)
                     if n == goal:
                         step = 1 if ch is not None or unseen_ok else None
-                        step = None if ch in ("#", "P", "S") else step
-                    elif ch == ".":
+                        step = None if ch in ("P", "S") or ch in SOLID and not ground(ch, surfing) else step
+                    elif ground(ch, surfing):
                         step = 1
                     elif ch is None and unseen_ok and m.inside(n) and abs(n[0] - start[0]) <= ROUTE_WINDOW[0] \
                             and abs(n[1] - start[1]) <= ROUTE_WINDOW[1]:
@@ -371,7 +379,8 @@ class SpatialMemory:
                            "warps": [[*k, *v] for k, v in m.warps.items()],
                            "arrivals": m.arrivals,
                            "seen": [[*c, ch] for c, ch in m.seen.items()], "limits": dict(m.limits),
-                           "unreached": [[*c, n] for c, n in m.unreached.items() if n]}
+                           "unreached": [[*c, n] for c, n in m.unreached.items() if n],
+                           "walls": sorted(m.walls)}
                 for mid, m in self.maps.items()}
 
     @classmethod
@@ -387,5 +396,6 @@ class SpatialMemory:
             m.seen = {(x, y): ch for x, y, ch in d.get("seen", [])}
             m.limits = dict(d.get("limits", {}))
             m.unreached = Counter({(x, y): n for x, y, n in d.get("unreached", [])})
+            m.walls = {tuple(w) for w in d.get("walls", [])}
         mem.mirror_edges()  # checkpoints from before D-068 learned edges one way only
         return mem

@@ -124,6 +124,20 @@ def test_fallback_model_used_after_rate_limit():
     assert len(usage.skipped) == 1 and usage.skipped[0].startswith("HTTP 429 from")  # logged: who failed and why
 
 
+def test_a_rate_limited_model_is_skipped_for_a_while_then_tried_again():
+    t = FakeTransport((429, {}, {}), (429, {}, {}), ok("2"), ok("3"), ok("4"))
+    now = [0.0]
+    m = Models(config(), env={"K": "k"}, transport=t, clock=lambda: now[0], sleep=lambda s: None)
+    m.config["roles"]["choose"]["fallback"] = ["vendor/other:free"]
+    m.call("choose", [])  # primary 429 twice, fallback answers
+    text, usage = m.call("choose", [])  # primary cooling down: straight to the fallback, no request to it
+    assert (text, usage.model) == ("3", "vendor/other:free") and "skipped: rate-limited" in usage.skipped[0]
+    assert [r[2]["model"] for r in t.requests].count("vendor/other:free") == 2 and len(t.requests) == 4
+    now[0] = Models.COOLDOWN_S + 1
+    text, usage = m.call("choose", [])
+    assert usage.model != "vendor/other:free" and not usage.skipped
+
+
 def test_paid_fallback_refused_before_any_request():
     t = FakeTransport()
     m, _ = models(t)

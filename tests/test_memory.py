@@ -211,3 +211,41 @@ def test_explore_goes_around_a_step_that_keeps_failing_and_always_ends(monkeypat
     mem2 = SpatialMemory()
     res = navigation.explore(NS(epoch=0), mem2, "up")
     assert (res.status, res.steps) == ("blocked", 0) and len(res.actions) <= 2 * 2 * navigation.EXPLORE_STEPS * 3
+
+
+def _tiles(grid: dict, fill: int = 0x00) -> bytes:
+    """A 20x18 tile buffer whose cell (dx, dy) around the player (bottom-left tile) is `grid[(dx, dy)]`."""
+    t = bytearray([fill] * 360)
+    for (dx, dy), tile in grid.items():
+        t[(9 + 2 * dy) * 20 + 8 + 2 * dx] = tile
+    return bytes(t)
+
+
+def test_terrain_cells_ledges_surfing_and_walls_from_tiles():
+    """D-103: water / tree / ledge / tile-pair walls are told apart by tile ids, as the game does."""
+    from pokemon_agent.rom_profile import Terrain
+    from pokemon_agent.screen_map import build
+    t = Terrain(water=frozenset({0x14}), trees=frozenset({0x3D}), ledges=((0x2C, 0x37, "down"),),
+                edges=frozenset({(0x01, 0x05), (0x05, 0x01)}))
+    grid = {(1, 0): 0x14, (-1, 0): 0x3D, (0, 1): 0x37, (0, 2): 0x01, (2, 1): 0x37, (3, 0): 0x05}
+    grid |= {(0, 0): 0x2C, (2, 0): 0x01}  # stood-on tiles above the two "ledge" tiles: only 0x2C jumps
+    smap = build(_tiles(grid, 0x01), {0x01, 0x05, 0x2C}, [], [], 10, 10, terrain=t)
+    assert [smap.cells[(10 + dx, 10 + dy)] for dx, dy in [(1, 0), (-1, 0), (0, 1), (2, 1)]] == ["~", "T", "v", "#"]
+    assert smap.path((10, 12)) == ["down"]  # the jump: one move, two cells
+    assert (12, 10, "right") in smap.walls and (13, 10, "left") in smap.walls and not smap.surfing
+    assert smap.furthest("left") is None or smap.furthest("left")[0] != "down"  # exploring sideways never jumps
+    surfing = build(_tiles(grid | {(0, 0): 0x14}, 0x01), {0x01, 0x05, 0x2C}, [], [], 10, 10, terrain=t)
+    assert surfing.surfing and surfing.path((11, 10)) == ["right"]
+
+
+def test_routes_jump_ledges_one_way_cross_water_only_surfing_and_respect_walls():
+    mem = SpatialMemory()
+    m = mem.map(1)
+    m.seen = {(x, y): "#" for x in range(5) for y in range(5)}  # a closed box: no route through unseen ground
+    m.seen |= {(0, 0): ".", (0, 1): "v", (0, 2): ".", (1, 0): "~", (2, 0): ".", (1, 2): ".", (2, 2): "."}
+    assert mem.route(1, (0, 0), (0, 2)) == ["down"]
+    assert mem.route(1, (0, 2), (0, 0)) is None  # not back up the ledge
+    assert mem.route(1, (0, 0), (2, 0)) is None and mem.route(1, (0, 0), (2, 0), surfing=True) == ["right", "right"]
+    m.walls.add((0, 2, "right"))
+    assert mem.route(1, (0, 2), (2, 2)) is None
+    assert SpatialMemory.from_dict(mem.to_dict()).map(1).walls == {(0, 2, "right")}

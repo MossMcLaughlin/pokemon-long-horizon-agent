@@ -255,9 +255,31 @@ def test_a_goal_reviewed_three_times_without_progress_is_parked_and_the_next_ope
     _plan(st, 292, block)  # copied again: stays parked while nothing has changed
     assert [g["status"] for g in st.goals] == ["blocked", "active"]
     assert "nothing has changed since" in goals.describe(st)
+    st.decisions = 301
     add_story(st, "#300 reached VIRIDIAN CITY")
-    _plan(st, 301, block)  # something new: the planner may take it up again
+    _plan(st, 301, block)  # new, but nothing it names (TEST-P1 walked back to Oak here): still parked
+    assert [g["status"] for g in st.goals] == ["blocked", "active"]
+    assert "nothing has changed since" in goals.describe(st)
+    add_story(st, "#305 OAK: Here is your POKéDEX")
+    assert "worth trying again" in goals.describe(st)
+    _plan(st, 306, block)  # related progress: the planner may take it up again
     assert [g["status"] for g in st.goals] == ["active", "open"]
+
+
+def test_a_parked_goal_comes_back_on_any_progress_after_a_long_while():
+    st = AgentState()
+    block = "active: Find the gym leader\nopen: Train on Route 1"
+    _plan(st, 10, block)
+    for n in (40, 70, 100):
+        goals.stuck(st, n)
+    assert st.goals[0]["status"] == "blocked"
+    st.decisions = 100 + goals.PARK_HOLD - 1
+    add_story(st, f"#{st.decisions} reached PEWTER CITY")
+    _plan(st, st.decisions, block)
+    assert st.goals[0]["status"] == "blocked"
+    st.decisions += 1
+    _plan(st, st.decisions, block)
+    assert st.goals[0]["status"] == "active"
 
 
 def test_a_sign_read_again_says_how_often_on_its_option():

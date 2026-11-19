@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from pokemon_agent.environment import Observation, observe
 from pokemon_agent.runner import Runner
 from pokemon_agent.screen import cell_drawn
+from pokemon_agent.screen_map import LEDGE
 
 DIRECTIONS = ("up", "down", "left", "right")
 
@@ -21,6 +22,10 @@ STEP_TAP_FRAMES = 2
 TURN_SETTLE_FRAMES = 8  # after a facing change with no movement, the turn is done
 STEP_MAX_FRAMES = 40  # > one 16-frame walk plus input latency
 TRANSITION_MAX_FRAMES = 180  # map change -> fade -> new scene drawn and still
+# A ledge jump (D-103, measured in Viridian): one tap; coords reach the ledge cell at frame 20 and the landing cell at
+# 37; the hop animation ends ~10 frames later, and input is read again after it.
+JUMP_MAX_FRAMES = 60
+JUMP_LAND_FRAMES = 12
 
 
 @dataclass(frozen=True)
@@ -74,6 +79,8 @@ def step(runner: Runner, direction: str, *, epoch: int) -> ActionResult:
         if now.mode != "overworld":
             return result("interrupted", f"{now.mode}_appeared", (f"{now.mode}_appeared",))
         if (n.x, n.y) != (b.x, b.y):
+            if before.screen_map is not None and before.screen_map.cells.get((n.x, n.y)) in LEDGE.values():
+                return _finish_jump(runner, start, press.inputs, before, (n.x, n.y))
             return result("completed", "position_changed", ("position_changed",))
         if n.facing != b.facing:
             turned_at = turned_at if turned_at is not None else elapsed
@@ -88,6 +95,26 @@ def step(runner: Runner, direction: str, *, epoch: int) -> ActionResult:
                 return result("no_progress", "input_ignored", ("input_ignored",))
             return result("no_progress", "no_progress", ("possible_blockage",))
         runner.wait(1)
+
+
+def _finish_jump(runner: Runner, start: int, inputs: tuple[str, ...], before: Observation, ledge) -> ActionResult:
+    """The step went onto a ledge: the game carries on to the cell beyond it. Wait (bounded) for the landing and the
+    end of the hop, then report one move from the start cell to the landing cell (memory keeps it one-way)."""
+    landed = None
+    while runner.frame_count - start < JUMP_MAX_FRAMES:
+        runner.wait(1)
+        now = observe(runner)
+        if (now.nav.x, now.nav.y) != ledge:
+            landed = runner.frame_count
+            break
+    while landed is not None and runner.frame_count - landed < JUMP_LAND_FRAMES:
+        runner.wait(1)
+    now = observe(runner)
+    if now.nav.in_battle in ("wild", "trainer"):
+        return ActionResult("interrupted", "battle_started", ("battle_started", "jumped_ledge"),
+                            runner.frame_count - start, inputs, before, now)
+    return ActionResult("completed", "position_changed", ("position_changed", "jumped_ledge"),
+                        runner.frame_count - start, inputs, before, now)
 
 
 def _finish_transition(runner: Runner, start: int, inputs: tuple[str, ...], before: Observation) -> ActionResult:

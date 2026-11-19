@@ -32,6 +32,10 @@ class CallBudgetExhausted(ModelError):
     pass
 
 
+class RateLimited(ModelError):
+    pass
+
+
 @dataclass(frozen=True)
 class Usage:
     role: str
@@ -109,6 +113,7 @@ def image_part(frame) -> dict:
 class Models:
     MAX_429_RETRIES = 3
     TIMEOUT_S = 60.0
+    COOLDOWN_S = 30.0  # D-104: a model still rate-limited after its retry is skipped this long while fallbacks exist
 
     def __init__(self, config: dict, *, env: dict | None = None, transport=None,
                  clock=time.monotonic, sleep=time.sleep):
@@ -121,6 +126,7 @@ class Models:
         self.spent_usd = 0.0
         self.cost_unknown = False
         self._last_request = None
+        self._cool_until: dict[str, float] = {}  # model -> clock time it may be tried again (D-104)
 
     @classmethod
     def from_files(cls, config_path="config/models.toml", env_path=".env", **kw) -> Models:
@@ -177,13 +183,20 @@ class Models:
             raise CallBudgetExhausted(f"max_calls_per_run={self.max_calls} reached")
         self.calls += 1
         errors = []
-        for candidate in [model] + fallbacks:
+        candidates = [model] + fallbacks
+        for i, candidate in enumerate(candidates):
+            if candidate in self._cool_until and self._cool_until[candidate] > self.clock() and i < len(candidates) - 1:
+                errors.append(f"{candidate} skipped: rate-limited less than {self.COOLDOWN_S:.0f} s ago")
+                continue
             try:
                 text, usage = self._request(role, provider, candidate, messages, max_tokens, temperature,
                                             retries=1 if fallbacks else self.MAX_429_RETRIES)
                 return text, replace(usage, skipped=tuple(e[:160] for e in errors))
             except SpendRefused:
                 raise  # no credits or the cap: a fallback model would not help
+            except RateLimited as e:
+                self._cool_until[candidate] = self.clock() + self.COOLDOWN_S
+                errors.append(str(e))
             except ModelError as e:
                 errors.append(str(e))
         raise ModelError(" | ".join(errors))
@@ -241,6 +254,8 @@ class Models:
             msg = (payload.get("error") or {}).get("message", "") if isinstance(payload, dict) else ""
             if status == 402:  # no credits on the account: no other model or retry can help, stop the run
                 raise SpendRefused(f"HTTP 402 from {model}: {msg[:200]}")
+            if status == 429:
+                raise RateLimited(f"HTTP 429 from {model}: {msg[:200]}")
             raise ModelError(f"HTTP {status} from {model}: {msg[:200]}")
         u = (payload.get("usage") or {}) if isinstance(payload, dict) else {}
         cost = u.get("cost")

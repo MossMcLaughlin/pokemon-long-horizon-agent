@@ -275,7 +275,8 @@ def extra_sections(state, reason: str, nearby: str = "", sketch: str = "") -> li
     parts = [("why", f"Why you are asked now: {reason}.")]
     if sketch:
         parts.append(("sketch", "Everything you have seen of this map (@ you, . walkable, # blocked, D door/exit, "
-                                "S sign, ? never seen):\n" + sketch))
+                                "S sign, ~ water (SURF), T small tree (CUT), v < > ledge (jumped that way, one way), "
+                                "? never seen):\n" + sketch))
     if nearby:
         parts.append(("nearby", nearby))
     if progress := progress_since(state):  # the previous plan itself is in the context ("Current plan")
