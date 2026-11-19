@@ -4,29 +4,29 @@
     "furthest": "Won a trainer battle",
     "milestones_reached": 3,
     "sessions": 2,
-    "decisions": 850,
-    "model_calls": 400,
-    "plan_calls": 104,
-    "choose_calls": 296,
-    "prompt_tokens": 1418877,
-    "completion_tokens": 59687,
+    "decisions": 1057,
+    "model_calls": 555,
+    "plan_calls": 130,
+    "choose_calls": 425,
+    "prompt_tokens": 2043977,
+    "completion_tokens": 79504,
     "cost_usd": 0.0,
-    "wall_hours": 0.78,
-    "game_hours": 0.33,
-    "steps": 1161,
-    "calls_per_ladder_milestone": 200.0,
-    "tokens_per_call": 3696,
-    "decisions_per_call": 2.12,
-    "steps_per_call": 2.9,
-    "seconds_per_call": 7.1,
-    "invalid_reply_rate": 0.037,
-    "fallback_answers": 51,
+    "wall_hours": 1.15,
+    "game_hours": 0.42,
+    "steps": 1649,
+    "calls_per_ladder_milestone": 277.5,
+    "tokens_per_call": 3826,
+    "decisions_per_call": 1.9,
+    "steps_per_call": 2.97,
+    "seconds_per_call": 7.5,
+    "invalid_reply_rate": 0.027,
+    "fallback_answers": 54,
     "model_errors": 0,
     "plan_moves_direct": 0,
     "stuck_reviews": 13,
     "goals_parked": 1,
-    "options_withheld": 95,
-    "actions_completed_share": 0.749
+    "options_withheld": 237,
+    "actions_completed_share": 0.746
   },
   "ladder": [
     {
@@ -81,10 +81,10 @@
         "interpret": "nvidia/nemotron-3.5-super-vl:free"
       },
       "start": "checkpoints/20261118-163249-end",
-      "status": "running?",
-      "reason": "",
-      "calls": 0,
-      "wall_min": 0.0
+      "status": "stopped",
+      "reason": "stop file",
+      "calls": 155,
+      "wall_min": 21.8
     }
   ],
   "missing_before": {},
@@ -197,27 +197,29 @@
     }
   },
   "totals": {
-    "plan_calls": 104,
-    "model_calls": 400,
-    "calls_plan": 104,
-    "model_tokens": 1478564,
-    "prompt_tokens": 1418877,
-    "completion_tokens": 59687,
-    "calls_choose": 296,
-    "actions_attempted": 850,
-    "frames": 70889,
-    "steps_confirmed": 1161,
-    "map_transitions": 28,
-    "wall_ms": 2825217,
-    "invalid_replies": 6,
-    "options_withheld": 95
+    "plan_calls": 130,
+    "model_calls": 555,
+    "calls_plan": 130,
+    "model_tokens": 2123481,
+    "prompt_tokens": 2043977,
+    "completion_tokens": 79504,
+    "calls_choose": 425,
+    "actions_attempted": 1057,
+    "frames": 91608,
+    "steps_confirmed": 1649,
+    "map_transitions": 48,
+    "wall_ms": 4135314,
+    "invalid_replies": 15,
+    "options_withheld": 237,
+    "fallback_answers": 54,
+    "recoveries": 1
   },
   "behaviour": {
-    "fallback_answers": 51,
+    "fallback_answers": 54,
     "plans_cut_off": 0,
     "stuck_reviews": 13,
     "goals_parked": 1,
-    "picker_reports": 36,
+    "picker_reports": 37,
     "nothing_new": 21,
     "plan_finished": 24,
     "new_conversation": 10,
@@ -226,8 +228,8 @@
     "invalid_replys": 15
   },
   "actions": {
-    "completed": 786,
-    "interrupted": 197,
+    "completed": 789,
+    "interrupted": 201,
     "uncertain": 4,
     "blocked": 25,
     "failed": 1,
@@ -236,6 +238,6 @@
   "end": null,
   "latency_s": {
     "plan": 6.16,
-    "choose": 3.99
+    "choose": 4.0
   }
 }

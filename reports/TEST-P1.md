@@ -4,7 +4,7 @@
 **Effort:** 550 model calls (143 plan), 2,064,935 tokens, $0.0000, 1.1 h wall, 0.47 h game time, 1 session(s).  
 **Models:** choose: inclusionai/ling-3.2-flash:free; plan: particle-ai/particle-1:free
 
-Earlier sessions' folders are missing: their 400 calls are in the totals and milestones, but not in the behaviour counts below.
+Started from a checkpoint with 400 calls already made (checkpoints/20261118-163249-end: another run's, or sessions whose folders are gone): they are in the totals and milestones, not in the behaviour counts below.
 
 ## Story milestones
 

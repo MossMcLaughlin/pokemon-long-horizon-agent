@@ -4,7 +4,7 @@
 **Effort:** 1,200 model calls (230 plan), 4,404,792 tokens, $0.5166, 1.17 h wall, 1.24 h game time, 1 session(s).  
 **Models:** choose: inclusionai/ling-3.2-flash:free; plan: nvidia/nemotron-3-ultra-550b-a55b:free
 
-Earlier sessions' folders are missing: their 1,200 calls are in the totals and milestones, but not in the behaviour counts below.
+Started from a checkpoint with 1,200 calls already made (checkpoints/20261116-231842-end: another run's, or sessions whose folders are gone): they are in the totals and milestones, not in the behaviour counts below.
 
 ## Story milestones
 
