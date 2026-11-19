@@ -25,8 +25,9 @@ quota_path = "/key"        # reports free_model_daily_requests {used, limit, rem
 provider = "openrouter"
 model = "particle-ai/particle-1:free"  # 2026-11-19 (D-100): planner probe 5 situations + A/B from RUN010's checkpoint:
 # reached Viridian in 96 calls where nemotron-3-ultra (the planner until then) got nowhere in 155; faster (2-8 s)
-fallback = []      # none: in run 20261115-111128 ultra timed out and super-vl silently wrote 10 of 11 plans.
-# A failed plan keeps the previous one and retries 3 decisions later (planner.RETRY_AFTER), so the planner is always ultra.
+fallback = ["nvidia/nemotron-3-ultra-550b-a55b:free"]  # the planner until D-100; never super-vl: in run
+# 20261115-111128 ultra timed out and super-vl silently wrote 10 of 11 plans. A plan that fails on both keeps the
+# previous one and retries 3 decisions later (planner.RETRY_AFTER).
 # no vision: the super-vl planner invented place names from the image (full-game run 3); the text grid is reliable
 max_tokens = 1000       # CHECK / SITUATION / OBJECTIVE / PLAN / NEXT / EXPECT / GOALS + notes (D-043, D-069)
 extra = { reasoning = { enabled = false } }       # reasoning on ran past 2000 tokens (M05 attempt 1)
