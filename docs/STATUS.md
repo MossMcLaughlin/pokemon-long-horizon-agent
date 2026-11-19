@@ -1,8 +1,8 @@
 # Status
 
-**Current milestone:** M09 passed 2026-11-16 (RUN009 beat Brock); M10 to be scoped
-**Next task:** M10 later game (scope it): RUN009 beat Brock (#2016) and is in Mt. Moon (`checkpoints/20261116-231842-end`, WARTORTLE L19, 1200 calls, $0.52); D-084 planned GO routes work live
-**Last updated:** 2026-11-18 (free-credit test day: D-085–D-093, A14; TEST-FREE1–3b and RUN010 in docs/RUN_LOG.md)
+**Current milestone:** M09 passed 2026-11-16 (RUN009 beat Brock); review + eval suite done 2026-11-19; M10 to be scoped
+**Next task:** continue RUN011 (free models) from `checkpoints/20261119-133749-end` toward Pewter; scope M10 using `pokemon-agent report/compare`
+**Last updated:** 2026-11-19 (review + eval suite: D-094–D-101; RUN010 s2, TEST-P1, RUN011, picker A/B in docs/RUN_LOG.md)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -40,17 +40,16 @@
 - **M06c GATE-STARTER passed (2026-11-15)**: main goal only, own play — Oak triggered at the town's north edge, fire Pokémon chosen, no nickname (`runs/20261114-235206`, decision 95); claim confirmed (party 0→1) with milestone checkpoint `checkpoints/20261115-000213-m02`. Then **won the rival battle** live (`runs/20261115-000213`).
 - M07 so far: party reader, battle text/menus/move list, enemy HP bar, level-up page (D-028, D-031); **R11 passes** (wild battle interrupts go_to on Route 1, RUN, route resumes).
 
-## Next task: M10 later game (scope it)
-**Main lineage:** RUN009 beat Brock and is in Mt. Moon (`checkpoints/20261116-231842-end`, WARTORTLE L19). Free-model test sessions from there: TEST-FREE3 (hung in explore, fixed by D-090/D-091) and TEST-FREE3b (`checkpoints/20261118-141730-end`, Mt. Moon, no POKé BALLs left).
-**2026-11-18 free-credit tests (TEST-FREE1–3b, $0):** all four owner-requested behaviours seen live in TEST-FREE2 (directed goal from RUN007's Pewter checkpoint): bought 3 POKé BALLs, caught a new RATTATA, nicknamed it RATTY, won a battle with both Pokémon after a switch. New since RUN009: bounded planner view (D-085), catch/switch/nickname/amount options (D-086), tall grass on the screen grid + directed test goals from checkpoints (D-087), battle levels + nickname in battle (D-088), STOP file (D-089), explore around known bumps (D-090), per-action frame budget + recording in parts with a disk floor (D-091).
-**RUN010** (new game, all free, 400 calls, `checkpoints/20261118-163249-end`): starter #133, rival won, wild win, then stuck between Pallet and Route 1 on a wrong goal (fixed by D-092 goal parking, D-093 signs); fixes not yet tried live (free quota used up: 995/1000). Next free day: resume RUN010 from its end checkpoint and check that the parked goal frees it to reach Viridian.
-**Seen on the main goal:** the free planner never plans to buy balls or catch (TEST-FREE1); the picker used the catch option on its own once (TEST-FREE3, CLEFAIRY broke free).
-Owner review items: `Pokémon Agent — Decisions for Owner Review` (Claude Docs, https://claude.ai/artifact/4884mVUg4AGq8NUbQdRCnw); new since then: A14, D-087 grass, directed-goal resume.
-Earlier lineages: RUN008 (Viridian, parcel), RUN007 ended at Pewter City (`checkpoints/20261116-145242-end`, CHARMANDER L14).
+## Next task: a long free-model run (RUN011 onward) toward Pewter and beyond; then M10 scoping with the reports
+**Best lineage now: RUN011** (new game 2026-11-19, all free: planner particle-1, picker ling-3.2-flash; `checkpoints/20261119-133749-end`, Viridian/Route 1, SQUIRTLE L8, Pokédex in the bag, no balls): 6 story milestones in 400 calls, POKéDEX at 190 calls (RUN009 paid 240). Report `reports/RUN011.md`; RUN010 vs RUN011 in `reports/compare-RUN010-vs-RUN011.md`.
+**2026-11-19 review and improvements (D-094–D-101):** planner's NEXT carried out without a picker call (D-094, ~25% of calls); TM/HM party screen decoded (D-095; learn-move, HM teach/use, CUT checked with fixtures); evaluation suite (D-096, `docs/EVALUATION.md`: `pokemon-agent report / compare`, auto report after every run, leaderboard); walked x/y range per map (D-097); picker sees newest 3 ruled-out guesses (D-098); flee page not a conversation (D-099); planner model particle-1 after a probe and an A/B (D-100); no exit straight back for 3 decisions after arriving (D-101). D-092 goal parking confirmed live.
+**Other lineages:** RUN009 (paid deepseek) beat Brock, in Mt. Moon (`checkpoints/20261116-231842-end`; free tests from there: TEST-FREE3/3b). RUN010 (free, nemotron planner) stuck near Pallet (`checkpoints/20261119-125516-end`).
+Owner review items: `Pokémon Agent — Decisions for Owner Review` (Claude Docs, https://claude.ai/artifact/4884mVUg4AGq8NUbQdRCnw); new since then: see the queue below.
 
-**Known gaps to look at later:** party screen when choosing a Pokémon for an item outside battle (decoded, only checked in battle and in R15); the "learn a new move / delete a move?" sequence; evolution screens; blackout recovery (the game warps to the last Center; the story line is written, nothing else); the planner view is bounded (D-085: maps 8.9k -> 5.8k on RUN009) but the picker's maps section can still reach ~4k characters; Mt. Moon's raised floors look walkable on the screen grid (only bumping shows them, D-090).
+**Known gaps to look at later:** water, cuttable trees and ledges are "#" on the text grid (the picker sees them in the screenshot, the planner does not; marking them like tall grass needs the owner's approval: new derived information); SURF movement is not planned by navigation (water is not walkable in the screen map); blackout recovery only seen once (RUN009, worked); the free picker (ling) falls back on ~30% of calls after 429s; un-parking a goal on any progress can send the agent back to an old idea (TEST-P1); Mt. Moon's raised floors look walkable on the grid (D-090).
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
+**New 2026-11-19:** D-100 planner model switched to particle-ai/particle-1:free (config); D-094 planner moves without a picker call; D-101 no exit straight back; D-096 report/leaderboard format (for publishing). Proposal awaiting approval: mark water / cut trees / ledges on the grid (same kind of read as D-087 grass).
 **New 2026-11-18:** A14 Pokédex caught marks (owner-requested); D-087 tall grass decoded from the ROM tileset header (new derived information: please confirm); D-087 directed `--goal` on resume replaces goals (TARGETED-AUTONOMY-TEST only); D-091 action frame budget (18,000) and 1 GB recording floor.
 **Reviewed 2026-11-16 (D-075):** D-067–D-074, A13 labels, fixture, D-027 approved; D-072 approved for now (watch for mislabelled buildings later); model-claimed milestones (D-021) removed.
 Owner asked (2026-11-14) that tasks chain automatically when nothing needs approval. Decisions worth a look:
