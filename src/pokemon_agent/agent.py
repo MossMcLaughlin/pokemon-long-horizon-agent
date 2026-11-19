@@ -42,6 +42,15 @@ def read_note(option: Option, state: AgentState, map_id: int) -> Option:
     return option
 
 
+def planned_option(state: AgentState, options: list, obs, memory) -> Option | None:
+    """The plan's current move as the option that carries it out here, or None (no move, or not possible here)."""
+    now = state.plan_parts.get("now")
+    if not now or "answer" not in now:
+        return None
+    option, _ = resolve(now["answer"], options, obs, memory)
+    return option
+
+
 def offered(options: list, picks, spot: tuple, state: AgentState, obs) -> list:
     """Overworld options minus those already picked REPEAT_LIMIT times here without getting anywhere new. The plan's
     current move stays offered (RUN005: entering the lab was withheld when the planner had sent it there)."""
@@ -197,15 +206,27 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
                    and n - state.plan_at >= SCREEN_STUCK_AFTER else None)
             if "plan" not in models.config["roles"]:
                 why = None  # no role: no planner
-            if why and make_plan(models, log, obs, state, n, why, observers, image, runner.rom_path, all_options):
+            planned_now = bool(why) and make_plan(models, log, obs, state, n, why, observers, image,
+                                                  runner.rom_path, all_options)
+            if planned_now:
                 pending.clear()  # on failure the reasons stay, for the retry
             # the plan's current move, as the option or answer that carries it out here; walking moves mean nothing
             # in a battle or a menu, so none is shown there
             state.plan_parts["now"] = (planner.current_move(state, options, obs, memory) if obs.mode == "overworld"
                                        else None)
             waits = waits + 1 if obs.mode in ("transition", "unknown") else 0
+            direct = planned_option(state, options, obs, memory) if planned_now and obs.mode == "overworld" else None
             if waits and waits <= TRANSITION_AUTO_WAITS:  # fading or still being drawn: nothing to decide yet, no call
                 option, reply = Option("wait"), ""
+            elif direct is not None:  # the planner chose this move from this same screen just now: no picker call
+                option, reply = direct, ""
+                log.count("plan_moves_direct")
+                log.event("plan_move_direct", decision=n, action=direct.label)
+                for ob in observers:
+                    ob.thinking(n, obs.mode, f"Position: map {obs.nav.map_id}, x {obs.nav.x}, y {obs.nav.y}\n"
+                                "(no picker call: the planner's next move, planned at this decision)",
+                                [direct.label], "planner")
+                    ob.chose(n, "the planner's next move", direct.label, None)
             else:
                 option, reply = (choose(models, log, obs, options, state, n, observers, withheld, image)
                                  if len(options) > 1 else (options[0], ""))

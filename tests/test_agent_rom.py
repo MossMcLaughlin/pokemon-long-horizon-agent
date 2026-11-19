@@ -187,3 +187,34 @@ def test_go_to_visible_stairs_and_doorway(tmp_path):
         downstairs = observe(r).nav.map_id
         res = go_to(r, mem, (3, 7))  # the doormat (resolve turns "GO 3 8", the wall below it, into this)
         assert observe(r).nav.map_id not in (start, downstairs)
+
+
+class PlannerAndPicker(ExplorerModel):
+    """The planner's NEXT is "EXPLORE up"; the picker (another model id) explores up when asked."""
+
+    def post(self, url, headers, body, timeout):
+        if body["model"] == "fake/plan:free":
+            self.plans = getattr(self, "plans", 0) + 1
+            text = ("CHECK: yes\nSITUATION: bedroom\nOBJECTIVE: leave\nPLAN:\n1. EXPLORE up\nNEXT: EXPLORE up\n"
+                    "EXPECT: see more\nGOALS:\n- active: Leave the house")
+            return 200, {}, {"choices": [{"message": {"content": text}}],
+                             "usage": {"prompt_tokens": 50, "completion_tokens": 30, "cost": 0}}
+        self.picks = getattr(self, "picks", 0) + 1
+        return super().post(url, headers, body, timeout)
+
+
+def test_the_planners_next_move_is_carried_out_without_a_picker_call(tmp_path):
+    """RUN009/RUN010: every plan was followed by a picker call on the same screen, mostly repeating NEXT (~100 calls
+    of 400 in RUN010)."""
+    import json
+    config = CONFIG | {"roles": CONFIG["roles"] | {"plan": {"provider": "p", "model": "fake/plan:free"}}}
+    model = PlannerAndPicker()
+    with Runner.open(ROM) as r:
+        setup_newgame(r, tmp_path / "ng.state")
+        models = Models(config, transport=model, sleep=lambda s: None)
+        log = RunLog(tmp_path / "runs", {"label": "SCRIPTED/REGRESSION"}, run_id="d")
+        summary = run_episode(r, models, log, max_actions=1)
+    events = [json.loads(x) for x in (tmp_path / "runs" / "d" / "events.jsonl").read_text().splitlines()]
+    first = next(e for e in events if e["kind"] == "action")
+    assert first["action"].startswith("explore up") and summary["counters"]["plan_moves_direct"] == 1
+    assert model.plans == 1 and getattr(model, "picks", 0) == 0
