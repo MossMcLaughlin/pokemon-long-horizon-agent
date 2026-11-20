@@ -127,6 +127,12 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
     if obs.mode == "dialogue":
         return [Option("advance")] + _amount_options(obs)
     if obs.mode in ("choice", "menu"):
+        if not any(m.cursor_row is not None or m.inline_cursor for m in obs.screen.menus):
+            # only hollow ▷ cursors (e.g. the Mart's "Thank you!" under BUY/SELL/QUIT): no menu takes input, the
+            # text waits for a button; selecting would only ever return cursor_not_visible (RUN011, 2026-11-20)
+            if amount_shown(obs):  # the shop's amount box over its item list: up/down change the amount
+                return _amount_options(obs) + [Option("press", "b", note="(cancel)"), Option("wait")]
+            return [Option("press", "a"), Option("press", "b"), Option("wait")]
         labels = [o for m in obs.screen.menus if not m.inline_cursor for o in m.options]
         return (_fight_options(obs, labels) + _switch_options(obs, labels) + _catch_options(obs, labels)
                 + [Option("select", label) for label in labels] + _amount_options(obs)

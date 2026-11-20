@@ -1003,3 +1003,12 @@ def test_the_picker_sees_only_the_newest_ruled_out_guesses():
     short = _ruled_out_short(None, st, [])
     assert short.count("\n- ") == RULED_OUT_PICKER and "guess 7" in short and "guess 4" not in short
     assert short.endswith("(and 5 earlier)") and _ruled_out(None, st, []).count("\n- ") == 8
+
+
+def test_hollow_cursor_menus_offer_buttons_not_selects():
+    """RUN011 2026-11-20: the Mart's "Thank you!" under BUY/SELL/QUIT with only ▷; "select QUIT" never worked."""
+    from pokemon_agent.screen import Box, Line, ScreenRead
+    menu = Box(0, 0, 6, 10, "", (Line(1, " BUY", False), Line(3, " SELL", False), Line(5, " QUIT", False)), None, 5, False, False)
+    text = Box(12, 0, 17, 19, "", (Line(14, "Thank you!", False),), None, None, False, False)
+    obs = Observation((0, 0), 0, "choice", Nav("current"), ScreenRead((menu, text), (), ()))
+    assert [o.label for o in legal_options(obs)] == ["press a", "press b", "wait"]

@@ -2,35 +2,36 @@
   "metrics": {
     "ladder_reached": 6,
     "furthest": "Received the POK\u00e9DEX",
-    "milestones_reached": 7,
-    "sessions": 1,
-    "decisions": 867,
-    "model_calls": 400,
-    "plan_calls": 101,
-    "choose_calls": 299,
-    "prompt_tokens": 1486289,
-    "completion_tokens": 45047,
+    "milestones_reached": 8,
+    "sessions": 2,
+    "decisions": 1296,
+    "model_calls": 598,
+    "plan_calls": 121,
+    "choose_calls": 477,
+    "prompt_tokens": 2137268,
+    "completion_tokens": 60325,
     "cost_usd": 0.0,
-    "wall_hours": 0.88,
-    "game_hours": 0.42,
-    "steps": 2048,
-    "calls_per_ladder_milestone": 66.7,
-    "tokens_per_call": 3828,
+    "wall_hours": 1.33,
+    "game_hours": 0.55,
+    "steps": 2481,
+    "calls_per_ladder_milestone": 99.7,
+    "tokens_per_call": 3675,
     "decisions_per_call": 2.17,
-    "steps_per_call": 5.12,
+    "steps_per_call": 4.15,
     "seconds_per_call": 8.0,
-    "invalid_reply_rate": 0.015,
-    "fallback_answers": 127,
-    "model_errors": 0,
-    "plan_moves_direct": 99,
-    "stuck_reviews": 6,
-    "goals_parked": 1,
-    "options_withheld": 28,
-    "actions_completed_share": 0.694,
+    "invalid_reply_rate": 0.017,
+    "fallback_answers": 301,
+    "model_errors": 2,
+    "plan_moves_direct": 115,
+    "stuck_reviews": 7,
+    "goals_parked": 2,
+    "options_withheld": 82,
+    "actions_completed_share": 0.705,
     "battles": {
-      "won": 11
+      "won": 15,
+      "caught it": 1
     },
-    "party": "SQUIRTLE L8",
+    "party": "SQUIRTLE L9, PIDGEY L3",
     "maps_known": 13
   },
   "ladder": [
@@ -123,6 +124,21 @@
       "reason": "CallBudgetExhausted",
       "calls": 400,
       "wall_min": 53.1
+    },
+    {
+      "session": "20261120-111231",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "c46bbd0",
+      "models": {
+        "plan": "particle-ai/particle-1:free",
+        "choose": "inclusionai/ling-3.2-flash:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "checkpoints/20261119-133749-end",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 198,
+      "wall_min": 205.2
     }
   ],
   "missing_before": {},
@@ -376,77 +392,119 @@
       },
       "checkpoint": "checkpoints/20261119-133749-b-pokedex",
       "session": "20261119-133749"
+    },
+    "first_catch": {
+      "source": "code",
+      "id": "first_catch",
+      "title": "Caught a Pok\u00e9mon",
+      "status": "confirmed",
+      "decision": 1196,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 1196,
+        "game_time_min": 30.1,
+        "wall_time_min": 69.7,
+        "model_calls": 516,
+        "calls_by_role": {
+          "choose": 404,
+          "plan": 112
+        },
+        "prompt_tokens": 1849855,
+        "completion_tokens": 53639,
+        "cost_usd": 0.0,
+        "fallback_answers": 231,
+        "invalid_replies": 6,
+        "model_errors": 0,
+        "actions": 1196,
+        "steps": 2293,
+        "maps_known": 13,
+        "battles": {
+          "won": 15,
+          "caught it": 1
+        },
+        "party": [
+          "SQUIRTLE L9",
+          "PIDGEY L3"
+        ],
+        "money": 175
+      },
+      "checkpoint": "checkpoints/20261120-111231-b-first_catch",
+      "session": "20261120-111231"
     }
   },
   "totals": {
-    "plan_calls": 101,
-    "model_calls": 400,
-    "calls_plan": 101,
-    "model_tokens": 1531336,
-    "prompt_tokens": 1486289,
-    "completion_tokens": 45047,
-    "plan_moves_direct": 99,
-    "actions_attempted": 867,
-    "frames": 90756,
-    "steps_confirmed": 2048,
-    "map_transitions": 32,
-    "wall_ms": 3183750,
-    "calls_choose": 299,
-    "fallback_answers": 127,
-    "options_withheld": 28,
-    "invalid_replies": 6,
-    "rejected": 1
+    "plan_calls": 121,
+    "model_calls": 598,
+    "calls_plan": 121,
+    "model_tokens": 2197593,
+    "prompt_tokens": 2137268,
+    "completion_tokens": 60325,
+    "plan_moves_direct": 115,
+    "actions_attempted": 1296,
+    "frames": 118080,
+    "steps_confirmed": 2481,
+    "map_transitions": 43,
+    "wall_ms": 4781578,
+    "calls_choose": 477,
+    "fallback_answers": 301,
+    "options_withheld": 82,
+    "invalid_replies": 10,
+    "rejected": 1,
+    "model_errors": 2
   },
   "behaviour": {
-    "fallback_answers": 127,
+    "fallback_answers": 301,
     "plans_cut_off": 0,
-    "stuck_reviews": 6,
-    "goals_parked": 1,
-    "picker_reports": 36,
-    "nothing_new": 17,
-    "plan_finished": 11,
-    "new_conversation": 14,
-    "battle_ended": 1,
+    "stuck_reviews": 7,
+    "goals_parked": 2,
+    "picker_reports": 40,
+    "nothing_new": 25,
+    "plan_finished": 12,
+    "new_conversation": 16,
+    "battle_ended": 2,
     "new_map": 8,
-    "plan_move_directs": 99,
-    "invalid_replys": 6
+    "plan_move_directs": 115,
+    "invalid_replys": 10,
+    "model_errors": 2
   },
   "actions": {
-    "completed": 602,
-    "interrupted": 181,
-    "blocked": 36,
-    "no_progress": 45,
-    "uncertain": 2,
+    "completed": 914,
+    "interrupted": 237,
+    "blocked": 42,
+    "no_progress": 59,
+    "uncertain": 43,
     "rejected": 1
   },
   "end": {
-    "decision": 867,
-    "game_time_min": 25.2,
-    "wall_time_min": 53.1,
-    "model_calls": 400,
+    "decision": 1298,
+    "game_time_min": 32.8,
+    "wall_time_min": 79.7,
+    "model_calls": 598,
     "calls_by_role": {
-      "choose": 299,
-      "plan": 101
+      "choose": 477,
+      "plan": 121
     },
-    "prompt_tokens": 1486289,
-    "completion_tokens": 45047,
+    "prompt_tokens": 2137268,
+    "completion_tokens": 60325,
     "cost_usd": 0.0,
-    "fallback_answers": 127,
-    "invalid_replies": 6,
-    "model_errors": 0,
-    "actions": 867,
-    "steps": 2048,
+    "fallback_answers": 301,
+    "invalid_replies": 10,
+    "model_errors": 2,
+    "actions": 1296,
+    "steps": 2481,
     "maps_known": 13,
     "battles": {
-      "won": 11
+      "won": 15,
+      "caught it": 1
     },
     "party": [
-      "SQUIRTLE L8"
+      "SQUIRTLE L9",
+      "PIDGEY L3"
     ],
-    "money": 3175
+    "money": 175
   },
   "latency_s": {
-    "plan": 2.96,
-    "choose": 4.47
+    "plan": 3.89,
+    "choose": 4.27
   }
 }
