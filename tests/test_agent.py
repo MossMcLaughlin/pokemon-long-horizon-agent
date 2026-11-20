@@ -1012,3 +1012,13 @@ def test_hollow_cursor_menus_offer_buttons_not_selects():
     text = Box(12, 0, 17, 19, "", (Line(14, "Thank you!", False),), None, None, False, False)
     obs = Observation((0, 0), 0, "choice", Nav("current"), ScreenRead((menu, text), (), ()))
     assert [o.label for o in legal_options(obs)] == ["press a", "press b", "wait"]
+
+
+def test_a_refused_plan_move_is_ruled_out_for_the_planner():
+    from pokemon_agent import planner
+    state = AgentState()
+    why = "No way to x 12, y 29 was found the last 2 times you tried (the ground between is blocked)."
+    planner.note_refused(state, "GO 12 29", why, 5)
+    planner.note_refused(state, "GO 12 29", why, 9)  # once only
+    assert [r["text"] for r in state.ruled_out] == [
+        "GO 12 29: refused, No way to x 12, y 29 was found the last 2 times you tried (the ground between is blocked)."]

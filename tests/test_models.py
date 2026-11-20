@@ -224,3 +224,11 @@ def test_a_reply_stopped_at_max_tokens_is_marked_cut_off():
     m, _ = models(FakeTransport(ok(), cut))
     assert m.call("choose", [])[1].cut_off is False
     assert m.call("choose", [])[1].cut_off is True
+
+
+def test_a_role_can_retry_its_own_model_longer_before_the_fallback():
+    t = FakeTransport((429, {}, {}), (429, {}, {}), (429, {}, {}), ok("2"))
+    m = Models(config(), env={"K": "k"}, transport=t, clock=lambda: 0.0, sleep=lambda s: None)
+    m.config["roles"]["choose"].update(fallback=["vendor/other:free"], retries_429=3)
+    text, usage = m.call("choose", [])
+    assert (text, len(t.requests)) == ("2", 4) and usage.model != "vendor/other:free"

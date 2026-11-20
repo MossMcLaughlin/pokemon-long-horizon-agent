@@ -139,6 +139,7 @@ def make_plan(models: Models, log: RunLog, obs: Observation, state: AgentState, 
         first = planner.current_move(state, list(options), obs, state.memory)
         if first and "why" in first:
             log.event("plan_next_refused", next=first["cmd"], why=first["why"])
+            planner.note_refused(state, first["cmd"], first["why"], n)
         for ob in observers:
             ob.planned(n, reason, state.plan)
     return True

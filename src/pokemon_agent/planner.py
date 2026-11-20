@@ -226,6 +226,15 @@ def apply_notes(state, parts: dict, n: int, map_id) -> None:
     del state.ruled_out[:-RULED_OUT_MAX]
 
 
+def note_refused(state, cmd: str, why: str, n: int) -> None:
+    """The plan's first move was refused by code (unreachable, nothing there): a ruled-out line the planner sees next
+    time, so it does not plan the same move again (RUN011: "GO 12 29" planned 11 times, refused every time)."""
+    text = " ".join(f"{cmd}: refused, {why}".split()[:24])
+    if all(text.lower() != r["text"].lower() for r in state.ruled_out):
+        state.ruled_out.append({"text": text, "at": n})
+    del state.ruled_out[:-RULED_OUT_MAX]
+
+
 NEARBY_RADIUS = 4  # Town Map grid cells
 NEARBY_MAX = 8
 

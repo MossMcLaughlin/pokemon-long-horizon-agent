@@ -173,10 +173,12 @@ class Models:
         hundreds of hidden tokens before answering); a role's `extra` table is merged
         into the request body (e.g. provider reasoning switches). If the role lists `fallback`
         models, a model that stays rate-limited, errors or answers empty is skipped
-        for the next one (each attempt still passes the spend guard).
+        for the next one (each attempt still passes the spend guard). A role's `retries_429` sets how often its
+        own model is retried after a 429 before a fallback (default 1 with fallbacks).
         """
         provider, model = self.model_for(role)
         fallbacks = list(self.config["roles"][role].get("fallback", []))
+        retries = int(self.config["roles"][role].get("retries_429", 1 if fallbacks else self.MAX_429_RETRIES))
         max_tokens = self.reply_limit(role, max_tokens)
         for m in [model] + fallbacks:
             self.check_spend(m)
@@ -191,7 +193,7 @@ class Models:
                 continue
             try:
                 text, usage = self._request(role, provider, candidate, messages, max_tokens, temperature,
-                                            retries=1 if fallbacks else self.MAX_429_RETRIES)
+                                            retries=retries if i == 0 else 1)
                 return text, replace(usage, skipped=tuple(e[:160] for e in errors))
             except SpendRefused:
                 raise  # no credits or the cap: a fallback model would not help

@@ -28,6 +28,8 @@ model = "particle-ai/particle-1:free"  # 2026-11-19 (D-100): planner probe 5 sit
 fallback = ["nvidia/nemotron-3-ultra-550b-a55b:free"]  # the planner until D-100; never super-vl: in run
 # 20261115-111128 ultra timed out and super-vl silently wrote 10 of 11 plans. A plan that fails on both keeps the
 # previous one and retries 3 decisions later (planner.RETRY_AFTER).
+retries_429 = 4         # D-107: a 429 costs no free quota; on 2026-11-20 particle-1 429'd on ~90% of tries and
+# ultra (which D-100 replaced) wrote 30 of 34 plans in RUN011 session 4; back-off 2+4+8+16 s before falling back
 # no vision: the super-vl planner invented place names from the image (full-game run 3); the text grid is reliable
 max_tokens = 1000       # CHECK / SITUATION / OBJECTIVE / PLAN / NEXT / EXPECT / GOALS + notes (D-043, D-069)
 extra = { reasoning = { enabled = false } }       # reasoning on ran past 2000 tokens (M05 attempt 1)
