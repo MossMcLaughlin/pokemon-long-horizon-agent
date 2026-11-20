@@ -113,7 +113,8 @@ def image_part(frame) -> dict:
 class Models:
     MAX_429_RETRIES = 3
     TIMEOUT_S = 60.0
-    COOLDOWN_S = 30.0  # D-104: a model still rate-limited after its retry is skipped this long while fallbacks exist
+    COOLDOWN_S = 8.0  # D-104, D-106: a model still rate-limited after its retry is skipped this long while fallbacks
+    # exist; short because a 429 costs no free quota and the last fallback (super-vl) picks worse (RUN011 seg. 2: 63%)
 
     def __init__(self, config: dict, *, env: dict | None = None, transport=None,
                  clock=time.monotonic, sleep=time.sleep):
