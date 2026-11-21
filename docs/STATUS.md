@@ -1,8 +1,8 @@
 # Status
 
 **Current milestone:** M09 passed 2026-11-16 (RUN009 beat Brock); review + eval suite done 2026-11-19; M10 to be scoped
-**Next task:** continue RUN011 (free models) from `checkpoints/20261119-133749-end` toward Pewter; scope M10 using `pokemon-agent report/compare`
-**Last updated:** 2026-11-19 late (gaps: D-103 terrain/SURF/CUT/ledges/walls, D-104 429 cooldown, D-105 parked goals; earlier: D-094–D-102, eval suite)
+**Next task:** continue RUN011 from `checkpoints/20261120-213252-end` (Viridian Forest, route to the north exit known); first: resume an interrupted GO after a battle (see below); scope M10 with `pokemon-agent report/compare`
+**Last updated:** 2026-11-21 (RUN011 sessions 2-6, 995 free calls; D-106–D-108)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -41,6 +41,8 @@
 - M07 so far: party reader, battle text/menus/move list, enemy HP bar, level-up page (D-028, D-031); **R11 passes** (wild battle interrupts go_to on Route 1, RUN, route resumes).
 
 ## Next task: a long free-model run (RUN011 onward) toward Pewter and beyond; then M10 scoping with the reports
+**RUN011 sessions 2-6 (2026-11-20, 995 free calls, $0, `reports/RUN011.md`):** now 1,395 calls, 6 ladder milestones (no new one: Pewter not reached), plus first catch and party of 6; WARTORTLE L16 + PIDGEY, 2 METAPOD, 2 CATERPIE; 58 battles won, 1 blackout (recovered at the Center). Stuck in Viridian Forest for ~600 calls: a false wall (D-108), a phantom item ball (D-107), weak picks while the better free models 429'd (D-106). End: `checkpoints/20261120-213252-end`, in the forest, memory routes to the north strip.
+**Next gap:** a GO interrupted by a wild battle is not resumed: in session 6 three "GO 1 14" (115 steps through grass) each stopped at a battle and the picker went elsewhere. Candidate: after a battle that interrupted a GO, offer "continue to x, y" first (or the planner's move resumes). Also: wild battles pay no money but the planner believes they do (model knowledge; left alone).
 **Best lineage now: RUN011** (new game 2026-11-19, all free: planner particle-1, picker ling-3.2-flash; `checkpoints/20261119-133749-end`, Viridian/Route 1, SQUIRTLE L8, Pokédex in the bag, no balls): 6 story milestones in 400 calls, POKéDEX at 190 calls (RUN009 paid 240). Report `reports/RUN011.md`; RUN010 vs RUN011 in `reports/compare-RUN010-vs-RUN011.md`.
 **2026-11-19 review and improvements (D-094–D-101):** planner's NEXT carried out without a picker call (D-094, ~25% of calls); TM/HM party screen decoded (D-095; learn-move, HM teach/use, CUT checked with fixtures); evaluation suite (D-096, `docs/EVALUATION.md`: `pokemon-agent report / compare`, auto report after every run, leaderboard); walked x/y range per map (D-097); picker sees newest 3 ruled-out guesses (D-098); flee page not a conversation (D-099); planner model particle-1 after a probe and an A/B (D-100); no exit straight back for 3 decisions after arriving (D-101). D-092 goal parking confirmed live.
 **Picker A/B (D-102):** from RUN011's end, both arms (ling / particle-1 pickers, 120 calls each) bought POKé BALLs, caught on their own and reached Viridian Forest; no switch. Their checkpoints (`checkpoints/20261119-143255-end`: SQUIRTLE L9, PIDGEY, RATTATA, Viridian Forest) are main-goal continuations of RUN011 and could be adopted as RUN011 session 2 (owner's call).
@@ -51,7 +53,8 @@ Owner review items: `Pokémon Agent — Decisions for Owner Review` (Claude Docs
 **Known gaps:** blackout recovery only seen once (RUN009, worked); STRENGTH boulders, Safari Zone, the Silph Co. / Rocket Hideout spin and arrow floors, the Poké Flute (Snorlax) and the Card Key doors are untested.
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
-**New 2026-11-19 late:** D-103 water/trees/ledges/tile-pair walls on the grid (taken as approved by "address the remaining gaps": please confirm); D-104 picker fallback order (config) and 429 cooldown; D-105 parked-goal rule.
+**New 2026-11-20:** D-106 8 s rate-limit cooldown + hollow-cursor menus; D-107 refused plan moves ruled out, planner retries particle-1 4 times on 429 (config `retries_429`); D-108 first-step bumps after battles not walls, bump-marked moves as a last-resort route.
+**New 2026-11-19 late:** D-103 approved by the owner 2026-11-20; D-104 picker fallback order (config) and 429 cooldown; D-105 parked-goal rule.
 **New 2026-11-19:** D-100 planner model switched to particle-ai/particle-1:free (config); D-094 planner moves without a picker call; D-101 no exit straight back; D-096 report/leaderboard format (for publishing). 
 **New 2026-11-18:** A14 Pokédex caught marks (owner-requested); D-087 tall grass decoded from the ROM tileset header (new derived information: please confirm); D-087 directed `--goal` on resume replaces goals (TARGETED-AUTONOMY-TEST only); D-091 action frame budget (18,000) and 1 GB recording floor.
 **Reviewed 2026-11-16 (D-075):** D-067–D-074, A13 labels, fixture, D-027 approved; D-072 approved for now (watch for mislabelled buildings later); model-claimed milestones (D-021) removed.
