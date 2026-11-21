@@ -1024,3 +1024,29 @@ def test_a_refused_plan_move_is_ruled_out_for_the_planner():
     planner.note_refused(state, "GO 12 29", why, 9)  # once only
     assert [r["text"] for r in state.ruled_out] == [
         "GO 12 29: refused, No way to x 12, y 29 was found the last 2 times you tried (the ground between is blocked)."]
+
+
+def test_a_walk_a_wild_battle_cut_short_is_carried_on_after_it():
+    """RUN011 session 6: three "GO 1 14" (115 steps through Viridian Forest's grass) each stopped at a wild battle;
+    the triggers built up during the walk replanned and the picker went elsewhere every time (D-109)."""
+    from pokemon_agent.agent import RESUME_TIMES, resumed_walk, walk_cut_short
+    from pokemon_agent.options import Outcome
+    st = AgentState()
+    go = Option("go", target=(1, 14))
+    battle, here = _overworld(16, 40, 51), Observation((0, 0), 0, "battle", Nav("current", 51, 16, 38, "up", "wild"),
+                                                     decode(bytes([0x10] * 360)))
+    st.resume = walk_cut_short(st, go, Outcome("interrupted", "battle_started", 9, (), steps=2), here, 100)
+    assert st.resume == [51, "go", "", 1, 14, 100, 1]
+    st.resume = walk_cut_short(st, Option("fight", "BUBBLE"), Outcome("completed", "page_advanced", 1, ()), here, 101)
+    assert st.resume is not None  # the battle's own decisions keep it
+    assert resumed_walk(st, [], battle, 110, {}).key == go.key  # back in the overworld: the same walk, no model call
+    assert resumed_walk(st, [], battle, 110, {"battle": "a battle just ended: lost"}) is None  # the planner first
+    assert resumed_walk(st, [], _overworld(16, 40, 12), 110, {}) is None  # another map (a blackout, a warp)
+    assert resumed_walk(st, [], battle, 150, {}) is None  # too long ago
+    st.resume = walk_cut_short(st, Option("step", "up"), Outcome("completed", "moved", 1, (), steps=1), battle, 111)
+    assert st.resume is None  # the picker or planner chose something else in the overworld
+    for n in range(RESUME_TIMES + 1):  # a 4th battle on the same walk leaves the choice to the models
+        st.resume = walk_cut_short(st, go, Outcome("interrupted", "battle_started", 9, ()), here, 120 + n)
+    assert st.resume is None
+    st.resume = [51, "go", "", 1, 14, 100, 1]
+    assert AgentState.from_dict(st.to_dict()).resume == st.resume  # kept in checkpoints

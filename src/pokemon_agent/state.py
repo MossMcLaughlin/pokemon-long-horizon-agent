@@ -65,6 +65,7 @@ class AgentState:
     benchmark: dict = field(default_factory=dict)  # milestone id -> record with stats (benchmark.py, code-checked)
     battle_counts: dict = field(default_factory=dict)  # battle outcome -> how many (won, ran away, caught it, lost)
     run_name: str = ""  # the official run this state belongs to (e.g. RUN001), kept across resumes
+    resume: list | None = None  # [map, kind, arg, x, y, decision, times]: a walk a wild battle cut short (D-109)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -87,7 +88,7 @@ class AgentState:
                 "evidence": copy.deepcopy(self.evidence),
                 "goals": copy.deepcopy(self.goals), "progress": self.progress,
                 "visits": copy.deepcopy(self.visits), "benchmark": copy.deepcopy(self.benchmark),
-                "battle_counts": dict(self.battle_counts), "run_name": self.run_name}
+                "battle_counts": dict(self.battle_counts), "run_name": self.run_name, "resume": self.resume}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -113,7 +114,8 @@ class AgentState:
                  evidence=d.get("evidence", []),
                  goals=d.get("goals", []), progress=d.get("progress", 0),
                  visits=d.get("visits", []), benchmark=d.get("benchmark", {}),
-                 battle_counts=d.get("battle_counts", {}), run_name=d.get("run_name", ""))
+                 battle_counts=d.get("battle_counts", {}), run_name=d.get("run_name", ""),
+                 resume=d.get("resume"))
         goals.tidy(st)  # goals saved before code cleaned what the planner copied back
         return st
 

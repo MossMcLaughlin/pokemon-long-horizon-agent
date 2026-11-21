@@ -51,6 +51,35 @@ def planned_option(state: AgentState, options: list, obs, memory) -> Option | No
     return option
 
 
+RESUME_WITHIN = 40  # decisions a cut-short walk stays worth resuming (a wild battle takes ~5-25)
+RESUME_TIMES = 3  # resumes of the same walk in a row; the 4th battle on it leaves the choice to the models
+HARD_TRIGGERS = ("item", "replan", "talk", "battle", "party", "new_map")  # these still go to the planner first
+
+
+def walk_cut_short(state: AgentState, option: Option, res, obs, n: int) -> list | None:
+    """`state.resume` after decision `n`: a walk to a cell that a wild battle stopped is remembered, kept through the
+    battle's own decisions, dropped by any other overworld action (D-109)."""
+    if option.kind in ("go", "talk", "face") and option.target and res.reason in ("battle_started", "mode_battle"):
+        key = [option.kind, option.arg, *option.target[:2]]
+        times = state.resume[6] + 1 if state.resume and state.resume[1:5] == key else 1
+        return [obs.nav.map_id, *key, n, times] if times <= RESUME_TIMES else None
+    return None if obs.mode == "overworld" else state.resume
+
+
+def resumed_walk(state: AgentState, options: list, obs, n: int, pending: dict) -> Option | None:
+    """The walk a wild battle cut short, to carry on now without a model call, or None. RUN011 session 6: three
+    "GO 1 14" (115 steps through the forest's grass) each stopped at a wild battle; the stall and goal triggers that
+    had built up during the walk then replanned, and the picker went elsewhere every time."""
+    r = state.resume
+    if (not r or obs.mode != "overworld" or obs.nav.status != "current" or r[0] != obs.nav.map_id
+            or n - r[5] > RESUME_WITHIN or (obs.nav.x, obs.nav.y) == (r[3], r[4])
+            or any(k in pending for k in HARD_TRIGGERS)):
+        return None
+    if r[1] == "go":
+        return Option("go", target=(r[3], r[4]), note="(continues the walk a wild battle cut short)")
+    return next((o for o in options if [o.kind, o.arg, *o.target[:2]] == r[1:5]), None)
+
+
 RETURN_GRACE = 3  # decisions after arriving on a map during which the exit straight back is not offered
 
 
@@ -211,7 +240,9 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             image = grid_image(runner, obs, state)
             same_screen = same_screen + 1 if obs.mode == last_mode else 0
             last_mode = obs.mode
-            why = (planner.reason_to_plan(state, n, pending, resumed=n == first and state.plan != "")
+            walk = resumed_walk(state, all_options, obs, n, pending) if n != first else None
+            why = (None if walk is not None else  # the walk first: the planner's stall triggers wait until it ends
+                   planner.reason_to_plan(state, n, pending, resumed=n == first and state.plan != "")
                    if obs.mode == "overworld" else
                    f"you have been on the same {obs.mode} screen for {same_screen} decisions: say how to finish it"
                    if obs.mode in SCREEN_STUCK_MODES and same_screen >= SCREEN_STUCK_AFTER
@@ -230,6 +261,14 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
             direct = planned_option(state, options, obs, memory) if planned_now and obs.mode == "overworld" else None
             if waits and waits <= TRANSITION_AUTO_WAITS:  # fading or still being drawn: nothing to decide yet, no call
                 option, reply = Option("wait"), ""
+            elif walk is not None:
+                option, reply = walk, ""
+                log.count("walks_resumed")
+                log.event("walk_resumed", decision=n, action=walk.label, times=state.resume[6])
+                for ob in observers:
+                    ob.thinking(n, obs.mode, f"Position: map {obs.nav.map_id}, x {obs.nav.x}, y {obs.nav.y}\n"
+                                "(no model call: carries on the walk a wild battle cut short)", [walk.label], "code")
+                    ob.chose(n, "the walk a battle cut short", walk.label, None)
             elif direct is not None:  # the planner chose this move from this same screen just now: no picker call
                 option, reply = direct, ""
                 log.count("plan_moves_direct")
@@ -264,6 +303,7 @@ def run_episode(runner: Runner, models: Models, log: RunLog, max_actions: int,
         res = execute(runner, option, obs.ref[0], memory)
         moves_left = len(state.plan_parts.get("moves", [])) - state.move_at
         note_result(state, option, res, obs, n)
+        state.resume = walk_cut_short(state, option, res, obs, n)
         if moves_left == 1 and state.move_at == len(state.plan_parts.get("moves", [])):
             pending["moves"] = "every move of your plan has been carried out: what next?"
         log.count("actions_attempted")
