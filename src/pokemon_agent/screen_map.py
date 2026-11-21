@@ -44,6 +44,7 @@ class ScreenMap:
     grass: frozenset = frozenset()  # walkable cells drawn as tall grass (shown "," in text; still "." in cells)
     surfing: bool = False  # the player's own cell is water
     walls: frozenset = frozenset()  # moves (x, y, dir) between two visible cells the game never lets through (D-103)
+    labels: dict = field(default_factory=dict)  # door cell -> word painted beside it ("POKé", "MART"; D-110)
 
     def walkable(self, cell) -> bool:
         return ground(self.cells.get(cell), self.surfing) or self.cells.get(cell) == "D"
@@ -156,9 +157,16 @@ def build(tiles: bytes, walkable_ids, exits, people, x: int, y: int, signs=(), t
     pairs = (terrain.water_edges if surfing else terrain.edges) if terrain else ()
     walls = {(x + dx, y + dy, d) for dy in DY for dx in DX for d, (sx, sy) in STEPS.items()
              if dx + sx in DX and dy + sy in DY and (at(dx, dy), at(dx + sx, dy + sy)) in pairs}
+    words = dict(terrain.lettering) if terrain else {}
+    painted = {(x + dx, y + dy): words[t] for dy in DY for dx in DX  # the top half of a cell, where a front's sign is
+               for t in (tiles[(8 + 2 * dy) * 20 + 8 + 2 * dx], tiles[(8 + 2 * dy) * 20 + 9 + 2 * dx]) if t in words}
+    labels = {}
     for c in exits:
         if c in cells:
             cells[c] = "D"
+            near = [painted[n] for n in (c, (c[0] - 1, c[1]), (c[0] + 1, c[1])) if n in painted]
+            if near:
+                labels[c] = near[0]
     for c in signs:
         if c in cells:
             cells[c] = "S"
@@ -168,4 +176,4 @@ def build(tiles: bytes, walkable_ids, exits, people, x: int, y: int, signs=(), t
         if c in cells and c != (x, y):
             cells[c] = "P"
             looks[c] = f"{look}, facing {facing}"
-    return ScreenMap(x, y, cells, looks, frozenset(grass), surfing, frozenset(walls))
+    return ScreenMap(x, y, cells, looks, frozenset(grass), surfing, frozenset(walls), labels)

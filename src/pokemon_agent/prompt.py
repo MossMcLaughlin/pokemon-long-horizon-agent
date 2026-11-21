@@ -485,7 +485,8 @@ def _screen(obs, state, withheld) -> str:
     back = state.arrived[1] if state and state.arrived and state.arrived[0] == n.map_id else None
     doors = [f"({x},{y}) " + (f"leads to map {used[(x, y)]}" + (" (you came out of it)" if used[(x, y)] == back else "")
                               + _about(state, used[(x, y)]) if (x, y) in used else "not used yet")
-             + _sign_by(smap, (x, y), read) for x, y in smap.doors() if (x, y) != (n.x, n.y)]
+             + (f"; {journey.painted(smap.labels[(x, y)])}" if (x, y) in smap.labels else _sign_by(smap, (x, y), read))
+             for x, y in smap.doors() if (x, y) != (n.x, n.y)]
     if doors:
         parts.append("Doors/exits on screen: " + "; ".join(doors))
     return "\n".join(parts)

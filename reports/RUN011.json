@@ -1,40 +1,40 @@
 {
   "metrics": {
-    "ladder_reached": 6,
-    "furthest": "Received the POK\u00e9DEX",
-    "milestones_reached": 9,
-    "sessions": 6,
-    "decisions": 3512,
-    "model_calls": 1395,
-    "plan_calls": 279,
-    "choose_calls": 1116,
-    "prompt_tokens": 5334561,
-    "completion_tokens": 148649,
+    "ladder_reached": 8,
+    "furthest": "Received the BOULDERBADGE",
+    "milestones_reached": 11,
+    "sessions": 8,
+    "decisions": 4461,
+    "model_calls": 1795,
+    "plan_calls": 342,
+    "choose_calls": 1453,
+    "prompt_tokens": 6814082,
+    "completion_tokens": 182448,
     "cost_usd": 0.0,
-    "wall_hours": 3.84,
-    "game_hours": 1.44,
-    "steps": 5963,
-    "calls_per_ladder_milestone": 232.5,
-    "tokens_per_call": 3931,
-    "decisions_per_call": 2.52,
-    "steps_per_call": 4.27,
-    "seconds_per_call": 9.9,
-    "invalid_reply_rate": 0.022,
-    "fallback_answers": 804,
+    "wall_hours": 4.7,
+    "game_hours": 1.77,
+    "steps": 7100,
+    "calls_per_ladder_milestone": 224.4,
+    "tokens_per_call": 3898,
+    "decisions_per_call": 2.49,
+    "steps_per_call": 3.96,
+    "seconds_per_call": 9.4,
+    "invalid_reply_rate": 0.019,
+    "fallback_answers": 1064,
     "model_errors": 5,
-    "plan_moves_direct": 256,
-    "stuck_reviews": 25,
-    "goals_parked": 9,
-    "options_withheld": 230,
-    "actions_completed_share": 0.703,
+    "plan_moves_direct": 315,
+    "stuck_reviews": 29,
+    "goals_parked": 10,
+    "options_withheld": 293,
+    "actions_completed_share": 0.711,
     "battles": {
-      "won": 58,
+      "won": 74,
       "caught it": 8,
       "lost": 1,
       "ran away": 1
     },
-    "party": "WARTORTLE L16, PIDGEY L6, METAPOD L6, CATERPIE L3, METAPOD L5, CATERPIE L4",
-    "maps_known": 15
+    "party": "WARTORTLE L19, PIDGEY L6, METAPOD L6, CATERPIE L3, METAPOD L5, CATERPIE L5",
+    "maps_known": 21
   },
   "ladder": [
     {
@@ -108,6 +108,30 @@
       "game_min": 10.8,
       "calls_since": 5,
       "party": "SQUIRTLE L7"
+    },
+    {
+      "id": "town_pewter_city",
+      "title": "Reached PEWTER CITY",
+      "decision": 3656,
+      "calls": 1434,
+      "tokens": 5671176,
+      "cost_usd": 0.0,
+      "wall_min": 237.1,
+      "game_min": 90.0,
+      "calls_since": 1244,
+      "party": "WARTORTLE L16, PIDGEY L6, METAPOD L6, CATERPIE L3, METAPOD L5, CATERPIE L4"
+    },
+    {
+      "id": "badge_boulderbadge",
+      "title": "Received the BOULDERBADGE",
+      "decision": 4066,
+      "calls": 1674,
+      "tokens": 6465422,
+      "cost_usd": 0.0,
+      "wall_min": 263.5,
+      "game_min": 96.4,
+      "calls_since": 240,
+      "party": "WARTORTLE L18, PIDGEY L6, METAPOD L6, CATERPIE L3, METAPOD L5, CATERPIE L4"
     }
   ],
   "name": "RUN011",
@@ -201,6 +225,36 @@
       "reason": "CallBudgetExhausted",
       "calls": 200,
       "wall_min": 33.9
+    },
+    {
+      "session": "20261121-173019",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "5c6bc86+uncommitted",
+      "models": {
+        "plan": "particle-ai/particle-1:free",
+        "choose": "inclusionai/ling-3.2-flash:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "checkpoints/20261120-213252-end",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 200,
+      "wall_min": 23.4
+    },
+    {
+      "session": "20261121-175422",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "5c6bc86+uncommitted",
+      "models": {
+        "plan": "particle-ai/particle-1:free",
+        "choose": "inclusionai/ling-3.2-flash:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "checkpoints/20261121-173019-end",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 200,
+      "wall_min": 28.8
     }
   ],
   "missing_before": {},
@@ -535,90 +589,179 @@
       },
       "checkpoint": "checkpoints/20261120-151449-b-party_6",
       "session": "20261120-151449"
+    },
+    "town_pewter_city": {
+      "source": "code",
+      "id": "town_pewter_city",
+      "title": "Reached PEWTER CITY",
+      "status": "confirmed",
+      "decision": 3656,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 3656,
+        "game_time_min": 90.0,
+        "wall_time_min": 237.1,
+        "model_calls": 1434,
+        "calls_by_role": {
+          "choose": 1144,
+          "plan": 290
+        },
+        "prompt_tokens": 5517503,
+        "completion_tokens": 153673,
+        "cost_usd": 0.0,
+        "fallback_answers": 824,
+        "invalid_replies": 32,
+        "model_errors": 4,
+        "actions": 3652,
+        "steps": 6286,
+        "maps_known": 17,
+        "battles": {
+          "won": 64,
+          "caught it": 8,
+          "lost": 1,
+          "ran away": 1
+        },
+        "party": [
+          "WARTORTLE L16",
+          "PIDGEY L6",
+          "METAPOD L6",
+          "CATERPIE L3",
+          "METAPOD L5",
+          "CATERPIE L4"
+        ],
+        "money": 157
+      },
+      "checkpoint": "checkpoints/20261121-173019-b-town_pewter_city",
+      "session": "20261121-173019"
+    },
+    "badge_boulderbadge": {
+      "source": "code",
+      "id": "badge_boulderbadge",
+      "title": "Received the BOULDERBADGE",
+      "status": "confirmed",
+      "decision": 4066,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 4066,
+        "game_time_min": 96.4,
+        "wall_time_min": 263.5,
+        "model_calls": 1674,
+        "calls_by_role": {
+          "choose": 1355,
+          "plan": 319
+        },
+        "prompt_tokens": 6294768,
+        "completion_tokens": 170654,
+        "cost_usd": 0.0,
+        "fallback_answers": 997,
+        "invalid_replies": 35,
+        "model_errors": 4,
+        "actions": 4062,
+        "steps": 6702,
+        "maps_known": 20,
+        "battles": {
+          "won": 68,
+          "caught it": 8,
+          "lost": 1,
+          "ran away": 1
+        },
+        "party": [
+          "WARTORTLE L18",
+          "PIDGEY L6",
+          "METAPOD L6",
+          "CATERPIE L3",
+          "METAPOD L5",
+          "CATERPIE L4"
+        ],
+        "money": 377
+      },
+      "checkpoint": "checkpoints/20261121-175422-b-badge_boulderbadge",
+      "session": "20261121-175422"
     }
   },
   "totals": {
-    "plan_calls": 279,
-    "model_calls": 1395,
-    "calls_plan": 279,
-    "model_tokens": 5483210,
-    "prompt_tokens": 5334561,
-    "completion_tokens": 148649,
-    "plan_moves_direct": 256,
-    "actions_attempted": 3512,
-    "frames": 310674,
-    "steps_confirmed": 5963,
-    "map_transitions": 86,
-    "wall_ms": 13807805,
-    "calls_choose": 1116,
-    "fallback_answers": 804,
-    "options_withheld": 230,
-    "invalid_replies": 31,
+    "plan_calls": 342,
+    "model_calls": 1795,
+    "calls_plan": 342,
+    "model_tokens": 6996530,
+    "prompt_tokens": 6814082,
+    "completion_tokens": 182448,
+    "plan_moves_direct": 315,
+    "actions_attempted": 4461,
+    "frames": 382389,
+    "steps_confirmed": 7100,
+    "map_transitions": 110,
+    "wall_ms": 16921911,
+    "calls_choose": 1453,
+    "fallback_answers": 1064,
+    "options_withheld": 293,
+    "invalid_replies": 35,
     "rejected": 2,
     "model_errors": 4,
     "recoveries": 1,
-    "plan_errors": 1
+    "plan_errors": 1,
+    "walks_resumed": 3
   },
   "behaviour": {
-    "fallback_answers": 804,
+    "fallback_answers": 1064,
     "plans_cut_off": 0,
-    "stuck_reviews": 25,
-    "goals_parked": 9,
-    "picker_reports": 79,
-    "nothing_new": 44,
-    "plan_finished": 45,
-    "new_conversation": 24,
-    "battle_ended": 20,
-    "new_map": 10,
-    "plan_move_directs": 256,
-    "invalid_replys": 31,
+    "stuck_reviews": 29,
+    "goals_parked": 10,
+    "picker_reports": 96,
+    "nothing_new": 50,
+    "plan_finished": 58,
+    "new_conversation": 31,
+    "battle_ended": 26,
+    "new_map": 15,
+    "plan_move_directs": 315,
+    "invalid_replys": 35,
     "model_errors": 4,
     "plan_errors": 1
   },
   "actions": {
-    "completed": 2469,
-    "interrupted": 664,
-    "blocked": 97,
-    "no_progress": 235,
-    "uncertain": 45,
+    "completed": 3172,
+    "interrupted": 829,
+    "blocked": 121,
+    "no_progress": 291,
+    "uncertain": 46,
     "rejected": 2
   },
   "end": {
-    "decision": 3516,
-    "game_time_min": 86.3,
-    "wall_time_min": 230.1,
-    "model_calls": 1395,
+    "decision": 4465,
+    "game_time_min": 106.2,
+    "wall_time_min": 282.0,
+    "model_calls": 1795,
     "calls_by_role": {
-      "choose": 1116,
-      "plan": 279
+      "choose": 1453,
+      "plan": 342
     },
-    "prompt_tokens": 5334561,
-    "completion_tokens": 148649,
+    "prompt_tokens": 6814082,
+    "completion_tokens": 182448,
     "cost_usd": 0.0,
-    "fallback_answers": 804,
-    "invalid_replies": 31,
+    "fallback_answers": 1064,
+    "invalid_replies": 35,
     "model_errors": 4,
-    "actions": 3512,
-    "steps": 5963,
-    "maps_known": 15,
+    "actions": 4461,
+    "steps": 7100,
+    "maps_known": 21,
     "battles": {
-      "won": 58,
+      "won": 74,
       "caught it": 8,
       "lost": 1,
       "ran away": 1
     },
     "party": [
-      "WARTORTLE L16",
+      "WARTORTLE L19",
       "PIDGEY L6",
       "METAPOD L6",
       "CATERPIE L3",
       "METAPOD L5",
-      "CATERPIE L4"
+      "CATERPIE L5"
     ],
-    "money": 157
+    "money": 2463
   },
   "latency_s": {
-    "plan": 5.45,
-    "choose": 4.25
+    "plan": 5.0,
+    "choose": 4.08
   }
 }

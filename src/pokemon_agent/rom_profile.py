@@ -140,6 +140,12 @@ class Terrain:
     ledges: tuple = ()  # (tile stood on, ledge tile, direction): the jump the game makes (other pairs: a wall)
     edges: frozenset = frozenset()  # (tile, tile) pairs no step crosses, both orders (walking)
     water_edges: frozenset = frozenset()  # ... while surfing
+    lettering: tuple = ()  # (tile, text): words painted on building fronts, e.g. "POKé" by a Pokémon Center door (D-110)
+
+
+# The town tileset (0) draws "POKé" (tiles 0x42 0x43) beside every Pokémon Center door and "MART" (0x44 0x45) beside
+# every Poké Mart door: read from the tileset's graphics in VRAM, 2026-11-21 (D-110, owner-approved).
+BUILDING_LETTERING = ((0x42, "POKé"), (0x43, "POKé"), (0x44, "MART"), (0x45, "MART"))
 
 
 @lru_cache(maxsize=4)
@@ -165,7 +171,8 @@ def _terrain_tables(rom_path: str) -> dict[tuple[int, int], Terrain]:
                                              frozenset(water if t in water_sets else ()),
                                              frozenset([CUT_TREE_TILES[t]] if t in CUT_TREE_TILES else ()),
                                              tuple((*k, v) for k, v in sorted(ledges.items())) if t == 0 else (),
-                                             frozenset(pairs[0].get(t, ())), frozenset(pairs[1].get(t, ()))))
+                                             frozenset(pairs[0].get(t, ())), frozenset(pairs[1].get(t, ())),
+                                             BUILDING_LETTERING if t == 0 else ()))
     return out
 
 

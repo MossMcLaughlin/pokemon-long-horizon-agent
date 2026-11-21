@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 
 from pokemon_agent import controller, navigation
 from pokemon_agent.environment import Observation, observe
-from pokemon_agent.memory import DELTAS, SpatialMemory
+from pokemon_agent.memory import DELTAS, PAINTED, SpatialMemory
 from pokemon_agent.runner import FrameLimitReached, Runner
 from pokemon_agent.screen_map import SOLID
 
@@ -119,6 +119,8 @@ def legal_options(obs: Observation, memory: SpatialMemory | None = None, start_m
                     facts = [f"{len(dest.visited)} cells already walked", f"entered {dest.arrivals} times"]
                     if to_map == start_map:
                         facts.insert(0, "where this run started")
+                    if word := memory.map(obs.nav.map_id).labels.get((x + DELTAS[d][0], y + DELTAS[d][1])):
+                        facts.insert(0, f'"{word}" painted by the door: {PAINTED.get(word, "a building")}')
                     opts.append(Option("warp", target=(x, y, d, to_map), note=f"(map {to_map}: {'; '.join(facts)})"))
         # the free GO comes after the concrete moves: listed first, "ANSWER: 1" picked the bare template (RUN007)
         free = [Option("go")] if memory is not None and obs.nav.status == "current" else []

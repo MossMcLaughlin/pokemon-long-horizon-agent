@@ -54,6 +54,7 @@ Owner review items: `Pokémon Agent — Decisions for Owner Review` (Claude Docs
 
 ## Owner review queue (review at milestone end; details in docs/DECISIONS.md)
 **New 2026-11-20:** D-106 8 s rate-limit cooldown + hollow-cursor menus; D-107 refused plan moves ruled out, planner retries particle-1 4 times on 429 (config `retries_429`); D-108 first-step bumps after battles not walls, bump-marked moves as a last-resort route.
+**New 2026-11-21:** D-109 a walk a wild battle cut short is carried on without a model call; D-110 "POKé"/"MART" painted by doors name them (owner-approved).
 **New 2026-11-19 late:** D-103 approved by the owner 2026-11-20; D-104 picker fallback order (config) and 429 cooldown; D-105 parked-goal rule.
 **New 2026-11-19:** D-100 planner model switched to particle-ai/particle-1:free (config); D-094 planner moves without a picker call; D-101 no exit straight back; D-096 report/leaderboard format (for publishing). 
 **New 2026-11-18:** A14 Pokédex caught marks (owner-requested); D-087 tall grass decoded from the ROM tileset header (new derived information: please confirm); D-087 directed `--goal` on resume replaces goals (TARGETED-AUTONOMY-TEST only); D-091 action frame budget (18,000) and 1 GB recording floor.

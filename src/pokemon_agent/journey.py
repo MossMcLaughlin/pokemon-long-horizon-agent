@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from pokemon_agent.memory import DELTAS
+from pokemon_agent.memory import DELTAS, PAINTED
 
 VISITS_KEPT = 200
 PEOPLE_NAMED = 3
@@ -62,6 +62,19 @@ def door_sign(state, mid: int) -> str:
     return ""
 
 
+def painted(word: str) -> str:
+    return f'"{word}" painted by the door ({PAINTED.get(word, "a building")})'
+
+
+def door_label(state, mid: int) -> str:
+    """The word painted beside an outdoor door that leads into `mid` ("POKé", "MART"), or ""."""
+    for m in list(state.memory.maps.values()):
+        for (x, y, d), (to, _, _) in m.warps.items():
+            if to == mid and (word := m.labels.get((x + DELTAS[d][0], y + DELTAS[d][1]))):
+                return word
+    return ""
+
+
 def name(state, mid: int) -> str:
     """Short identity of a map: `map 37 (your home; MOM)`, `map 39 (sign: "RED's house"; young woman, ...)`."""
     tags = []
@@ -71,6 +84,8 @@ def name(state, mid: int) -> str:
         tags.append("your home")
     if outdoors(state, mid):
         tags.append(state.places[mid].split(" (")[0])
+    elif word := door_label(state, mid):
+        tags.append(painted(word))
     elif sign := door_sign(state, mid):
         tags.append(f'sign at its door: "{sign}"')
     people = state.people_seen.get(mid, [])

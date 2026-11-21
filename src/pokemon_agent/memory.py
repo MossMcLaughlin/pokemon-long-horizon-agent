@@ -16,6 +16,7 @@ from pokemon_agent.screen_map import SOLID, ground, jump
 
 DELTAS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
+PAINTED = {"POKé": "a Pokémon Center", "MART": "a Poké Mart"}  # what anyone reading the word knows it to be (D-110)
 BLOCKED_AVOID = 2  # BFS avoids an edge after this many failed attempts (it stays retryable)
 ROUTE_WINDOW = (10, 9)  # route(): never-seen cells allowed this far from the player (2x the 10x9-cell screen)
 
@@ -33,6 +34,7 @@ class MapMemory:
     limits: dict[str, int] = field(default_factory=dict)  # "down": last row, "right": last column, once crossed
     unreached: Counter = field(default_factory=Counter)  # cell -> GO attempts that found no way there (since arriving)
     walls: set = field(default_factory=set)  # (x, y, dir) moves seen to be impossible (screen tile pairs, D-103)
+    labels: dict = field(default_factory=dict)  # door cell -> word painted beside it on screen ("POKé", "MART"; D-110)
 
     def inside(self, c: Cell) -> bool:
         """On this map as far as known: x, y >= 0 and not past a bottom/right edge learned by crossing it."""
@@ -198,6 +200,7 @@ class SpatialMemory:
             m.seen.update({c: "." if ch == "P" else ch for c, ch in smap.cells.items()
                            if (down is None or c[1] <= down + 1) and (right is None or c[0] <= right + 1)})
             m.walls |= getattr(smap, "walls", frozenset())
+            m.labels.update(getattr(smap, "labels", {}))
 
     def seen_path(self, map_id: int, start: Cell, goal: Cell, live: dict | None = None) -> list[str] | None:
         """Directions over remembered walkable cells (exits only as the goal); `live` cells (the current
@@ -282,6 +285,9 @@ class SpatialMemory:
         for y in range(y0, y1 + 1):
             row = "".join("@" if (x, y) == here else seen.get((x, y), "?") for x in range(x0, x1 + 1))
             rows.append(f"y{y:>4} {row}")
+        if labels := self.map(map_id).labels:
+            rows.append("Words painted by doors: " + "; ".join(
+                f'({x},{y}) "{w}" ({PAINTED.get(w, "a building")})' for (x, y), w in sorted(labels.items())))
         return "\n".join(rows)
 
     def path(self, map_id: int, start: Cell, goal: Cell) -> list[str] | None:
@@ -382,7 +388,8 @@ class SpatialMemory:
                            "arrivals": m.arrivals,
                            "seen": [[*c, ch] for c, ch in m.seen.items()], "limits": dict(m.limits),
                            "unreached": [[*c, n] for c, n in m.unreached.items() if n],
-                           "walls": sorted(m.walls)}
+                           "walls": sorted(m.walls),
+                           "labels": [[*c, t] for c, t in m.labels.items()]}
                 for mid, m in self.maps.items()}
 
     @classmethod
@@ -399,5 +406,6 @@ class SpatialMemory:
             m.limits = dict(d.get("limits", {}))
             m.unreached = Counter({(x, y): n for x, y, n in d.get("unreached", [])})
             m.walls = {tuple(w) for w in d.get("walls", [])}
+            m.labels = {(x, y): t for x, y, t in d.get("labels", [])}
         mem.mirror_edges()  # checkpoints from before D-068 learned edges one way only
         return mem
