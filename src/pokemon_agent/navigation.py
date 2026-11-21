@@ -31,12 +31,22 @@ class SkillResult:
 
 
 def _move(runner: Runner, memory: SpatialMemory, direction: str, out: SkillResult):
-    """One intended move: repeat `step` through turn_only / one input_ignored. Returns last result."""
+    """One intended move: repeat `step` through turn_only / one input_ignored. Returns last result.
+
+    The first move of a skill call often comes right after a battle or text closed, when the game ignores input for
+    ~14 frames with nothing on screen to show it (measured after a wild battle in Viridian Forest: a step 0-12 frames
+    after the overworld settled did nothing, 16+ walked). Facing the same way, that looks like a wall bump, and two
+    of them (after two battles) closed RUN011's only way north for good. So a no_progress on the first move is
+    tried once more and only the second one counts as a possible blockage."""
     res = None
     ignored = 0
+    first = not out.actions
     for _ in range(MAX_ATTEMPTS_PER_MOVE):
         res = controller.step(runner, direction, epoch=runner.epoch)
         out.actions.append(res)
+        if first and ignored == 0 and res.reason == "no_progress":
+            ignored += 1
+            continue
         memory.record_step(direction, res)
         if res.reason == "turn_only":
             continue
@@ -182,6 +192,7 @@ def _go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_ste
     out = SkillResult("failed", "")
     pushed = False
     tries = 0
+    bumped: set = set()  # (cell, direction) that did not move during this call
     while out.steps < max_steps and tries < 2 * max_steps:
         tries += 1
         obs = observe(runner)
@@ -207,9 +218,12 @@ def _go_to(runner: Runner, memory: SpatialMemory, goal: tuple[int, int], max_ste
         route = memory.route(obs.nav.map_id, here, goal, smap.cells if smap else None, bool(smap and smap.surfing))
         if not route:
             return _finish(out, "blocked", "no_way_closer_found" if out.steps else "unreachable")
-        if len(route) == 1 and memory.map(obs.nav.map_id).blocked[(*here, route[0])] >= BLOCKED_AVOID:
+        known = memory.map(obs.nav.map_id).blocked[(*here, route[0])] >= BLOCKED_AVOID
+        if known and (len(route) == 1 or (here, route[0]) in bumped):  # (a route only through bumped moves, D-108)
             return _finish(out, "blocked", "known_blocked_step")
         res = _move(runner, memory, route[0], out)
+        if res.reason == "no_progress":
+            bumped.add((here, route[0]))
         if res.reason in ("position_changed", "no_progress"):
             continue  # look again: new cells on screen, a failed step now counted, people moved
         return _finish(out, "interrupted" if res.termination != "completed" else "completed", res.reason)

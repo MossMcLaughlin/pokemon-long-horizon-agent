@@ -230,7 +230,7 @@ class SpatialMemory:
         m = self.map(map_id)
         cells = dict(m.seen) | (live or {})
 
-        def search(unseen_ok: bool) -> list[str] | None:
+        def search(unseen_ok: bool, bumps_ok: bool = False) -> list[str] | None:
             cost, prev, heap = {start: 0}, {start: None}, [(0, start)]
             while heap:
                 c, cell = heapq.heappop(heap)
@@ -244,7 +244,7 @@ class SpatialMemory:
                     continue
                 for d, (dx, dy) in DELTAS.items():
                     n = (cell[0] + dx, cell[1] + dy)
-                    if m.blocked[(*cell, d)] >= BLOCKED_AVOID or (*cell, d) in m.walls:
+                    if m.blocked[(*cell, d)] >= BLOCKED_AVOID and not bumps_ok or (*cell, d) in m.walls:
                         continue
                     if (over := jump(cells, cell, d)) and ground(cells.get(over)):
                         n = over
@@ -264,7 +264,9 @@ class SpatialMemory:
                         heapq.heappush(heap, (c + step, n))
             return None
 
-        return search(False) or search(True)
+        # last: through moves that only bumped (a bump can be input the game ignored, a person in the way); a step
+        # that works clears the mark, a real wall fails again and the GO is refused after UNREACHED_REFUSE tries
+        return search(False) or search(True) or search(False, bumps_ok=True)
 
     def sketch(self, map_id: int, here: Cell | None = None, radius: int = 12) -> str:
         """The remembered part of a map around `here` as text rows (? = never seen, @ = you)."""

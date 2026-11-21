@@ -190,7 +190,9 @@ def test_go_routes_are_planned_before_moving_and_unseen_ground_only_near_by():
     m.seen.update({(30, y): "#" for y in range(4, 30)})
     assert mem.route(1, (2, 2), (9, 25)) is None  # 23 rows down through ground never seen: too far to guess
     m.blocked[(8, 2, "right")] = m.blocked[(8, 1, "right")] = m.blocked[(8, 0, "right")] = 2
-    assert mem.route(1, (2, 2), (38, 0)) is None  # every way past x 8 failed twice
+    assert mem.route(1, (2, 2), (38, 0)) is not None  # every way past x 8 bumped twice: tried as a last resort (D-108)
+    m.walls.update({(8, y, "right") for y in range(3)})
+    assert mem.route(1, (2, 2), (38, 0)) is None  # walls (the game's tile pairs) are never crossed
 
 
 def test_conversation_is_collected_shown_and_triggers_planner():

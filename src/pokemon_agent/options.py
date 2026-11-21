@@ -336,8 +336,10 @@ def _execute(runner: Runner, option: Option, epoch: int, memory: SpatialMemory |
 
 def _execute_action(runner: Runner, option: Option, epoch: int, memory) -> controller.ActionResult:
     if option.kind == "step":
-        for _ in range(2):  # the game ignores input for ~24 frames after a warp: retry once
+        for i in range(2):  # the game ignores input for ~24 frames after a warp, ~14 after a battle: retry once
             res = controller.step(runner, option.arg, epoch=epoch)
+            if i == 0 and res.reason == "no_progress":
+                continue  # not counted as a bump: it may be the ignored first input (D-108, navigation._move)
             if memory is not None:
                 memory.record_step(option.arg, res)
             if res.reason != "input_ignored":
