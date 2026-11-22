@@ -276,7 +276,7 @@ def _care(obs, state) -> str:
     holds (RUN009: walked on at 4/37 HP with BUBBLE at 0 PP; poisoned to a blackout)."""
     from pokemon_agent.state import LOW_HP
     live = [m for m in obs.party if m.level > 0]
-    low = [f"{m.name} {m.hp}/{m.max_hp} HP" for m in live if m.max_hp and m.hp / m.max_hp < LOW_HP]
+    low = [f"{m.name} fainted" if m.hp == 0 else f"{m.name} {m.hp}/{m.max_hp} HP" for m in live if m.max_hp and m.hp / m.max_hp < LOW_HP]
     dry = [f"{name} 0 PP" for m in live for name, pp in m.moves if pp == 0]
     if not (low or dry):
         return ""
@@ -285,8 +285,10 @@ def _care(obs, state) -> str:
                                      for mid, people in state.people_seen.items() if "nurse" in people})):
         fixes.append("Pokémon Centers you have been in (the nurse heals the whole party, HP and PP): "
                      + ", ".join(centers))
+    far = journey.hops(state, obs.nav.map_id) if state else {}
     if state and (doors := [f"{state.places.get(mid, f'map {mid}').split(' (')[0]} (map {mid}) door ({x},{y})"
-                            for mid, m in sorted(state.memory.maps.items())
+                            + (f", {far[mid]} map changes away" if mid in far else "")
+                            for mid, m in sorted(state.memory.maps.items(), key=lambda i: far.get(i[0], 999))
                             for (x, y), w in sorted(m.labels.items()) if w == "POKé"]):
         # RUN011 session 10: at 17/66 HP in Mt. Moon the planner headed for Pewter's Center; ROUTE 4's, by the cave
         # mouth, had been on screen (D-110)

@@ -982,6 +982,17 @@ def test_low_hp_or_no_pp_says_what_can_fix_it():
     st.memory.map(15).labels[(11, 5)] = "POKé"  # seen, not entered (D-110)
     assert ('Pokémon Center doors seen ("POKé" painted by the door): ROUTE 4 (map 15) door (11,5); in your bag'
             in describe(low, st))
+    # nearest first, in map changes the agent has made; a blackout's jump is no way (RUN011 session 13: at 3/78 in
+    # Mt. Moon the planner set out for Viridian, 7 map changes away, past ROUTE 4's Center, 3 away)
+    st.places[1] = "VIRIDIAN CITY (outdoors)"
+    st.memory.map(1).labels[(23, 25)] = "POKé"
+    st.visits = [[1, 10], [13, 20], [2, 30], [15, 40], [59, 50], [41, 75], [1, 80]]
+    st.story = ["#60-70 wild battle vs ZUBAT: lost (whole party fainted)"]
+    text = describe(Observation((0, 0), 0, "battle", Nav("current", 59, 5, 5, "up", "none"), None,
+                                party=(PartyMon("SQUIRTLE", 13, 0, 37, "OK", ()),)), st)
+    assert ("Needs care: SQUIRTLE fainted. " in text and "SQUIRTLE L13 HP 0/37 FAINTED" in text
+            and "ROUTE 4 (map 15) door (11,5), 1 map changes away, VIRIDIAN CITY (map 1) door (23,25), 4 map changes"
+            in text)
 
 
 def test_a_talk_target_that_could_not_be_reached_twice_is_not_offered():

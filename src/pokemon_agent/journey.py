@@ -8,7 +8,8 @@ walking in and out of the same houses shows as a pattern. Nothing here says wher
 
 from __future__ import annotations
 
-from collections import Counter
+import re
+from collections import Counter, deque
 
 from pokemon_agent.memory import DELTAS, PAINTED
 
@@ -64,6 +65,30 @@ def door_sign(state, mid: int) -> str:
 
 def painted(word: str) -> str:
     return f'"{word}" painted by the door ({PAINTED.get(word, "a building")})'
+
+
+def hops(state, start: int) -> dict[int, int]:
+    """Map changes needed from `start` to every map, over moves the agent has made (consecutive visits, exits)."""
+    links: dict[int, set] = {}
+    lost = [int(m.group(1)) for s in state.story if "lost" in s and (m := re.match(r"#\d+-(\d+) ", s))]
+    jumps = {min((at for _, at in state.visits if at > end), default=None) for end in lost}
+    for (a, _), (b, at) in zip(state.visits, state.visits[1:]):
+        if at in jumps:
+            continue  # the first map change after a blackout carries you away: no way between those maps
+        links.setdefault(a, set()).add(b)
+        links.setdefault(b, set()).add(a)
+    for mid, m in list(state.memory.maps.items()):
+        for to, _, _ in m.warps.values():
+            links.setdefault(mid, set()).add(to)
+            links.setdefault(to, set()).add(mid)
+    dist, queue = {start: 0}, deque([start])
+    while queue:
+        mid = queue.popleft()
+        for n in links.get(mid, ()):
+            if n not in dist:
+                dist[n] = dist[mid] + 1
+                queue.append(n)
+    return dist
 
 
 def door_label(state, mid: int) -> str:

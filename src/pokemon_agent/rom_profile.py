@@ -301,7 +301,7 @@ class PartyMon:
 
     def line(self) -> str:
         moves = ", ".join(f"{m} {pp}pp" for m, pp in self.moves)
-        status = self.status + (" (poisoned: it loses HP as you walk; the screen flashes each time)"
+        status = "FAINTED" if self.hp == 0 and self.max_hp else self.status + (" (poisoned: it loses HP as you walk; the screen flashes each time)"
                                 if self.status == "PSN" else "")  # RUN009 #1636-1643: walked from 10/37 to fainting
         return f"{self.name} L{self.level} HP {self.hp}/{self.max_hp} {status}; moves: {moves}"
 
