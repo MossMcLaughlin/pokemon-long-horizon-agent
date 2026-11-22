@@ -70,7 +70,8 @@ def painted(word: str) -> str:
 def hops(state, start: int) -> dict[int, int]:
     """Map changes needed from `start` to every map, over moves the agent has made (consecutive visits, exits)."""
     links: dict[int, set] = {}
-    lost = [int(m.group(1)) for s in state.story if "lost" in s and (m := re.match(r"#\d+-(\d+) ", s))]
+    lost = [int(m.group(1)) for s in state.story  # "#a-b ... lost (whole party fainted)", "#n the whole party fainted"
+            if ("lost" in s or "party fainted" in s) and (m := re.match(r"#(?:\d+-)?(\d+) ", s))]
     jumps = {min((at for _, at in state.visits if at > end), default=None) for end in lost}
     for (a, _), (b, at) in zip(state.visits, state.visits[1:]):
         if at in jumps:
