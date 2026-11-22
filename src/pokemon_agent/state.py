@@ -66,6 +66,8 @@ class AgentState:
     battle_counts: dict = field(default_factory=dict)  # battle outcome -> how many (won, ran away, caught it, lost)
     run_name: str = ""  # the official run this state belongs to (e.g. RUN001), kept across resumes
     resume: list | None = None  # [map, kind, arg, x, y, decision, times]: a walk a wild battle cut short (D-109)
+    last_center: int | None = None  # map of the last Pokémon Center whose nurse healed the party: where a blackout
+    # returns you (the game sets it when the nurse heals; D-111)
 
     def to_dict(self) -> dict:
         return {"goal": self.goal, "memory": self.memory.to_dict(), "history": list(self.history),
@@ -88,7 +90,8 @@ class AgentState:
                 "evidence": copy.deepcopy(self.evidence),
                 "goals": copy.deepcopy(self.goals), "progress": self.progress,
                 "visits": copy.deepcopy(self.visits), "benchmark": copy.deepcopy(self.benchmark),
-                "battle_counts": dict(self.battle_counts), "run_name": self.run_name, "resume": self.resume}
+                "battle_counts": dict(self.battle_counts), "run_name": self.run_name, "resume": self.resume,
+                "last_center": self.last_center}
 
     @classmethod
     def from_dict(cls, d: dict) -> AgentState:
@@ -115,7 +118,10 @@ class AgentState:
                  goals=d.get("goals", []), progress=d.get("progress", 0),
                  visits=d.get("visits", []), benchmark=d.get("benchmark", {}),
                  battle_counts=d.get("battle_counts", {}), run_name=d.get("run_name", ""),
-                 resume=d.get("resume"))
+                 resume=d.get("resume"), last_center=d.get("last_center"))
+        if st.last_center is None:  # checkpoints from before D-111: the latest-entered map where a nurse said so
+            healed = [int(m) for m, texts in st.heard_on.items() if any(HEALED in t for t in texts)]
+            st.last_center = max(healed, key=lambda m: st.entered_at.get(m, 0), default=None)
         goals.tidy(st)  # goals saved before code cleaned what the planner copied back
         return st
 
@@ -266,6 +272,7 @@ def note_changes(state: AgentState, obs: Observation, n: int, party: int | None,
         state.stall_mark, state.stall_since = mark, n
 
 
+HEALED = "fighting fit"  # the nurse: "Thank you! / Your POKéMON are / fighting fit!"
 LOW_HP = 0.35  # after a wild battle, a Pokémon below this share of its HP makes the planner look again
 EVIDENCE_KEPT = 30
 EVIDENCE_REPEAT = 10  # decisions within which the same evidence text is not added again
@@ -289,6 +296,8 @@ def note_result(state: AgentState, option, res, obs: Observation, n: int) -> Non
             state.battle = battles.start("trainer" if any("wants to fight" in p for p in res.pages) else "wild", n)
         battles.note(state.battle, option, res.pages, {m for mon in obs.party for m, _ in mon.moves})
     for page in res.pages:
+        if HEALED in page.replace(" / ", " "):
+            state.last_center = obs.nav.map_id
         if RECEIVED.search(page.replace(" / ", " ")):
             add_evidence(state, n, f'read "{page}"')
     if option.kind == "talk" and res.reason == "dialogue_appeared":

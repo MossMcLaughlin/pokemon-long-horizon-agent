@@ -1054,3 +1054,24 @@ def test_a_walk_a_wild_battle_cut_short_is_carried_on_after_it():
     assert st.resume is None
     st.resume = [51, "go", "", 1, 14, 100, 1]
     assert AgentState.from_dict(st.to_dict()).resume == st.resume  # kept in checkpoints
+
+
+def test_the_last_center_that_healed_is_where_a_blackout_returns():
+    """RUN011 sessions 9 and 11: two blackouts woke the party in Viridian, ~180 decisions back each (D-111)."""
+    from pokemon_agent.options import Outcome
+    from pokemon_agent.prompt import describe
+    from pokemon_agent.rom_profile import PartyMon
+    from pokemon_agent.state import note_result
+    st = AgentState()
+    st.places[58] = "PEWTER CITY (indoors: a building)"
+    inside = Observation((0, 0), 0, "dialogue", Nav("current", 58, 3, 3, "up", "none"), None,
+                         party=(PartyMon("WARTORTLE", 20, 70, 70, "OK", (("BUBBLE", 30),)),))
+    assert "you wake at" not in describe(inside, st)
+    note_result(st, Option("advance"), Outcome("completed", "page_advanced", 1, (), pages=(
+        "Thank you! / Your POKéMON are / fighting fit!",)), inside, 7)
+    assert st.last_center == 58
+    assert "you wake at the last Pokémon Center whose nurse healed you: PEWTER CITY (map 58)" in describe(inside, st)
+    old = st.to_dict() | {"last_center": None, "heard_on": {"41": ["Welcome ... / fighting fit! / We hope"],
+                                                            "58": ["Welcome ... / fighting fit!"]},
+                          "entered_at": {"41": 5, "58": 90}}
+    assert AgentState.from_dict(old).last_center == 58  # older checkpoints: the latest-entered such map

@@ -254,7 +254,18 @@ def _party(obs, state, withheld) -> str:
         return ""
     caught = f" Pokédex: {len(obs.owned)} species caught." if obs.owned else ""
     return (f"Your party ({len(obs.party)} of 6 places):{caught}\n" + "\n".join(m.line() for m in obs.party)
-            + _care(obs, state))
+            + _care(obs, state) + _blackout(state))
+
+
+def _blackout(state) -> str:
+    """Where a blackout returns you, which every player learns early (D-111). RUN011 sessions 9 and 11: two blackouts
+    past Pewter woke the party in Viridian, and each cost ~180 decisions back through the forest; it had walked past
+    the Pewter and Route 4 Centers at full HP, so the return point never moved."""
+    if not (state and state.last_center is not None):
+        return ""
+    place = state.places.get(state.last_center, "").split(" (")[0] or f"map {state.last_center}"
+    return (f"\nIf your whole party faints, you wake at the last Pokémon Center whose nurse healed you: {place} "
+            f"(map {state.last_center}). Being healed at a newer Center moves this point.")
 
 
 HEALING = ("POTION", "ANTIDOTE", "HEAL", "AWAKENING", "REVIVE", "ETHER", "ELIXER", "FRESH WATER", "SODA POP", "LEMONADE")
