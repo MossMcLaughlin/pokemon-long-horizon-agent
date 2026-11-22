@@ -274,6 +274,12 @@ def _care(obs, state) -> str:
                                      for mid, people in state.people_seen.items() if "nurse" in people})):
         fixes.append("Pokémon Centers you have been in (the nurse heals the whole party, HP and PP): "
                      + ", ".join(centers))
+    if state and (doors := [f"{state.places.get(mid, f'map {mid}').split(' (')[0]} (map {mid}) door ({x},{y})"
+                            for mid, m in sorted(state.memory.maps.items())
+                            for (x, y), w in sorted(m.labels.items()) if w == "POKé"]):
+        # RUN011 session 10: at 17/66 HP in Mt. Moon the planner headed for Pewter's Center; ROUTE 4's, by the cave
+        # mouth, had been on screen (D-110)
+        fixes.append('Pokémon Center doors seen ("POKé" painted by the door): ' + ", ".join(doors))
     if items := [f"{name} x{qty}" for name, qty in obs.bag if any(h in name for h in HEALING)]:
         fixes.append("in your bag: " + ", ".join(items) + " (START, ITEM)")
     return "\nNeeds care: " + "; ".join(low + dry) + (". " + "; ".join(fixes) + "." if fixes else ".")

@@ -978,6 +978,10 @@ def test_low_hp_or_no_pp_says_what_can_fix_it():
                       party=(PartyMon("SQUIRTLE", 13, 4, 37, "OK", (("TACKLE", 1), ("BUBBLE", 0))),))
     assert ("Needs care: SQUIRTLE 4/37 HP; BUBBLE 0 PP. Pokémon Centers you have been in (the nurse heals the whole "
             "party, HP and PP): VIRIDIAN CITY (map 41); in your bag: POTION x1 (START, ITEM).") in describe(low, st)
+    st.places[15] = "ROUTE 4 (outdoors)"
+    st.memory.map(15).labels[(11, 5)] = "POKé"  # seen, not entered (D-110)
+    assert ('Pokémon Center doors seen ("POKé" painted by the door): ROUTE 4 (map 15) door (11,5); in your bag'
+            in describe(low, st))
 
 
 def test_a_talk_target_that_could_not_be_reached_twice_is_not_offered():
