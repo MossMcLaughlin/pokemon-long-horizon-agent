@@ -1,8 +1,8 @@
 # Status
 
 **Current milestone:** M09 passed 2026-11-16 (RUN009 beat Brock); review + eval suite done 2026-11-19; M10 to be scoped
-**Next task:** continue RUN011 from `checkpoints/20261120-213252-end` (Viridian Forest, route to the north exit known); first: resume an interrupted GO after a battle (see below); scope M10 with `pokemon-agent report/compare`
-**Last updated:** 2026-11-21 (RUN011 sessions 2-6, 995 free calls; D-106–D-108)
+**Next task:** continue RUN011 from `checkpoints/20261121-191347-end` (Mt. Moon, WARTORTLE L20+, BOULDERBADGE); gap first: blackouts send it back to Viridian because no new Center is ever used (see below); scope M10 with `pokemon-agent report/compare`
+**Last updated:** 2026-11-22 (RUN011 sessions 7-11, 929 free calls; D-109, D-110)
 
 ## Done
 - M00a Environment probe + project skeleton (commit after 464013e). Smoke: `uv run python scripts/smoke_boot.py` → `runs/smoke/frame_1500.png` (title screen).
@@ -42,7 +42,8 @@
 
 ## Next task: a long free-model run (RUN011 onward) toward Pewter and beyond; then M10 scoping with the reports
 **RUN011 sessions 2-6 (2026-11-20, 995 free calls, $0, `reports/RUN011.md`):** now 1,395 calls, 6 ladder milestones (no new one: Pewter not reached), plus first catch and party of 6; WARTORTLE L16 + PIDGEY, 2 METAPOD, 2 CATERPIE; 58 battles won, 1 blackout (recovered at the Center). Stuck in Viridian Forest for ~600 calls: a false wall (D-108), a phantom item ball (D-107), weak picks while the better free models 429'd (D-106). End: `checkpoints/20261120-213252-end`, in the forest, memory routes to the north strip.
-**Next gap:** a GO interrupted by a wild battle is not resumed: in session 6 three "GO 1 14" (115 steps through grass) each stopped at a battle and the picker went elsewhere. Candidate: after a battle that interrupted a GO, offer "continue to x, y" first (or the planner's move resumes). Also: wild battles pay no money but the planner believes they do (model knowledge; left alone).
+**RUN011 sessions 7-11 (2026-11-21, 929 free calls, $0):** now 2,324 calls; **Reached PEWTER CITY** (#3656) and **BOULDERBADGE** (#4066, 1,674 calls), WARTORTLE L20, 125 battles won, 3 blackouts. D-109 resumed 17 battle-cut walks (the forest exit at last); D-110 (owner-approved) names "POKé"/"MART" doors. End: `checkpoints/20261121-191347-end`, Mt. Moon.
+**Next gap:** after a blackout the agent wakes in Viridian (the last Center it used) and re-crosses the forest (~180 decisions each, twice): it walks past new Centers (Pewter, Route 4) without healing at full HP, so the respawn never moves. Candidate: a fact line "a blackout returns you to the last Pokémon Center you used: <place>" (the game says so on screen after a blackout; human-equivalent). Earlier gap (resume a GO after a battle) closed by D-109.
 **Best lineage now: RUN011** (new game 2026-11-19, all free: planner particle-1, picker ling-3.2-flash; `checkpoints/20261119-133749-end`, Viridian/Route 1, SQUIRTLE L8, Pokédex in the bag, no balls): 6 story milestones in 400 calls, POKéDEX at 190 calls (RUN009 paid 240). Report `reports/RUN011.md`; RUN010 vs RUN011 in `reports/compare-RUN010-vs-RUN011.md`.
 **2026-11-19 review and improvements (D-094–D-101):** planner's NEXT carried out without a picker call (D-094, ~25% of calls); TM/HM party screen decoded (D-095; learn-move, HM teach/use, CUT checked with fixtures); evaluation suite (D-096, `docs/EVALUATION.md`: `pokemon-agent report / compare`, auto report after every run, leaderboard); walked x/y range per map (D-097); picker sees newest 3 ruled-out guesses (D-098); flee page not a conversation (D-099); planner model particle-1 after a probe and an A/B (D-100); no exit straight back for 3 decisions after arriving (D-101). D-092 goal parking confirmed live.
 **Picker A/B (D-102):** from RUN011's end, both arms (ling / particle-1 pickers, 120 calls each) bought POKé BALLs, caught on their own and reached Viridian Forest; no switch. Their checkpoints (`checkpoints/20261119-143255-end`: SQUIRTLE L9, PIDGEY, RATTATA, Viridian Forest) are main-goal continuations of RUN011 and could be adopted as RUN011 session 2 (owner's call).
