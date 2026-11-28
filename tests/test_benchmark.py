@@ -40,6 +40,8 @@ def test_every_kind_of_milestone():
                    "parcel_received", "pokedex", "badge_boulderbadge", "town_viridian_city"}
     (rec,) = benchmark.check(st, _obs(six), 420, {})  # the parcel left the bag
     assert rec["id"] == "parcel_delivered"
+    st.heard["MISTY: You can have the / CASCADEBADGE to / show you beat me!"] = 1  # no "received" line (RUN011 #10431)
+    assert [r["id"] for r in benchmark.check(st, _obs(six), 430, {})] == ["badge_cascadebadge"]
 
 
 def test_report_files(tmp_path):

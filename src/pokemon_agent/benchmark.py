@@ -54,7 +54,8 @@ def checks(state, obs) -> list[tuple[str, str]]:
         out.append(("parcel_delivered", "Delivered OAK's PARCEL"))
     if _said(state, r"\b(got|received)\b\W+POK.DEX"):
         out.append(("pokedex", "Received the POKéDEX"))
-    out += [(f"badge_{b.lower()}", f"Received the {b}") for b in BADGES if _said(state, rf"received\W+(the\W+)?{b}")]
+    out += [(f"badge_{b.lower()}", f"Received the {b}") for b in BADGES  # Misty: "You can have the CASCADEBADGE"
+            if _said(state, rf"\b(received|have|take|earned|here's)\W+(the\W+|this\W+)?{b}")]
     out += [(f"town_{t.lower().replace(' ', '_')}", f"Reached {t}") for t in TOWNS
             if any(s.endswith(f"reached {t}") for s in state.story) or state.places.get(obs.nav.map_id, "")
             .startswith(t)]
