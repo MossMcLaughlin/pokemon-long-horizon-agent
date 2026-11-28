@@ -1108,3 +1108,21 @@ def test_a_checkpoint_forgets_an_exit_a_blackout_made():
     st.memory.map(1).warps[(23, 26, "up")] = (41, 3, 7)
     back = AgentState.from_dict(st.to_dict())
     assert back.memory.map(61).warps == {(5, 5, "up"): (59, 2, 2)} and back.memory.map(1).warps
+
+
+def test_a_conversation_going_round_after_the_same_answers_is_pointed_out():
+    """RUN011 session 16: NO to "Delete an older move...?" and NO to "Abandon learning WITHDRAW?", 70 times (D-114)."""
+    from types import SimpleNamespace as NS
+    from pokemon_agent.prompt import _talk_now
+    from pokemon_agent.state import note_result
+    st = AgentState()
+    obs = NS(nav=NS(in_battle="none", map_id=36), party=())
+    for _ in range(3):
+        st.talk += ["WARTORTLE is / trying to learn", "Delete an older / move to make room"]
+        for _ in range(2):
+            note_result(st, Option("select", "NO"), NS(pages=(), termination="completed", reason="option_confirmed",
+                                                       steps=0, map_changes=0), obs, 5)
+    text = _talk_now(None, st, [])
+    assert "(you chose NO)" in text and 'going round: "' in text and "come back 3 times, after your answers NO, NO" in text
+    st.talk = st.talk[:5]
+    assert "going round" not in _talk_now(None, st, [])

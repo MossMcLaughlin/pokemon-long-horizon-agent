@@ -465,7 +465,25 @@ def _last_talk(obs, state, withheld) -> str:
 
 
 def _talk_now(obs, state, withheld) -> str:
-    return ("Conversation so far: " + " / ".join(state.talk)) if state and state.talk else ""
+    if not (state and state.talk):
+        return ""
+    return "Conversation so far: " + " / ".join(state.talk[-TALK_PAGES_SHOWN:]) + _talk_loop(state.talk)
+
+
+TALK_PAGES_SHOWN = 30
+
+
+def _talk_loop(talk: list) -> str:
+    """Lines that came back within one conversation after answers (D-114). RUN011 session 16: "Delete an older move
+    to make room for WITHDRAW?" NO, "Abandon learning WITHDRAW?" NO, and the first question again, 70 times."""
+    lines = [p for p in talk if not p.startswith("(you chose")]
+    again = max(((lines.count(p), p) for p in set(lines)), default=(0, ""))
+    answers = [p[len("(you chose "):-1] for p in talk if p.startswith("(you chose")]
+    if again[0] < 3 or not answers:
+        return ""
+    return (f'\nThis conversation is going round: "{again[1]}" has come back {again[0]} times, after your answers '
+            f'{", ".join(answers[-6:])}. Giving the same answers brings the same lines back; read each question '
+            "again: the other answer may be the way out.")
 
 
 def _events(obs, state, withheld) -> str:

@@ -301,6 +301,8 @@ def note_result(state: AgentState, option, res, obs: Observation, n: int) -> Non
         if state.battle is None:  # the action that ran into the battle already showed its first page
             state.battle = battles.start("trainer" if any("wants to fight" in p for p in res.pages) else "wild", n)
         battles.note(state.battle, option, res.pages, {m for mon in obs.party for m, _ in mon.moves})
+    if option.kind == "select" and state.talk and res.termination == "completed":
+        state.talk.append(f"(you chose {option.arg})")  # D-114: the answers are part of what a loop repeats
     for page in res.pages:
         if HEALED in page.replace(" / ", " "):
             state.last_center = obs.nav.map_id
