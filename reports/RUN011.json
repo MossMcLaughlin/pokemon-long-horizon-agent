@@ -1,40 +1,40 @@
 {
   "metrics": {
-    "ladder_reached": 8,
-    "furthest": "Received the BOULDERBADGE",
-    "milestones_reached": 12,
-    "sessions": 14,
-    "decisions": 8038,
+    "ladder_reached": 9,
+    "furthest": "Reached CERULEAN CITY",
+    "milestones_reached": 13,
+    "sessions": 2,
+    "decisions": 8129,
     "model_calls": 2924,
-    "plan_calls": 588,
-    "choose_calls": 2336,
-    "prompt_tokens": 12370080,
-    "completion_tokens": 328476,
+    "plan_calls": 591,
+    "choose_calls": 2333,
+    "prompt_tokens": 12145907,
+    "completion_tokens": 323174,
     "cost_usd": 0.0,
-    "wall_hours": 7.47,
-    "game_hours": 3.01,
-    "steps": 10427,
-    "calls_per_ladder_milestone": 365.5,
-    "tokens_per_call": 4343,
-    "decisions_per_call": 2.75,
-    "steps_per_call": 3.57,
+    "wall_hours": 7.44,
+    "game_hours": 3.05,
+    "steps": 10671,
+    "calls_per_ladder_milestone": 324.9,
+    "tokens_per_call": 4264,
+    "decisions_per_call": 2.78,
+    "steps_per_call": 3.65,
     "seconds_per_call": 9.2,
-    "invalid_reply_rate": 0.02,
-    "fallback_answers": 1800,
-    "model_errors": 5,
-    "plan_moves_direct": 556,
-    "stuck_reviews": 58,
-    "goals_parked": 23,
-    "options_withheld": 478,
-    "actions_completed_share": 0.694,
+    "invalid_reply_rate": 0.004,
+    "fallback_answers": 281,
+    "model_errors": 0,
+    "plan_moves_direct": 91,
+    "stuck_reviews": 9,
+    "goals_parked": 3,
+    "options_withheld": 479,
+    "actions_completed_share": 0.693,
     "battles": {
-      "won": 176,
+      "won": 204,
       "caught it": 9,
       "lost": 3,
       "ran away": 15
     },
-    "party": "WARTORTLE L27, PIDGEY L7, METAPOD L6, CATERPIE L3, METAPOD L7, CATERPIE L5",
-    "maps_known": 25
+    "party": "WARTORTLE L28, PIDGEY L7, METAPOD L6, CATERPIE L3, METAPOD L7, CATERPIE L5",
+    "maps_known": 29
   },
   "ladder": [
     {
@@ -132,190 +132,22 @@
       "game_min": 96.4,
       "calls_since": 240,
       "party": "WARTORTLE L18, PIDGEY L6, METAPOD L6, CATERPIE L3, METAPOD L5, CATERPIE L4"
+    },
+    {
+      "id": "town_cerulean_city",
+      "title": "Reached CERULEAN CITY",
+      "decision": 8623,
+      "calls": 3079,
+      "tokens": 13399617,
+      "cost_usd": 0.0,
+      "wall_min": 473.8,
+      "game_min": 192.4,
+      "calls_since": 1405,
+      "party": "WARTORTLE L28, PIDGEY L7, METAPOD L6, CATERPIE L3, METAPOD L7, CATERPIE L5"
     }
   ],
   "name": "RUN011",
   "sessions": [
-    {
-      "session": "20261119-133749",
-      "label": "AUTONOMOUS-NEW",
-      "code": "28f8026",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "fixtures/states/newgame.state",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 400,
-      "wall_min": 53.1
-    },
-    {
-      "session": "20261120-111231",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "c46bbd0",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261119-133749-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 198,
-      "wall_min": 205.2
-    },
-    {
-      "session": "20261120-144229",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "d1f53cd",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261120-111231-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 200,
-      "wall_min": 30.7
-    },
-    {
-      "session": "20261120-151449",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "50d3572",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261120-144229-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 200,
-      "wall_min": 45.3
-    },
-    {
-      "session": "20261120-160220",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "cae4668",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261120-151449-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 197,
-      "wall_min": 319.0
-    },
-    {
-      "session": "20261120-213252",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "eb84177",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261120-160220-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 200,
-      "wall_min": 33.9
-    },
-    {
-      "session": "20261121-173019",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "5c6bc86+uncommitted",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261120-213252-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 200,
-      "wall_min": 23.4
-    },
-    {
-      "session": "20261121-175422",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "5c6bc86+uncommitted",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261121-173019-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 200,
-      "wall_min": 28.8
-    },
-    {
-      "session": "20261121-182355",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "5c6bc86+uncommitted",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261121-175422-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 200,
-      "wall_min": 28.3
-    },
-    {
-      "session": "20261121-185311",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "dc01ed9+uncommitted",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261121-182355-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 129,
-      "wall_min": 19.5
-    },
-    {
-      "session": "20261121-191347",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "27e7366",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261121-185311-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 200,
-      "wall_min": 32.5
-    },
-    {
-      "session": "20261121-201940",
-      "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "3295165",
-      "models": {
-        "plan": "particle-ai/particle-1:free",
-        "choose": "inclusionai/ling-3.2-flash:free",
-        "interpret": "nvidia/nemotron-3.5-super-vl:free"
-      },
-      "start": "checkpoints/20261121-191347-end",
-      "status": "stopped",
-      "reason": "CallBudgetExhausted",
-      "calls": 200,
-      "wall_min": 24.6
-    },
     {
       "session": "20261121-204449",
       "label": "AUTONOMOUS-CHECKPOINT",
@@ -332,22 +164,44 @@
       "wall_min": 27.7
     },
     {
-      "session": "20261121-211419",
+      "session": "20261128-093002",
       "label": "AUTONOMOUS-CHECKPOINT",
-      "code": "6faa87f",
+      "code": "fc8925f",
       "models": {
         "plan": "particle-ai/particle-1:free",
         "choose": "inclusionai/ling-3.2-flash:free",
         "interpret": "nvidia/nemotron-3.5-super-vl:free"
       },
-      "start": "checkpoints/20261121-204449-end",
+      "start": "checkpoints/20261121-211419-end",
       "status": "stopped",
       "reason": "CallBudgetExhausted",
       "calls": 200,
-      "wall_min": 34.1
+      "wall_min": 32.3
     }
   ],
-  "missing_before": {},
+  "missing_before": {
+    "plan_calls": 498,
+    "model_calls": 2524,
+    "calls_plan": 498,
+    "model_tokens": 10511795,
+    "prompt_tokens": 10241247,
+    "completion_tokens": 270548,
+    "plan_moves_direct": 467,
+    "actions_attempted": 6839,
+    "frames": 559780,
+    "steps_confirmed": 9315,
+    "map_transitions": 146,
+    "wall_ms": 23202920,
+    "calls_choose": 2026,
+    "fallback_answers": 1534,
+    "options_withheld": 410,
+    "invalid_replies": 49,
+    "rejected": 2,
+    "model_errors": 4,
+    "recoveries": 3,
+    "plan_errors": 1,
+    "walks_resumed": 19
+  },
   "milestones": {
     "starter": {
       "source": "code",
@@ -381,7 +235,7 @@
         "money": 3000
       },
       "checkpoint": "checkpoints/20261119-133749-b-starter",
-      "session": "20261119-133749"
+      "session": "20261121-204449"
     },
     "first_trainer_win": {
       "source": "code",
@@ -417,7 +271,7 @@
         "money": 3175
       },
       "checkpoint": "checkpoints/20261119-133749-b-first_trainer_win",
-      "session": "20261119-133749"
+      "session": "20261121-204449"
     },
     "first_wild_win": {
       "source": "code",
@@ -453,7 +307,7 @@
         "money": 3175
       },
       "checkpoint": "checkpoints/20261119-133749-b-first_wild_win",
-      "session": "20261119-133749"
+      "session": "20261121-204449"
     },
     "town_viridian_city": {
       "source": "code",
@@ -489,7 +343,7 @@
         "money": 3175
       },
       "checkpoint": "checkpoints/20261119-133749-b-town_viridian_city",
-      "session": "20261119-133749"
+      "session": "20261121-204449"
     },
     "parcel_received": {
       "source": "code",
@@ -525,7 +379,7 @@
         "money": 3175
       },
       "checkpoint": "checkpoints/20261119-133749-b-parcel_received",
-      "session": "20261119-133749"
+      "session": "20261121-204449"
     },
     "parcel_delivered": {
       "source": "code",
@@ -561,7 +415,7 @@
         "money": 3175
       },
       "checkpoint": "checkpoints/20261119-133749-b-parcel_delivered",
-      "session": "20261119-133749"
+      "session": "20261121-204449"
     },
     "pokedex": {
       "source": "code",
@@ -597,7 +451,7 @@
         "money": 3175
       },
       "checkpoint": "checkpoints/20261119-133749-b-pokedex",
-      "session": "20261119-133749"
+      "session": "20261121-204449"
     },
     "first_catch": {
       "source": "code",
@@ -635,7 +489,7 @@
         "money": 175
       },
       "checkpoint": "checkpoints/20261120-111231-b-first_catch",
-      "session": "20261120-111231"
+      "session": "20261121-204449"
     },
     "party_6": {
       "source": "code",
@@ -678,7 +532,7 @@
         "money": 207
       },
       "checkpoint": "checkpoints/20261120-151449-b-party_6",
-      "session": "20261120-151449"
+      "session": "20261121-204449"
     },
     "town_pewter_city": {
       "source": "code",
@@ -722,7 +576,7 @@
         "money": 157
       },
       "checkpoint": "checkpoints/20261121-173019-b-town_pewter_city",
-      "session": "20261121-173019"
+      "session": "20261121-204449"
     },
     "badge_boulderbadge": {
       "source": "code",
@@ -766,7 +620,7 @@
         "money": 377
       },
       "checkpoint": "checkpoints/20261121-175422-b-badge_boulderbadge",
-      "session": "20261121-175422"
+      "session": "20261121-204449"
     },
     "level_20": {
       "source": "code",
@@ -810,92 +664,133 @@
         "money": 1231
       },
       "checkpoint": "checkpoints/20261121-182355-b-level_20",
-      "session": "20261121-182355"
+      "session": "20261121-204449"
+    },
+    "town_cerulean_city": {
+      "source": "code",
+      "id": "town_cerulean_city",
+      "title": "Reached CERULEAN CITY",
+      "status": "confirmed",
+      "decision": 8623,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 8623,
+        "game_time_min": 192.4,
+        "wall_time_min": 473.8,
+        "model_calls": 3079,
+        "calls_by_role": {
+          "choose": 2452,
+          "plan": 627
+        },
+        "prompt_tokens": 13051475,
+        "completion_tokens": 348142,
+        "cost_usd": 0.0,
+        "fallback_answers": 1916,
+        "invalid_replies": 62,
+        "model_errors": 4,
+        "actions": 8619,
+        "steps": 11162,
+        "maps_known": 26,
+        "battles": {
+          "won": 203,
+          "caught it": 9,
+          "lost": 3,
+          "ran away": 15
+        },
+        "party": [
+          "WARTORTLE L28",
+          "PIDGEY L7",
+          "METAPOD L6",
+          "CATERPIE L3",
+          "METAPOD L7",
+          "CATERPIE L5"
+        ],
+        "money": 1725
+      },
+      "checkpoint": "checkpoints/20261128-093002-b-town_cerulean_city",
+      "session": "20261128-093002"
     }
   },
   "totals": {
-    "plan_calls": 588,
+    "plan_calls": 591,
     "model_calls": 2924,
-    "calls_plan": 588,
-    "model_tokens": 12698556,
-    "prompt_tokens": 12370080,
-    "completion_tokens": 328476,
-    "plan_moves_direct": 556,
-    "actions_attempted": 8038,
-    "frames": 649398,
-    "steps_confirmed": 10427,
-    "map_transitions": 164,
-    "wall_ms": 26898663,
-    "calls_choose": 2336,
-    "fallback_answers": 1800,
-    "options_withheld": 478,
-    "invalid_replies": 58,
+    "calls_plan": 591,
+    "model_tokens": 12469081,
+    "prompt_tokens": 12145907,
+    "completion_tokens": 323174,
+    "plan_moves_direct": 558,
+    "actions_attempted": 8129,
+    "frames": 657854,
+    "steps_confirmed": 10671,
+    "map_transitions": 169,
+    "wall_ms": 26790296,
+    "calls_choose": 2333,
+    "fallback_answers": 1815,
+    "options_withheld": 479,
+    "invalid_replies": 61,
     "rejected": 2,
     "model_errors": 4,
-    "recoveries": 4,
+    "recoveries": 3,
     "plan_errors": 1,
-    "walks_resumed": 24
+    "walks_resumed": 36
   },
   "behaviour": {
-    "fallback_answers": 1800,
+    "fallback_answers": 281,
     "plans_cut_off": 0,
-    "stuck_reviews": 58,
-    "goals_parked": 23,
-    "picker_reports": 149,
-    "nothing_new": 90,
-    "plan_finished": 79,
-    "new_conversation": 35,
-    "battle_ended": 66,
-    "new_map": 19,
-    "plan_move_directs": 556,
-    "invalid_replys": 58,
-    "model_errors": 4,
-    "plan_errors": 1
+    "stuck_reviews": 9,
+    "goals_parked": 3,
+    "picker_reports": 14,
+    "nothing_new": 14,
+    "plan_finished": 11,
+    "new_conversation": 4,
+    "battle_ended": 18,
+    "new_map": 4,
+    "plan_move_directs": 91,
+    "invalid_replys": 12
   },
   "actions": {
-    "completed": 5578,
-    "interrupted": 1563,
-    "blocked": 300,
-    "no_progress": 549,
-    "uncertain": 46,
-    "rejected": 2
+    "completed": 894,
+    "no_progress": 67,
+    "interrupted": 269,
+    "blocked": 59,
+    "uncertain": 1
   },
   "end": {
-    "decision": 8042,
-    "game_time_min": 180.4,
-    "wall_time_min": 448.3,
-    "model_calls": 2924,
+    "decision": 8738,
+    "game_time_min": 195.3,
+    "wall_time_min": 480.5,
+    "model_calls": 3124,
     "calls_by_role": {
-      "choose": 2336,
-      "plan": 588
+      "choose": 2483,
+      "plan": 641
     },
-    "prompt_tokens": 12370080,
-    "completion_tokens": 328476,
+    "prompt_tokens": 13244058,
+    "completion_tokens": 352748,
     "cost_usd": 0.0,
-    "fallback_answers": 1800,
-    "invalid_replies": 58,
+    "fallback_answers": 1947,
+    "invalid_replies": 63,
     "model_errors": 4,
-    "actions": 8038,
-    "steps": 10427,
-    "maps_known": 25,
+    "actions": 8734,
+    "steps": 11348,
+    "maps_known": 29,
     "battles": {
-      "won": 176,
+      "won": 204,
       "caught it": 9,
       "lost": 3,
       "ran away": 15
     },
     "party": [
-      "WARTORTLE L27",
+      "WARTORTLE L28",
       "PIDGEY L7",
       "METAPOD L6",
       "CATERPIE L3",
       "METAPOD L7",
       "CATERPIE L5"
     ],
-    "money": 1725
+    "money": 1805
   },
   "latency_s": {
-    "plan": 4.52,
-    "choose": 3.94
+    "choose": 4.29,
+    "plan": 3.58
   }
 }

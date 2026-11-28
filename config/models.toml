@@ -36,9 +36,11 @@ extra = { reasoning = { enabled = false } }       # reasoning on ran past 2000 t
 
 [roles.choose]      # pick one option from a given list
 provider = "openrouter"
-model = "inclusionai/ling-3.2-flash:free"   # M05 comparison 2026-11-14: reached another building at decision 15; super-vl never left the bedroom
+model = "particle-ai/particle-1:free"  # 2026-11-28: ling-3.2-flash :free returned HTTP 404 "unavailable for free" on all
+# 147 picker calls of RUN011 session 15 (paid only now); particle-1, its first fallback since D-104, answered 132
+# was: model = "inclusionai/ling-3.2-flash:free"   # M05 comparison 2026-11-14: reached another building at decision 15; super-vl never left the bedroom
 # gemma-4 :free returned 429 on every probe call (2026-11-14); these vision models answered
-fallback = ["particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
+fallback = ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"]
 # particle-1 first (D-104): as good a picker in the D-102 A/B (with the screenshot) and rarely 429'd (6 of 120 calls);
 # ling 429'd on 127 of RUN011's 299 picker calls, which then went to super-vl (the weaker picker in M05)
 vision = true       # attach the current screenshot (allowed by A2)
