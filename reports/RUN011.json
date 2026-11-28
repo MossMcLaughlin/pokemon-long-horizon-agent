@@ -2,39 +2,39 @@
   "metrics": {
     "ladder_reached": 9,
     "furthest": "Reached CERULEAN CITY",
-    "milestones_reached": 13,
-    "sessions": 2,
-    "decisions": 8129,
-    "model_calls": 2924,
-    "plan_calls": 591,
-    "choose_calls": 2333,
-    "prompt_tokens": 12145907,
-    "completion_tokens": 323174,
+    "milestones_reached": 14,
+    "sessions": 3,
+    "decisions": 8670,
+    "model_calls": 3124,
+    "plan_calls": 641,
+    "choose_calls": 2483,
+    "prompt_tokens": 13039732,
+    "completion_tokens": 347160,
     "cost_usd": 0.0,
-    "wall_hours": 7.44,
-    "game_hours": 3.05,
-    "steps": 10671,
-    "calls_per_ladder_milestone": 324.9,
-    "tokens_per_call": 4264,
+    "wall_hours": 7.8,
+    "game_hours": 3.26,
+    "steps": 11256,
+    "calls_per_ladder_milestone": 347.1,
+    "tokens_per_call": 4285,
     "decisions_per_call": 2.78,
-    "steps_per_call": 3.65,
-    "seconds_per_call": 9.2,
+    "steps_per_call": 3.6,
+    "seconds_per_call": 9.0,
     "invalid_reply_rate": 0.004,
-    "fallback_answers": 281,
+    "fallback_answers": 292,
     "model_errors": 0,
-    "plan_moves_direct": 91,
-    "stuck_reviews": 9,
+    "plan_moves_direct": 136,
+    "stuck_reviews": 10,
     "goals_parked": 3,
-    "options_withheld": 479,
-    "actions_completed_share": 0.693,
+    "options_withheld": 541,
+    "actions_completed_share": 0.674,
     "battles": {
-      "won": 204,
+      "won": 214,
       "caught it": 9,
       "lost": 3,
       "ran away": 15
     },
-    "party": "WARTORTLE L28, PIDGEY L7, METAPOD L6, CATERPIE L3, METAPOD L7, CATERPIE L5",
-    "maps_known": 29
+    "party": "WARTORTLE L30, PIDGEY L7, METAPOD L6, CATERPIE L3, METAPOD L7, CATERPIE L5",
+    "maps_known": 32
   },
   "ladder": [
     {
@@ -177,6 +177,21 @@
       "reason": "CallBudgetExhausted",
       "calls": 200,
       "wall_min": 32.3
+    },
+    {
+      "session": "20261128-100305",
+      "label": "AUTONOMOUS-CHECKPOINT",
+      "code": "d4e172d",
+      "models": {
+        "plan": "particle-ai/particle-1:free",
+        "choose": "particle-ai/particle-1:free",
+        "interpret": "nvidia/nemotron-3.5-super-vl:free"
+      },
+      "start": "checkpoints/20261128-093002-end",
+      "status": "stopped",
+      "reason": "CallBudgetExhausted",
+      "calls": 200,
+      "wall_min": 33.9
     }
   ],
   "missing_before": {
@@ -709,25 +724,69 @@
       },
       "checkpoint": "checkpoints/20261128-093002-b-town_cerulean_city",
       "session": "20261128-093002"
+    },
+    "level_30": {
+      "source": "code",
+      "id": "level_30",
+      "title": "A Pok\u00e9mon reached level 30",
+      "status": "confirmed",
+      "decision": 9153,
+      "verified_by": "code check (allowed reads and code-written records)",
+      "stats": {
+        "decision": 9153,
+        "game_time_min": 205.4,
+        "wall_time_min": 497.7,
+        "model_calls": 3286,
+        "calls_by_role": {
+          "choose": 2606,
+          "plan": 680
+        },
+        "prompt_tokens": 13965949,
+        "completion_tokens": 371622,
+        "cost_usd": 0.0,
+        "fallback_answers": 1957,
+        "invalid_replies": 65,
+        "model_errors": 4,
+        "actions": 9149,
+        "steps": 11825,
+        "maps_known": 31,
+        "battles": {
+          "won": 210,
+          "caught it": 9,
+          "lost": 3,
+          "ran away": 15
+        },
+        "party": [
+          "WARTORTLE L30",
+          "PIDGEY L7",
+          "METAPOD L6",
+          "CATERPIE L3",
+          "METAPOD L7",
+          "CATERPIE L5"
+        ],
+        "money": 3580
+      },
+      "checkpoint": "checkpoints/20261128-100305-b-level_30",
+      "session": "20261128-100305"
     }
   },
   "totals": {
-    "plan_calls": 591,
-    "model_calls": 2924,
-    "calls_plan": 591,
-    "model_tokens": 12469081,
-    "prompt_tokens": 12145907,
-    "completion_tokens": 323174,
-    "plan_moves_direct": 558,
-    "actions_attempted": 8129,
-    "frames": 657854,
-    "steps_confirmed": 10671,
-    "map_transitions": 169,
-    "wall_ms": 26790296,
-    "calls_choose": 2333,
-    "fallback_answers": 1815,
-    "options_withheld": 479,
-    "invalid_replies": 61,
+    "plan_calls": 641,
+    "model_calls": 3124,
+    "calls_plan": 641,
+    "model_tokens": 13386892,
+    "prompt_tokens": 13039732,
+    "completion_tokens": 347160,
+    "plan_moves_direct": 603,
+    "actions_attempted": 8670,
+    "frames": 705040,
+    "steps_confirmed": 11256,
+    "map_transitions": 188,
+    "wall_ms": 28083507,
+    "calls_choose": 2483,
+    "fallback_answers": 1826,
+    "options_withheld": 541,
+    "invalid_replies": 63,
     "rejected": 2,
     "model_errors": 4,
     "recoveries": 3,
@@ -735,62 +794,62 @@
     "walks_resumed": 36
   },
   "behaviour": {
-    "fallback_answers": 281,
+    "fallback_answers": 292,
     "plans_cut_off": 0,
-    "stuck_reviews": 9,
+    "stuck_reviews": 10,
     "goals_parked": 3,
-    "picker_reports": 14,
-    "nothing_new": 14,
-    "plan_finished": 11,
-    "new_conversation": 4,
-    "battle_ended": 18,
-    "new_map": 4,
-    "plan_move_directs": 91,
-    "invalid_replys": 12
+    "picker_reports": 24,
+    "nothing_new": 21,
+    "plan_finished": 14,
+    "new_conversation": 12,
+    "battle_ended": 27,
+    "new_map": 7,
+    "plan_move_directs": 136,
+    "invalid_replys": 14
   },
   "actions": {
-    "completed": 894,
-    "no_progress": 67,
-    "interrupted": 269,
-    "blocked": 59,
-    "uncertain": 1
+    "completed": 1234,
+    "no_progress": 122,
+    "interrupted": 378,
+    "blocked": 92,
+    "uncertain": 5
   },
   "end": {
-    "decision": 8738,
-    "game_time_min": 195.3,
-    "wall_time_min": 480.5,
-    "model_calls": 3124,
+    "decision": 9279,
+    "game_time_min": 208.4,
+    "wall_time_min": 502.0,
+    "model_calls": 3324,
     "calls_by_role": {
-      "choose": 2483,
-      "plan": 641
+      "choose": 2633,
+      "plan": 691
     },
-    "prompt_tokens": 13244058,
-    "completion_tokens": 352748,
+    "prompt_tokens": 14137883,
+    "completion_tokens": 376734,
     "cost_usd": 0.0,
-    "fallback_answers": 1947,
-    "invalid_replies": 63,
+    "fallback_answers": 1958,
+    "invalid_replies": 65,
     "model_errors": 4,
-    "actions": 8734,
-    "steps": 11348,
-    "maps_known": 29,
+    "actions": 9275,
+    "steps": 11933,
+    "maps_known": 32,
     "battles": {
-      "won": 204,
+      "won": 214,
       "caught it": 9,
       "lost": 3,
       "ran away": 15
     },
     "party": [
-      "WARTORTLE L28",
+      "WARTORTLE L30",
       "PIDGEY L7",
       "METAPOD L6",
       "CATERPIE L3",
       "METAPOD L7",
       "CATERPIE L5"
     ],
-    "money": 1805
+    "money": 5210
   },
   "latency_s": {
-    "choose": 4.29,
-    "plan": 3.58
+    "choose": 3.68,
+    "plan": 3.75
   }
 }
