@@ -259,3 +259,16 @@ def test_the_screen_legend_names_special_ground_and_raised_edges():
     assert "~ water (not walkable; SURF crosses it)" in text and "v ledge" in text and "T small tree" not in text
     assert text.endswith("(an edge of raised ground): (2,0)-(3,0).")
     assert "you are surfing" in _terrain_legend(ScreenMap(1, 0, cells, surfing=True))
+
+
+def test_a_blackout_on_foot_is_not_an_exit():
+    """RUN011 #7745: poison fainted the last Pokémon in Mt. Moon; the next step landed in Viridian (D-113)."""
+    from pokemon_agent.rom_profile import PartyMon
+    mem = SpatialMemory()
+    step = res((61, 14, 32), (1, 23, 26), "scene_transition")
+    step.before.party = (PartyMon("WARTORTLE", 22, 0, 78, "OK", ()), PartyMon("", 0, 0, 0, "OK", ()))
+    mem.record_step("left", step)
+    assert not mem.map(61).warps and (23, 26) in mem.map(1).visited
+    step.before.party = (PartyMon("WARTORTLE", 22, 3, 78, "PSN", ()),)
+    mem.record_step("left", step)
+    assert mem.map(61).warps == {(14, 32, "left"): (1, 23, 26)}

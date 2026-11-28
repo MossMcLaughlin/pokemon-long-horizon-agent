@@ -164,6 +164,13 @@ class SpatialMemory:
         m = self.map(b.map_id)
         m.visited.add((b.x, b.y))
         key = (b.x, b.y, direction)
+        alive = [p for p in getattr(result.before, "party", ()) if p.level > 0]
+        if a.map_id != b.map_id and alive and all(p.hp == 0 for p in alive):
+            # a blackout, not an exit: RUN011 #7745, poison fainted the last Pokémon while walking in Mt. Moon and
+            # the next step press landed in Viridian, so (14,32) "led" to VIRIDIAN CITY's Center door (D-113)
+            self.map(a.map_id).visited.add((a.x, a.y))
+            self.map(a.map_id).arrivals += 1
+            return
         if a.map_id != b.map_id:
             m.warps[key] = (a.map_id, a.x, a.y)
             self.map(a.map_id).visited.add((a.x, a.y))

@@ -5,6 +5,7 @@ Everything here is written by code from allowed reads and memory; nothing here d
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from pokemon_agent import goals, journey
@@ -293,9 +294,39 @@ def _care(obs, state) -> str:
         # RUN011 session 10: at 17/66 HP in Mt. Moon the planner headed for Pewter's Center; ROUTE 4's, by the cave
         # mouth, had been on screen (D-110)
         fixes.append('Pokémon Center doors seen ("POKé" painted by the door): ' + ", ".join(doors))
+    if state and (nearer := _nearer_center(state, far)):
+        fixes.append(nearer)
     if items := [f"{name} x{qty}" for name, qty in obs.bag if any(h in name for h in HEALING)]:
         fixes.append("in your bag: " + ", ".join(items) + " (START, ITEM)")
     return "\nNeeds care: " + "; ".join(low + dry) + (". " + "; ".join(fixes) + "." if fixes else ".")
+
+
+def _nearer_center(state, far: dict) -> str:
+    """A heal goal that names a town whose Center is farther than another Center known (D-113). RUN011 sessions
+    13-14: its own goal "Heal the party at the Viridian City Pokémon Center" kept the planner on a 7-map walk with
+    ROUTE 4's Center 3 map changes away and listed first."""
+    town = lambda mid: state.places.get(mid, "").split(" (")[0]
+    known = {}  # town -> (map changes to its Center, where)
+    for mid, people in state.people_seen.items():
+        if "nurse" in people and mid in far and town(mid):
+            known[town(mid)] = min(known.get(town(mid), (999, "")), (far[mid], f"{town(mid)} (map {mid})"))
+    for mid, m in list(state.memory.maps.items()):
+        for (x, y), w in m.labels.items():
+            if w == "POKé" and mid in far and town(mid):
+                known[town(mid)] = min(known.get(town(mid), (999, "")),
+                                       (far[mid] + 1, f"{town(mid)} (map {mid}) door ({x},{y})"))
+    if len(known) < 2:
+        return ""
+    best = min(known.values())
+    for g in state.goals:
+        if g["status"] in ("active", "open") and re.search(r"heal|center", g["text"], re.IGNORECASE):
+            named = [t for t in known if t.lower() in g["text"].lower()]
+            if named and all(known[t][0] > best[0] for t in named):
+                t = named[0]
+                return (f'your goal "{g["text"]}" names {t}\'s Center, about {known[t][0]} map changes away; '
+                        f"{best[1]} is nearer, about {best[0]} (every Pokémon Center heals the same, and the "
+                        "newest one that healed you is where a blackout returns you)")
+    return ""
 
 
 def _bag(obs, state, withheld) -> str:

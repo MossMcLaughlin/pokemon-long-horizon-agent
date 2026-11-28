@@ -993,6 +993,17 @@ def test_low_hp_or_no_pp_says_what_can_fix_it():
     assert ("Needs care: SQUIRTLE fainted. " in text and "SQUIRTLE L13 HP 0/37 FAINTED" in text
             and "ROUTE 4 (map 15) door (11,5), 1 map changes away, VIRIDIAN CITY (map 1) door (23,25), 4 map changes"
             in text)
+    assert "is nearer" not in text  # no goal names a Center yet
+    st.goals = [{"text": "Heal the party at the Viridian City Pokémon Center", "status": "active", "since": 80,
+                 "note": "", "level": 0}]
+    text = describe(Observation((0, 0), 0, "battle", Nav("current", 59, 5, 5, "up", "none"), None,
+                                party=(PartyMon("SQUIRTLE", 13, 0, 37, "OK", ()),)), st)
+    assert ('your goal "Heal the party at the Viridian City Pokémon Center" names VIRIDIAN CITY\'s Center, about 2 map '
+            "changes away; ROUTE 4 (map 15) door (11,5) is nearer, about 2" not in text)  # a tie is not nearer
+    st.visits = [[1, 10], [13, 20], [2, 30], [15, 40], [59, 50], [41, 75], [1, 80], [13, 85], [2, 90], [59, 95]]
+    text = describe(Observation((0, 0), 0, "battle", Nav("current", 59, 5, 5, "up", "none"), None,
+                                party=(PartyMon("SQUIRTLE", 13, 0, 37, "OK", ()),)), st)
+    assert "names VIRIDIAN CITY's Center" in text and "ROUTE 4 (map 15) door (11,5) is nearer" in text
 
 
 def test_a_talk_target_that_could_not_be_reached_twice_is_not_offered():
@@ -1086,3 +1097,14 @@ def test_the_last_center_that_healed_is_where_a_blackout_returns():
                                                             "58": ["Welcome ... / fighting fit!"]},
                           "entered_at": {"41": 5, "58": 90}}
     assert AgentState.from_dict(old).last_center == 58  # older checkpoints: the latest-entered such map
+
+
+def test_a_checkpoint_forgets_an_exit_a_blackout_made():
+    st = AgentState()
+    st.visits = [[59, 10], [61, 20], [1, 46], [41, 48]]
+    st.story = ["#45 the whole party fainted"]
+    st.memory.map(61).warps[(14, 32, "left")] = (1, 23, 26)
+    st.memory.map(61).warps[(5, 5, "up")] = (59, 2, 2)
+    st.memory.map(1).warps[(23, 26, "up")] = (41, 3, 7)
+    back = AgentState.from_dict(st.to_dict())
+    assert back.memory.map(61).warps == {(5, 5, "up"): (59, 2, 2)} and back.memory.map(1).warps

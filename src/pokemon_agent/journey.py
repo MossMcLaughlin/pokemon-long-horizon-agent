@@ -67,12 +67,17 @@ def painted(word: str) -> str:
     return f'"{word}" painted by the door ({PAINTED.get(word, "a building")})'
 
 
+def blackout_jumps(state) -> set:
+    """Decisions of the first map change after each blackout: it carries the player away, it is no way between maps."""
+    lost = [int(m.group(1)) for s in state.story  # "#a-b ... lost (whole party fainted)", "#n the whole party fainted"
+            if ("lost" in s or "party fainted" in s) and (m := re.match(r"#(?:\d+-)?(\d+) ", s))]
+    return {min((at for _, at in state.visits if at > end), default=None) for end in lost}
+
+
 def hops(state, start: int) -> dict[int, int]:
     """Map changes needed from `start` to every map, over moves the agent has made (consecutive visits, exits)."""
     links: dict[int, set] = {}
-    lost = [int(m.group(1)) for s in state.story  # "#a-b ... lost (whole party fainted)", "#n the whole party fainted"
-            if ("lost" in s or "party fainted" in s) and (m := re.match(r"#(?:\d+-)?(\d+) ", s))]
-    jumps = {min((at for _, at in state.visits if at > end), default=None) for end in lost}
+    jumps = blackout_jumps(state)
     for (a, _), (b, at) in zip(state.visits, state.visits[1:]):
         if at in jumps:
             continue  # the first map change after a blackout carries you away: no way between those maps

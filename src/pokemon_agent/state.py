@@ -7,7 +7,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from pokemon_agent import battles, goals
+from pokemon_agent import battles, goals, journey
 from pokemon_agent.environment import Observation
 from pokemon_agent.memory import SpatialMemory
 from pokemon_agent.options import Outcome
@@ -122,6 +122,12 @@ class AgentState:
         if st.last_center is None:  # checkpoints from before D-111: the latest-entered map where a nurse said so
             healed = [int(m) for m, texts in st.heard_on.items() if any(HEALED in t for t in texts)]
             st.last_center = max(healed, key=lambda m: st.entered_at.get(m, 0), default=None)
+        jumps = journey.blackout_jumps(st)  # D-113: before it, a blackout on foot was saved as an exit
+        for (a, _), (b, at) in zip(st.visits, st.visits[1:]):
+            if at in jumps and not any((a, b) == (c, e) for (c, _), (e, t) in zip(st.visits, st.visits[1:])
+                                       if t not in jumps):
+                m = st.memory.map(a)
+                m.warps = {k: v for k, v in m.warps.items() if v[0] != b}
         goals.tidy(st)  # goals saved before code cleaned what the planner copied back
         return st
 
