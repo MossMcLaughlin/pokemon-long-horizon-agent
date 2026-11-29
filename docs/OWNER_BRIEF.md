@@ -2,7 +2,7 @@
 
 A short, high-level map of the agent for the owner. Details live in `docs/DECISIONS.md` (every decision, with D-ids),
 `docs/STATUS.md` (what is next), `docs/RUN_LOG.md` (every live run) and `docs/MODELS.md` (model choices).
-Last updated 2026-11-15 (M07 and M08 work).
+Last updated 2026-11-15 (M07 and M08 work): a snapshot; the current overview is in `README.md` and `docs/STATUS.md`.
 
 ## How one decision works
 

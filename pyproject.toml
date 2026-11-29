@@ -1,8 +1,9 @@
 [project]
 name = "pokemon-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "An autonomous LLM agent that plays Pokémon Blue in PyBoy through button presses only"
 readme = "README.md"
+license = "MIT"
 authors = [
     { name = "MossMcLaughlin", email = "moss.mclaughlin@outlook.com" }
 ]
