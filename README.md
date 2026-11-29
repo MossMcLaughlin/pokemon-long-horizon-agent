@@ -5,6 +5,10 @@ single goal: **"Play and beat Pokémon Blue."** It gets no scripted route, no st
 reads the screen and a small, fixed set of player-visible values, plans with a language model, and learns the world
 as it goes. The harness is the project; no model is trained or fine-tuned.
 
+It is built for limited compute and model capability: code turns the screen into structured facts, keeps the
+memory, offers only legal actions and carries out multi-step moves, and the planner is called only when something
+changes, so small, fast, low-cost ("flash") models are enough to make the decisions.
+
 ## How it works
 
 ```
