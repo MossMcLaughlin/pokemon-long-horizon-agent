@@ -5,18 +5,6 @@ single goal: **"Play and beat Pokémon Blue."** It gets no scripted route, no st
 reads the screen and a small, fixed set of player-visible values, plans with a language model, and learns the world
 as it goes. The harness is the project; no model is trained or fine-tuned.
 
-**Result so far:** on free models only ($0), the best run (RUN011) left Pallet Town, won the **Boulder Badge** (Brock)
-and the **Cascade Badge** (Misty), crossed Viridian Forest and Mt. Moon, and recovered from four blackouts:
-10 of 24 story milestones in 3,722 model calls.
-
-| Run | Models | Furthest milestone | Story milestones | Model calls | Cost |
-|---|---|---|---|---|---|
-| RUN011 | particle-1 (free) | Received the CASCADEBADGE | 10 / 24 | 3,722 | $0.00 |
-| RUN009 | deepseek-v4.1-flash (paid) | Received the BOULDERBADGE | 8 / 24 | 1,200 | $0.52 |
-| RUN010 | nemotron-3-ultra + ling-3.2-flash (free) | Won a trainer battle | 2 / 24 | 555 | $0.00 |
-
-Full numbers: [`reports/LEADERBOARD.md`](reports/LEADERBOARD.md) and [`reports/RUN011.md`](reports/RUN011.md).
-
 ## How it works
 
 ```
@@ -58,16 +46,10 @@ Full numbers: [`reports/LEADERBOARD.md`](reports/LEADERBOARD.md) and [`reports/R
 
 ## Engineering notes
 
-- About 7,000 lines of Python (stdlib + PyBoy + Pillow), 219 unit tests and 85 tests that drive the real ROM.
-- Every design change is recorded with its evidence in [`docs/DECISIONS.md`](docs/DECISIONS.md) (115 decisions),
-  and every live run in [`docs/RUN_LOG.md`](docs/RUN_LOG.md).
-- Failures are fixed at their cause, not with more retries or bigger timeouts. Examples from the logs:
-  - A blackout on foot was saved as a map exit (Mt. Moon → Viridian City); map changes with a fainted party no
-    longer count as exits (D-113).
-  - The picker answered NO to "Delete a move?" and NO to "Abandon learning?" 70 times; its own answers now show in
-    the conversation it reads, with a notice when lines repeat (D-114).
-  - The planner kept walking past nearby Pokémon Centers to the one named in its own goal; the prompt now compares
-    the two, as a fact (D-113).
+- Python (stdlib + PyBoy + Pillow), with unit tests and tests that drive the real ROM from saved game states.
+- Every design change is recorded with its evidence in [`docs/DECISIONS.md`](docs/DECISIONS.md), and every live run
+  in [`docs/RUN_LOG.md`](docs/RUN_LOG.md).
+- Failures are fixed at their cause, not with more retries, bigger timeouts or extra button presses.
 
 ## Quick start
 
@@ -79,9 +61,9 @@ uv sync
 cp .env.example .env                        # then add OPENROUTER_API_KEY
 mkdir -p roms && cp /path/to/your/pokemon_blue.gb roms/   # not included; its SHA is checked
 uv run pokemon-agent setup-newgame          # creates fixtures/states/newgame.state
-uv run pokemon-agent run --run-name RUN012 --max-calls 200 --record
+uv run pokemon-agent run --run-name RUN001 --max-calls 200 --record
 uv run pokemon-agent run --resume checkpoints/<run_id>-end --max-calls 200 --record
-uv run pokemon-agent report RUN012          # reports/RUN012.md
+uv run pokemon-agent report RUN001          # reports/RUN001.md
 uv run pytest -q                            # unit tests; add -m rom for the ROM tests
 ```
 
@@ -92,14 +74,8 @@ uv run pytest -q                            # unit tests; add -m rom for the ROM
 | `src/pokemon_agent/` | `runner` (only emulator access) → `rom_profile`, `screen`, `screen_map`, `environment` (observation) → `controller` (one checked action) → `navigation` (skills); `memory`, `state`, `journey`, `goals`, `battles`; `options`, `prompt`, `planner`, `agent` (the loop); `models` (API), `benchmark`, `evaluation`, `checkpoint`, `recording`, `cli` |
 | `tests/` | unit tests and `-m rom` tests on saved game states |
 | `config/models.toml` | which model serves each role, budget and rate limits |
-| `docs/` | [status and next steps](docs/STATUS.md), [decisions](docs/DECISIONS.md), [run log](docs/RUN_LOG.md), [evaluation](docs/EVALUATION.md), [models](docs/MODELS.md), [spec digest](docs/SPEC_DIGEST.md), original design in `docs/design/` |
-| `reports/` | per-run reports, comparisons and the leaderboard |
-
-## Next steps
-
-Repeatable scenario benchmarks at known hard spots (forest, cave, menus) to test each change cheaply; showing the
-planner exits it has never taken; a general loop detector; lower navigation cost in caves; then the next story
-mechanics (S.S. Anne, Cut, Rock Tunnel). Details in [`docs/STATUS.md`](docs/STATUS.md).
+| `docs/` | [decisions](docs/DECISIONS.md), [run log](docs/RUN_LOG.md), [evaluation](docs/EVALUATION.md), [models](docs/MODELS.md), [spec digest](docs/SPEC_DIGEST.md), original design in `docs/design/` |
+| `reports/` | run reports and comparisons written by `pokemon-agent report / compare` |
 
 ## Built with
 
