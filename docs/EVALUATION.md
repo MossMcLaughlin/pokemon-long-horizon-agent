@@ -1,53 +1,85 @@
 # Evaluation
 
-How runs are measured and compared. Code: `src/pokemon_agent/evaluation.py` (reads recorded files only) and
-`benchmark.py` (milestones checked by code during a run). Decisions: D-021 (milestones), D-096 (reports).
+How runs are measured, reported and compared. Milestones are checked by code during a run
+(`src/pokemon_agent/benchmark.py`); reports are generated afterwards from the recorded files only
+(`src/pokemon_agent/evaluation.py`). Nothing in a report is typed by hand or taken from a model's claim.
 
 ## Commands
 
-```
-uv run pokemon-agent report RUN011            # reports/RUN011.md + .json (all sessions of the run)
-uv run pokemon-agent report --all             # every run + reports/LEADERBOARD.md (official RUNnnn only)
-uv run pokemon-agent compare RUN010 RUN011    # reports/compare-RUN010-vs-RUN011.md
+```bash
+uv run pokemon-agent report RUN001            # reports/RUN001.md + .json (all sessions of the run)
+uv run pokemon-agent report --all             # every run, plus reports/LEADERBOARD.md (official runs only)
+uv run pokemon-agent compare RUN001 RUN002    # reports/compare-RUN001-vs-RUN002.md
+uv run python -m pokemon_agent.tools.summarize_run runs/<session>   # short digest of one session
 ```
 
-Every `pokemon-agent run` writes its run's report when it ends (all sessions so far).
+Every `pokemon-agent run` also writes its run's report when it ends.
 
 ## What counts as a run
 
-A run is every session with the same run name (`--run-name RUN011` on the first session; resumes keep it). Official
-runs are named `RUNnnn`, start from the new-game fixture with the single goal "Play and beat Pokémon Blue" (label
-AUTONOMOUS-NEW, then AUTONOMOUS-CHECKPOINT on resumes) and are recorded. Tests (TEST-…, TARGETED-AUTONOMY-TEST)
-often resume from an official run's checkpoint and so carry its milestones and counters; they are reported, but never
-ranked.
+A run is every session with the same run name (`--run-name RUN001` on the first session; `--resume` keeps the
+name, counters and spend cap). Official runs are named `RUNnnn`, start from the new-game state with the single goal
+"Play and beat Pokémon Blue", and are recorded. Their sessions are labelled AUTONOMOUS-NEW (the first) and
+AUTONOMOUS-CHECKPOINT (resumes). Test runs (`TEST-…`), including directed-goal tests from a checkpoint
+(TARGETED-AUTONOMY-TEST), are reported but never ranked.
 
-## Progress (first)
+## Progress
 
-The **story ladder**: 24 milestones in the game's usual order, each checked by code from allowed reads and the agent's
-own records, never from a model's claim: starter, first trainer win, Viridian City, OAK's PARCEL received and
-delivered, Pokédex, Pewter City, BOULDERBADGE, Cerulean City, CASCADEBADGE, Vermilion City, THUNDERBADGE, Lavender
-Town, Celadon City, RAINBOWBADGE, Fuchsia City, SOULBADGE, Saffron City, MARSHBADGE, Cinnabar Island, VOLCANOBADGE,
-EARTHBADGE, Indigo Plateau, Hall of Fame. **Progress = ladder milestones reached**; "furthest" is the last one
-reached. Other milestones (first wild win, first catch, party of 6, levels 20–50) are reported but not on the ladder.
+The **story ladder** has 24 milestones in the game's usual order: starter, first trainer win, Viridian City, OAK's
+PARCEL received and delivered, POKéDEX, Pewter City, BOULDERBADGE, Cerulean City, CASCADEBADGE, Vermilion City,
+THUNDERBADGE, Lavender Town, Celadon City, RAINBOWBADGE, Fuchsia City, SOULBADGE, Saffron City, MARSHBADGE, Cinnabar
+Island, VOLCANOBADGE, EARTHBADGE, Indigo Plateau, Hall of Fame.
 
-## Effort (the efficiency of getting there)
+| Kind | How code knows |
+|---|---|
+| Starter, party size | the party read |
+| Trainer and wild wins, catches | battle records built from battle text |
+| OAK's PARCEL received / delivered | the bag: the item appears, then is gone |
+| POKéDEX, badges, Hall of Fame | the game's own text ("received the …BADGE") |
+| Towns and cities | first arrival, by the Town Map location name |
 
-At each milestone the run's cumulative numbers are recorded: model calls (by role), prompt and completion tokens, cost
-in USD (as reported by the provider), wall time, game time, decisions, steps. The report shows them per milestone
-and **calls since the previous milestone** (where the effort went). Totals: calls, tokens, USD, wall and game hours.
-Rates: calls per ladder milestone, tokens per call, seconds per call, decisions and steps per call.
+**Progress = ladder milestones reached**; "furthest" is the last one reached. Other milestones (first wild win,
+first catch, six Pokémon in the party, a Pokémon at level 20/30/40/50) are reported but are not on the ladder. A
+model may claim a milestone (`MILESTONE:` lines); claims are logged separately and never counted.
 
-## Behaviour (why)
+## Effort
 
-Counted from `events.jsonl`: invalid-reply rate, fallback answers (primary model failed, e.g. 429), model and plan
-errors, planner moves carried out without a picker call (D-094), stuck reviews and goals parked (D-092), options
-withheld (repeat limit), the outcome of every action (completed, interrupted, no progress, blocked, …), average
-latency per role; and at the end of each session: party, battles by outcome, maps known.
+At each milestone the run's cumulative numbers are saved with it, along with a checkpoint:
+
+- model calls by role, prompt and completion tokens, and cost in USD as reported by the provider
+- wall-clock time and game time
+- decisions, actions and steps
+- maps known, battles by outcome, party with levels, money
+
+The report shows these per milestone and as **calls since the previous milestone** (where the effort went). It also
+gives totals and rates: calls per ladder milestone, tokens per call, seconds per call, decisions and steps per call.
+
+## Behaviour
+
+Counted from `events.jsonl`:
+
+- invalid-reply rate, and answers that came from a fallback model (for example after an HTTP 429)
+- model and plan errors
+- planner moves carried out without a picker call
+- stuck reviews, goals parked, and options held back by the repeat monitor
+- the outcome of every action: completed, interrupted, no progress, blocked, uncertain or rejected
+- average latency per role
+- at the end of each session: party, battles by outcome, maps known
+
+## Files per session
+
+| File | Contents |
+|---|---|
+| `runs/<session>/manifest.json` | label, run name, code commit (`+uncommitted` if the tree was dirty), models per role, vision, config overrides, spend cap, start state or checkpoint |
+| `runs/<session>/events.jsonl` | every observation summary, model call (role, model, trigger, tokens, latency, cost), action and result |
+| `runs/<session>/transcript.md` | every prompt and reply, per decision |
+| `runs/<session>/benchmark.json` / `.md` | milestones with their snapshots, and the cumulative counters at the end |
+| `runs/<session>/video/video.mp4` | (with `--record`) the game with a panel showing each decision and its reason |
+| `checkpoints/<session>-end/` | emulator state plus agent memory, to resume the run |
 
 ## Comparing two runs fairly
 
-Change one thing at a time and keep the rest equal: same start (the new-game fixture, or the same checkpoint), same
-call budget, same code commit and config except the variable under test. Every session records what it ran with
-(code commit, `+uncommitted` if the tree was dirty, models per role, vision, config overrides, start state or
-checkpoint), and `compare` prints it under the tables. Free models vary from call to call, so a single A/B is a
-signal, not a proof; repeat when a decision depends on it.
+Change one thing at a time and keep the rest equal: the same start (the new-game state or the same checkpoint), the
+same call budget, and the same code and config apart from the variable under test. `compare` prints each run's
+recorded setup under its tables so any difference is visible. Free models vary from call to call, so a single A/B
+comparison is a signal, not proof. Repeat it before drawing a conclusion.

@@ -1,8 +1,8 @@
 """ROM profile (A8): the one table of RAM addresses the game-facing code may read.
 
-Only the values allowed by the observation policy (DESIGN_AMENDMENTS A2) live here.
+Only the values allowed by the observation policy (docs/TECHNICAL_OVERVIEW.md, 3.2) live here.
 Reads are enabled only when the ROM's SHA-1 is known; otherwise readers return
-`unavailable`. Addresses are verified in docs/ROM_PROFILE.md.
+`unavailable`. Addresses are verified on the real ROM in tests/test_rom_profile_rom.py.
 """
 
 from __future__ import annotations

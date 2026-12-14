@@ -25,5 +25,14 @@ __pycache__/
 .idea/
 .DS_Store
 
-# Claude Code personal settings
-.claude/settings.local.json
+
+# Generated run reports
+reports/
+
+# Local development notes and assistant settings (kept on disk, not published)
+internal/
+CLAUDE.md
+.claude/
+
+# Linter cache
+.ruff_cache/

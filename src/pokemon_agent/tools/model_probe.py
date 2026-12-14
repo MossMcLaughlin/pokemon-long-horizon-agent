@@ -1,7 +1,7 @@
 """Model probe: send the exact `choose` prompt for fixed game situations to several free models,
 then execute each model's pick offline from the same state to see where it leads.
 
-    uv run python -m pokemon_agent.tools.model_probe --models a:free,b:free --out docs/model_probe/<date>
+    uv run python -m pokemon_agent.tools.model_probe --models a:free,b:free --out runs/model_probe/<date>
 
 Situations are built from `newgame.state` with the agent's own skills; the planner (`plan` role) runs
 once per situation and every candidate sees that same plan. Models are
@@ -160,7 +160,7 @@ def main(argv=None) -> int:
                         records.append(rec)
         print(write_report(args.out, situations, records, runner, models.model_for("plan")[1]))
     for sit in situations:
-        sit["state"].unlink(missing_ok=True)  # emulator states stay out of docs/
+        sit["state"].unlink(missing_ok=True)  # emulator states are not kept with the probe output
     return 0
 
 

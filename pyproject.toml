@@ -14,6 +14,10 @@ dependencies = [
     "pyboy>=2.9.0",
 ]
 
+[project.urls]
+Repository = "https://github.com/MossMcLaughlin/pokemon-long-horizon-agent"
+Documentation = "https://github.com/MossMcLaughlin/pokemon-long-horizon-agent/blob/main/docs/TECHNICAL_OVERVIEW.md"
+
 [project.scripts]
 pokemon-agent = "pokemon_agent.cli:main"
 
@@ -24,8 +28,13 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff>=0.17.7",
 ]
 
 [tool.pytest.ini_options]
 addopts = "-m 'not rom'"
 markers = ["rom: needs roms/pokemon_blue.gb (run with -m rom)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"

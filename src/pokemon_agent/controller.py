@@ -15,7 +15,7 @@ from pokemon_agent.screen_map import LEDGE
 
 DIRECTIONS = ("up", "down", "left", "right")
 
-# Calibrated on the ROM (docs/DECISIONS.md D-010): the game reads the joypad every
+# Calibrated on the ROM (tests/test_controller_rom.py): the game reads the joypad every
 # other frame, so a 2-frame tap is seen exactly once. From another facing it only
 # turns; from the same facing it commits exactly one tile (coords update ~15 frames in).
 STEP_TAP_FRAMES = 2

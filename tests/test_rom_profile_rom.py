@@ -1,4 +1,4 @@
-"""Verify docs/ROM_PROFILE.md rows on the real ROM by legitimate inputs from newgame.state.
+"""Verify the ROM profile addresses on the real ROM by legitimate inputs from newgame.state.
 
 Run with `uv run pytest -q -m rom`. The walk below is a test script, not agent behaviour.
 """
